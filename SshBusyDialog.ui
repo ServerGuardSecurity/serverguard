@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>SshBusyDialog</class>
+ <widget class="QDialog" name="SshBusyDialog">
+  <property name="windowTitle">
+   <string>Testing SSH connection...</string>
+  </property>
+  <property name="minimumSize">
+   <size>
+    <width>440</width>
+    <height>0</height>
+   </size>
+  </property>
+  <property name="styleSheet">
+   <string notr="true">
+QDialog {
+    background-color: #F2F1EC;
+    color: #252421;
+    font-family: "Segoe UI";
+    font-size: 10pt;
+}
+QLabel#statusLabel {
+    background-color: #FFFFFF;
+    color: #252421;
+    border: 1px solid #E5E1D8;
+    border-radius: 8px;
+    padding: 15px 16px;
+    min-height: 28px;
+    font-size: 10pt;
+    font-weight: 600;
+}
+QProgressBar {
+    background-color: #E5E1D8;
+    border: none;
+    border-radius: 4px;
+    min-height: 8px;
+    max-height: 8px;
+    text-align: center;
+}
+QProgressBar::chunk {
+    background-color: #D66C35;
+    border-radius: 4px;
+}
+   </string>
+  </property>
+  <layout class="QVBoxLayout" name="mainLayout">
+   <property name="leftMargin"><number>24</number></property>
+   <property name="topMargin"><number>24</number></property>
+   <property name="rightMargin"><number>24</number></property>
+   <property name="bottomMargin"><number>24</number></property>
+   <property name="spacing"><number>18</number></property>
+   <item>
+    <widget class="QLabel" name="statusLabel">
+     <property name="text"><string/>
+     </property>
+     <property name="wordWrap"><bool>true</bool></property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QProgressBar" name="progress">
+     <property name="minimum"><number>0</number></property>
+     <property name="maximum"><number>0</number></property>
+     <property name="value"><number>0</number></property>
+     <property name="textVisible"><bool>false</bool></property>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

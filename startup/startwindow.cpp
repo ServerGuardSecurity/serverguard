@@ -1,0 +1,66 @@
+#include "startwindow.h"
+#include "ui_startwindow.h"
+
+#include "login/loginwindow.h"
+#include "registration/registrationwindow.h"
+#include "invitation/invitationwindow.h"
+
+#include <QPushButton>
+
+StartWindow::StartWindow(QWidget *parent)
+    : QMainWindow(parent)
+    , ui(new Ui::StartWindow)
+{
+    ui->setupUi(this);
+
+    connect(
+        ui->loginButton,
+        &QPushButton::clicked,
+        this,
+        &StartWindow::openLoginWindow
+        );
+
+    connect(
+        ui->registrationButton,
+        &QPushButton::clicked,
+        this,
+        &StartWindow::openRegistrationWindow
+        );
+
+    connect(
+        ui->invitationButton,
+        &QPushButton::clicked,
+        this,
+        &StartWindow::openInvitationWindow
+        );
+}
+
+StartWindow::~StartWindow()
+{
+    delete ui;
+}
+
+void StartWindow::openLoginWindow()
+{
+    LoginWindow *login = new LoginWindow(this);
+
+    login->setAttribute(Qt::WA_DeleteOnClose);
+    login->show();
+}
+
+void StartWindow::openRegistrationWindow()
+{
+    RegistrationWindow *registration =
+        new RegistrationWindow(this);
+
+    registration->setAttribute(Qt::WA_DeleteOnClose);
+    registration->show();
+}
+
+void StartWindow::openInvitationWindow()
+{
+    InvitationWindow *invitation = new InvitationWindow(this);
+
+    invitation->setAttribute(Qt::WA_DeleteOnClose);
+    invitation->show();
+}

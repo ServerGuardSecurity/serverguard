@@ -1,0 +1,119 @@
+# This file is used to ignore files which are generated
+# ----------------------------------------------------------------------------
+
+*~
+*.autosave
+*.a
+*.core
+*.moc
+*.o
+*.obj
+*.orig
+*.rej
+*.so
+*.so.*
+*_pch.h.cpp
+*_resource.rc
+*.qm
+.#*
+*.*#
+core
+!core/
+tags
+.DS_Store
+.directory
+*.debug
+Makefile*
+*.prl
+*.app
+moc_*.cpp
+ui_*.h
+qrc_*.cpp
+Thumbs.db
+*.res
+*.rc
+/.qmake.cache
+/.qmake.stash
+**/.qmlls.ini
+
+# qtcreator generated files
+*.pro.user*
+*.qbs.user*
+CMakeLists.txt.user*
+
+# xemacs temporary files
+*.flc
+
+# Vim temporary files
+.*.swp
+
+# Visual Studio generated files
+*.ib_pdb_index
+*.idb
+*.ilk
+*.pdb
+*.sln
+*.suo
+*.vcproj
+*vcproj.*.*.user
+*.ncb
+*.sdf
+*.opensdf
+*.vcxproj
+*vcxproj.*
+
+# MinGW generated files
+*.Debug
+*.Release
+
+# Python byte code
+*.pyc
+
+# Binaries
+# --------
+*.dll
+*.exe
+
+# Directories with generated files
+.moc/
+.obj/
+.pch/
+.rcc/
+.uic/
+/build*/
+/.qtcreator/
+
+# Local dependencies (cloned separately, see README)
+/vcpkg/
+
+# Compiler diagnostics and scratch files
+*.log
+/.args.*
+/build_error.txt
+/cc_std*.txt
+/gcc_*.txt
+/gpp_*.txt
+/compiler_*.txt
+/release_build_log.txt
+/minimal_test.cpp
+/qt_header_test.cpp
+/test.c
+/test.cpp
+
+# Packaged copy of installer/
+/installer.zip
+
+# Python
+__pycache__/
+.venv/
+venv/
+
+# Secrets and machine-specific configuration
+.env
+*.env
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+central_config.dat
