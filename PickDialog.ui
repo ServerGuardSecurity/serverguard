@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>PickDialog</class>
+ <widget class="QDialog" name="PickDialog">
+  <property name="windowTitle">
+   <string>Select item</string>
+  </property>
+  <property name="minimumSize">
+   <size>
+    <width>400</width>
+    <height>0</height>
+   </size>
+  </property>
+  <property name="styleSheet">
+   <string notr="true">
+QDialog {
+    background-color: #F2F1EC;
+    color: #252421;
+    font-family: "Segoe UI";
+    font-size: 10pt;
+}
+QLabel#promptLabel {
+    color: #252421;
+    background: transparent;
+    font-size: 11pt;
+    font-weight: 600;
+}
+QComboBox {
+    background-color: #FFFFFF;
+    color: #252421;
+    border: 1px solid #DEDAD1;
+    border-radius: 7px;
+    padding: 9px 11px;
+    min-height: 24px;
+}
+QComboBox:hover {
+    border-color: #BDB6AA;
+}
+QComboBox:focus {
+    border: 1px solid #D66C35;
+}
+QComboBox::drop-down {
+    border: none;
+    width: 28px;
+}
+QComboBox QAbstractItemView {
+    background-color: #FFFFFF;
+    color: #252421;
+    border: 1px solid #DEDAD1;
+    selection-background-color: #F6E6DC;
+    selection-color: #252421;
+    padding: 4px;
+}
+QDialogButtonBox {
+    background: transparent;
+}
+QPushButton {
+    background-color: #FFFFFF;
+    color: #514E48;
+    border: 1px solid #DEDAD1;
+    border-radius: 7px;
+    padding: 9px 22px;
+    min-width: 90px;
+    min-height: 20px;
+    font-weight: 600;
+}
+QPushButton:hover {
+    background-color: #F8F6F1;
+    border-color: #BDB6AA;
+}
+QPushButton:pressed {
+    background-color: #ECE9E2;
+}
+QPushButton:default, QPushButton:focus {
+    background-color: #D66C35;
+    color: #FFFFFF;
+    border: 1px solid #D66C35;
+}
+QPushButton:default:hover, QPushButton:focus:hover {
+    background-color: #BE5B2A;
+    border-color: #BE5B2A;
+}
+QPushButton:disabled {
+    background-color: #E9E6DF;
+    color: #A6A198;
+    border-color: #E9E6DF;
+}
+   </string>
+  </property>
+  <layout class="QVBoxLayout" name="mainLayout">
+   <property name="leftMargin"><number>24</number></property>
+   <property name="topMargin"><number>24</number></property>
+   <property name="rightMargin"><number>24</number></property>
+   <property name="bottomMargin"><number>22</number></property>
+   <property name="spacing"><number>18</number></property>
+   <item>
+    <widget class="QLabel" name="promptLabel">
+     <property name="wordWrap"><bool>true</bool></property>
+     <property name="text"><string/></property>
+     <property name="minimumSize">
+      <size><width>0</width><height>34</height></size>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QComboBox" name="choiceBox"/>
+   </item>
+   <item>
+    <widget class="QDialogButtonBox" name="buttonBox">
+     <property name="orientation"><enum>Qt::Horizontal</enum></property>
+     <property name="standardButtons">
+      <set>QDialogButtonBox::Cancel|QDialogButtonBox::Ok</set>
+     </property>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections>
+  <connection>
+   <sender>buttonBox</sender>
+   <signal>accepted()</signal>
+   <receiver>PickDialog</receiver>
+   <slot>accept()</slot>
+  </connection>
+  <connection>
+   <sender>buttonBox</sender>
+   <signal>rejected()</signal>
+   <receiver>PickDialog</receiver>
+   <slot>reject()</slot>
+  </connection>
+ </connections>
+</ui>

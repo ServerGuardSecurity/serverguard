@@ -1,0 +1,1761 @@
+#!/usr/bin/env python3
+"""ServerGuard Central Authentication and Server Statistics API."""
+
+import base64
+import hashlib
+import hmac
+import json
+import logging
+import os
+import platform
+import re
+import secrets
+import shutil
+import ssl
+import time
+import uuid
+from pathlib import Path
+from typing import Literal
+from urllib.parse import quote
+
+import psycopg
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHash, VerificationError, VerifyMismatchError
+from fastapi import FastAPI, Header, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+from audit_logger import audit
+from network_monitor import collect_network_statistics
+from infrastructure_api import register_infrastructure_routes
+from viewer_api import register_viewer_routes
+from admin_management_api import register_admin_management_routes
+
+CONFIG_FILE = Path("/etc/serverguard/database.env")
+MAX_FAILED_ATTEMPTS = 5
+LOCK_DURATION_MINUTES = 15
+TOKEN_LIFETIME_SECONDS = 3600
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(message)s",
+)
+logger = logging.getLogger("serverguard.auth")
+
+app = FastAPI(
+    title="ServerGuard Central Authentication API",
+    version="1.4.0",
+)
+
+password_hasher = PasswordHasher()
+DUMMY_PASSWORD_HASH = password_hasher.hash(
+    "ServerGuard-Dummy-Password-Not-For-Use-2026"
+)
+
+
+@app.middleware("http")
+async def audit_http_middleware(request: Request, call_next):
+    """Логирует каждый HTTP-запрос: кто, откуда, куда, какой статус."""
+    started = time.perf_counter()
+    ip = audit.client_ip(request)
+    user = audit.user_from_header(request.headers.get("authorization"))
+    try:
+        response = await call_next(request)
+    except Exception:
+        logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+        audit.event(
+            "errors",
+            "unhandled_exception",
+            user=user,
+            ip=ip,
+            success=False,
+            level="ERROR",
+            details={"method": request.method, "path": request.url.path},
+        )
+        raise
+
+    audit.event(
+        "access",
+        "http_request",
+        user=user,
+        ip=ip,
+        success=response.status_code < 400,
+        details={
+            "method": request.method,
+            "path": request.url.path,
+            "status": response.status_code,
+            "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+            "user_agent": request.headers.get("user-agent", ""),
+        },
+    )
+    return response
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=256)
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=12, max_length=256)
+    confirm_new_password: str = Field(min_length=12, max_length=256)
+
+
+class AccessGrant(BaseModel):
+    """One access grant. Access to a node includes everything below it."""
+
+    scope: Literal["global", "data_center", "network_zone", "server_group", "server"]
+    target_id: str | None = None
+
+
+class AdminInvitationCreateRequest(BaseModel):
+    first_name: str = Field(min_length=1, max_length=128)
+    last_name: str = Field(min_length=1, max_length=128)
+    username: str = Field(min_length=3, max_length=64)
+    email: str = Field(min_length=3, max_length=320)
+    role_code: str = Field(min_length=1, max_length=128)
+    expires_in_minutes: int | None = Field(default=15)
+    access_grants: list[AccessGrant] = Field(default_factory=list, max_length=500)
+
+
+class InvitationVerifyRequest(BaseModel):
+    token: str = Field(min_length=10, max_length=256)
+
+
+def load_database_config():
+    if not CONFIG_FILE.is_file():
+        raise RuntimeError("Database configuration file not found.")
+
+    config = {}
+    for raw_line in CONFIG_FILE.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, value = line.split("=", 1)
+            config[key.strip()] = value.strip()
+
+    required = (
+        "SERVERGUARD_DB_HOST",
+        "SERVERGUARD_DB_PORT",
+        "SERVERGUARD_DB_NAME",
+        "SERVERGUARD_DB_USER",
+        "SERVERGUARD_DB_PASSWORD",
+        "SERVERGUARD_AUTH_SECRET",
+    )
+
+    for key in required:
+        if not config.get(key):
+            raise RuntimeError(f"Missing configuration: {key}")
+
+    if len(config["SERVERGUARD_AUTH_SECRET"]) < 32:
+        raise RuntimeError(
+            "SERVERGUARD_AUTH_SECRET must contain at least 32 characters."
+        )
+
+    return config
+
+
+def get_database_connection():
+    config = load_database_config()
+    return psycopg.connect(
+        host=config["SERVERGUARD_DB_HOST"],
+        port=int(config["SERVERGUARD_DB_PORT"]),
+        dbname=config["SERVERGUARD_DB_NAME"],
+        user=config["SERVERGUARD_DB_USER"],
+        password=config["SERVERGUARD_DB_PASSWORD"],
+        sslmode=config.get("SERVERGUARD_DB_SSLMODE", "disable"),
+        connect_timeout=5,
+    )
+
+
+def get_public_api_url(config) -> str:
+    url = config.get("SERVERGUARD_PUBLIC_API_URL", "").strip().rstrip("/")
+    if not url.startswith("https://"):
+        raise RuntimeError("SERVERGUARD_PUBLIC_API_URL is not configured.")
+    return url
+
+
+def get_tls_pin(config) -> str:
+    """SHA-256 certificate fingerprint in lowercase hexadecimal."""
+    cert_file = config.get("SERVERGUARD_TLS_CERT_FILE", "").strip()
+    if not cert_file:
+        return ""
+    pem = Path(cert_file).read_text(encoding="ascii")
+    der = ssl.PEM_cert_to_DER_cert(pem)
+    return hashlib.sha256(der).hexdigest()
+
+
+def ensure_default_organization() -> None:
+    """Ensure the first ServerGuard organization exists and admins belong to it."""
+    try:
+        with get_database_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """INSERT INTO organizations
+                    (name, slug, legal_name, description, timezone, status)
+                    SELECT 'ServerGuard Organization', 'serverguard',
+                           'ServerGuard Organization',
+                           'Primary organization managed by ServerGuard Central.',
+                           'UTC', 'active'
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM organizations
+                        WHERE LOWER(slug)=LOWER('serverguard')
+                          AND deleted_at IS NULL
+                    )"""
+                )
+                cur.execute(
+                    """INSERT INTO organization_members
+                    (organization_id, user_id, membership_status, is_owner, joined_at)
+                    SELECT o.id, u.id, 'active', TRUE, NOW()
+                    FROM organizations o
+                    CROSS JOIN users u
+                    WHERE LOWER(o.slug)=LOWER('serverguard')
+                      AND o.deleted_at IS NULL
+                      AND o.status='active'
+                      AND u.is_super_admin=TRUE
+                      AND u.is_active=TRUE
+                      AND u.status='active'
+                      AND u.deleted_at IS NULL
+                    ON CONFLICT (organization_id, user_id) DO NOTHING"""
+                )
+        logger.info("Default ServerGuard organization verified.")
+    except (psycopg.Error, RuntimeError, OSError, ValueError):
+        logger.exception("Could not ensure the default ServerGuard organization.")
+        raise
+
+
+@app.on_event("startup")
+def initialize_serverguard_organization():
+    # Создаёт папку логов ГГГГ-ММ-ДД_ЧЧ-ММ-СС автоматически.
+    session = audit.start()
+    logger.info("Audit log folder: %s", session)
+    audit.event(
+        "system",
+        "server_started",
+        success=True,
+        details={"log_folder": session.name, "version": app.version},
+    )
+    try:
+        ensure_default_organization()
+    except Exception as exc:
+        audit.event(
+            "errors",
+            "startup_failed",
+            success=False,
+            level="ERROR",
+            details={"error": type(exc).__name__},
+        )
+        raise
+
+
+@app.on_event("shutdown")
+def audit_shutdown():
+    audit.event("system", "server_stopped", success=True)
+
+
+def base64url_encode(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def base64url_decode(value: str) -> bytes:
+    padding = "=" * (-len(value) % 4)
+    return base64.urlsafe_b64decode((value + padding).encode("ascii"))
+
+
+def generate_token(user_id, username, secret):
+    issued = int(time.time())
+    expires = issued + TOKEN_LIFETIME_SECONDS
+    payload = {
+        "sub": str(user_id),
+        "username": username,
+        "iat": issued,
+        "exp": expires,
+        "iss": "ServerGuard Central",
+    }
+    encoded = base64url_encode(
+        json.dumps(
+            payload,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        ).encode("utf-8")
+    )
+    signature = hmac.new(
+        secret.encode("utf-8"),
+        encoded.encode("ascii"),
+        hashlib.sha256,
+    ).digest()
+    return f"{encoded}.{base64url_encode(signature)}", expires
+
+
+def verify_token(authorization: str, allow_password_change: bool = False):
+    """Verify the bearer token and enforce the mandatory password-change gate.
+
+    Normal API calls are rejected while must_change_password is true.
+    The password-change endpoint passes allow_password_change=True so that
+    a newly invited administrator can complete the first-login flow.
+    """
+    if not authorization:
+        return None
+
+    scheme, separator, token = authorization.partition(" ")
+    if not separator or scheme.lower() != "bearer" or not token:
+        return None
+
+    try:
+        encoded_payload, encoded_signature = token.split(".", 1)
+        config = load_database_config()
+        expected_signature = hmac.new(
+            config["SERVERGUARD_AUTH_SECRET"].encode("utf-8"),
+            encoded_payload.encode("ascii"),
+            hashlib.sha256,
+        ).digest()
+        actual_signature = base64url_decode(encoded_signature)
+
+        if not hmac.compare_digest(expected_signature, actual_signature):
+            return None
+
+        payload = json.loads(base64url_decode(encoded_payload).decode("utf-8"))
+        if payload.get("iss") != "ServerGuard Central":
+            return None
+        if int(payload.get("exp", 0)) <= int(time.time()):
+            return None
+        if not str(payload.get("sub", "")).isdigit():
+            return None
+
+        user_id = int(payload["sub"])
+        with get_database_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT is_active, status, must_change_password, deleted_at
+                    FROM users WHERE id=%s LIMIT 1""",
+                    (user_id,),
+                )
+                user_state = cur.fetchone()
+
+        if user_state is None:
+            return None
+
+        is_active, status, must_change, deleted_at = user_state
+        if not is_active or status != "active" or deleted_at is not None:
+            return None
+        if must_change and not allow_password_change:
+            return None
+
+        payload["must_change_password"] = bool(must_change)
+        return payload
+    except (ValueError, TypeError, KeyError, OSError, RuntimeError, psycopg.Error):
+        logger.exception("Bearer token verification failed")
+        return None
+
+
+def fetch_primary_role_code(cur, user_id: int, is_super_admin: bool) -> str:
+    """Code of the administrator's role, e.g. 'viewer' or 'super_admin'."""
+    cur.execute(
+        """SELECT r.code FROM user_roles ur
+        JOIN roles r ON r.id = ur.role_id
+        WHERE ur.user_id = %s
+        ORDER BY r.code LIMIT 1""",
+        (user_id,),
+    )
+    row = cur.fetchone()
+    if row is not None:
+        return row[0]
+    return "super_admin" if is_super_admin else ""
+
+
+def authenticate_user(data: LoginRequest):
+    username = data.username.strip()
+    if not username:
+        return {"success": False, "message": "Invalid username or password."}, 401
+
+    try:
+        config = load_database_config()
+        with get_database_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT id, username, password_hash, status, is_active,
+                    is_super_admin, must_change_password, failed_login_count,
+                    locked_until, deleted_at, email
+                    FROM users
+                    WHERE LOWER(username)=LOWER(%s)
+                    LIMIT 1 FOR UPDATE""",
+                    (username,),
+                )
+                user = cur.fetchone()
+
+                if not user:
+                    try:
+                        password_hasher.verify(DUMMY_PASSWORD_HASH, data.password)
+                    except (VerifyMismatchError, VerificationError, InvalidHash):
+                        pass
+                    return {
+                        "success": False,
+                        "message": "Invalid username or password.",
+                    }, 401
+
+                (
+                    uid,
+                    stored_username,
+                    stored_hash,
+                    status,
+                    is_active,
+                    is_super_admin,
+                    must_change,
+                    failed_count,
+                    locked_until,
+                    deleted_at,
+                    email,
+                ) = user
+
+                if locked_until is not None:
+                    cur.execute("SELECT NOW()")
+                    db_now = cur.fetchone()[0]
+                    if locked_until > db_now:
+                        try:
+                            password_hasher.verify(DUMMY_PASSWORD_HASH, data.password)
+                        except (VerifyMismatchError, VerificationError, InvalidHash):
+                            pass
+                        return {
+                            "success": False,
+                            "message": "Invalid username or password.",
+                        }, 401
+
+                    cur.execute(
+                        """UPDATE users SET failed_login_count=0,
+                        locked_until=NULL, updated_at=NOW() WHERE id=%s""",
+                        (uid,),
+                    )
+                    failed_count = 0
+
+                if not is_active or status != "active" or deleted_at is not None:
+                    try:
+                        password_hasher.verify(DUMMY_PASSWORD_HASH, data.password)
+                    except (VerifyMismatchError, VerificationError, InvalidHash):
+                        pass
+                    return {
+                        "success": False,
+                        "message": "Invalid username or password.",
+                    }, 401
+
+                try:
+                    valid = password_hasher.verify(stored_hash, data.password)
+                except (VerificationError, InvalidHash):
+                    logger.exception("Stored hash verification error for user ID %s", uid)
+                    return {
+                        "success": False,
+                        "message": "Authentication service error.",
+                    }, 500
+
+                if not valid:
+                    cur.execute(
+                        """UPDATE users SET
+                        failed_login_count=COALESCE(failed_login_count,0)+1,
+                        locked_until=CASE
+                            WHEN COALESCE(failed_login_count,0)+1 >= %s
+                            THEN NOW() + (%s * INTERVAL '1 minute')
+                            ELSE NULL END,
+                        updated_at=NOW() WHERE id=%s""",
+                        (MAX_FAILED_ATTEMPTS, LOCK_DURATION_MINUTES, uid),
+                    )
+                    return {
+                        "success": False,
+                        "message": "Invalid username or password.",
+                    }, 401
+
+                cur.execute(
+                    """UPDATE users SET failed_login_count=0,
+                    locked_until=NULL, updated_at=NOW() WHERE id=%s""",
+                    (uid,),
+                )
+
+                role_code = fetch_primary_role_code(cur, uid, is_super_admin)
+
+        token, expires = generate_token(
+            uid,
+            stored_username,
+            config["SERVERGUARD_AUTH_SECRET"],
+        )
+        logger.info("Successful authentication for user ID %s", uid)
+
+        return {
+            "success": True,
+            "message": "Authentication successful.",
+            "token": token,
+            "token_type": "Bearer",
+            "expires_at": expires,
+            "expires_in": TOKEN_LIFETIME_SECONDS,
+            "administrator": {
+                "id": uid,
+                "username": stored_username,
+                "email": email or "",
+                "role": role_code,
+                "is_super_admin": is_super_admin,
+                "must_change_password": must_change,
+            },
+        }, 200
+
+    except psycopg.Error:
+        logger.exception("Authentication database error")
+        return {
+            "success": False,
+            "message": "Authentication service unavailable.",
+        }, 503
+    except (RuntimeError, OSError, ValueError):
+        logger.exception("Authentication configuration error")
+        return {
+            "success": False,
+            "message": "Authentication service unavailable.",
+        }, 503
+
+
+INVITATION_EXPIRY_OPTIONS = {5, 10, 15, 20, 25, 30, 60}
+
+# Логин: латиница и цифры, допускаются точка, дефис и подчёркивание.
+# Должен совпадать с CHECK-ограничением users_username_format_check в БД.
+USERNAME_PATTERN = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{2,63}")
+
+
+def require_super_admin(authorization: str | None):
+    payload = verify_token(authorization)
+    if payload is None:
+        return None, JSONResponse(
+            status_code=401,
+            content={
+                "success": False,
+                "message": "Authentication token is missing or expired.",
+            },
+        )
+
+    try:
+        user_id = int(payload["sub"])
+    except (KeyError, TypeError, ValueError):
+        return None, JSONResponse(
+            status_code=401,
+            content={"success": False, "message": "Invalid authentication token."},
+        )
+
+    with get_database_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT id, username, is_super_admin
+                FROM users
+                WHERE id=%s AND is_active=true AND status='active'
+                AND deleted_at IS NULL
+                LIMIT 1""",
+                (user_id,),
+            )
+            user = cur.fetchone()
+
+    if not user or not user[2]:
+        return None, JSONResponse(
+            status_code=403,
+            content={
+                "success": False,
+                "message": "Only a Super Administrator may create administrators.",
+            },
+        )
+
+    return {"id": user[0], "username": user[1]}, None
+
+
+# ====================================================================
+# Infrastructure access control
+# ====================================================================
+
+SCOPE_TABLES = {
+    "data_center": "data_centers",
+    "network_zone": "network_zones",
+    "server_group": "server_groups",
+    "server": "servers",
+}
+
+SERVER_ACCESS_CONDITION = """(
+    EXISTS (
+        SELECT 1 FROM users u
+        WHERE u.id = %(user_id)s AND u.is_super_admin = TRUE
+    )
+    OR EXISTS (
+        SELECT 1 FROM admin_access_grants a
+        WHERE a.user_id = %(user_id)s AND (
+            a.scope_type = 'global'
+            OR (a.scope_type = 'server'       AND a.target_id = s.id)
+            OR (a.scope_type = 'server_group' AND a.target_id = s.server_group_id)
+            OR (a.scope_type = 'network_zone' AND a.target_id = s.network_zone_id)
+            OR (a.scope_type = 'data_center'
+                AND a.target_id IN (s.data_center_id, z.data_center_id))
+        )
+    )
+)"""
+
+
+def user_can_access_server(cur, user_id: int, server_id: int) -> bool:
+    """True if the administrator may access the server (by internal id)."""
+    cur.execute(
+        f"""SELECT EXISTS (
+            SELECT 1 FROM servers s
+            LEFT JOIN network_zones z ON z.id = s.network_zone_id
+            WHERE s.id = %(server_id)s
+              AND s.deleted_at IS NULL
+              AND {SERVER_ACCESS_CONDITION}
+        )""",
+        {"user_id": user_id, "server_id": server_id},
+    )
+    return bool(cur.fetchone()[0])
+
+
+def list_accessible_server_ids(cur, user_id: int) -> list[int]:
+    """Internal ids of all servers the administrator may access."""
+    cur.execute(
+        f"""SELECT s.id FROM servers s
+        LEFT JOIN network_zones z ON z.id = s.network_zone_id
+        WHERE s.deleted_at IS NULL AND {SERVER_ACCESS_CONDITION}
+        ORDER BY s.id""",
+        {"user_id": user_id},
+    )
+    return [row[0] for row in cur.fetchall()]
+
+
+def resolve_access_grants(cur, grants, role_code: str):
+    """Validate grants and map public ids to internal ids.
+
+    Returns (rows, error). rows = [(scope_type, internal_id | None), ...]
+    """
+    if role_code == "super_admin":
+        return [("global", None)], None
+
+    if not grants:
+        return None, "Select at least one data center, zone, group or server."
+
+    rows = []
+    seen = set()
+
+    for grant in grants:
+        if grant.scope == "global":
+            return [("global", None)], None
+
+        if not grant.target_id:
+            return None, f"target_id is required for scope '{grant.scope}'."
+
+        try:
+            public_id = str(uuid.UUID(grant.target_id))
+        except ValueError:
+            return None, f"Invalid identifier for scope '{grant.scope}'."
+
+        table = SCOPE_TABLES[grant.scope]
+        cur.execute(
+            f"SELECT id FROM {table} WHERE public_id=%s AND deleted_at IS NULL LIMIT 1",
+            (public_id,),
+        )
+        found = cur.fetchone()
+        if found is None:
+            return None, f"{grant.scope} '{grant.target_id}' does not exist."
+
+        key = (grant.scope, found[0])
+        if key not in seen:
+            seen.add(key)
+            rows.append(key)
+
+    return rows, None
+
+
+def read_os_version():
+    os_release = Path("/etc/os-release")
+    if os_release.is_file():
+        values = {}
+        for raw_line in os_release.read_text(encoding="utf-8").splitlines():
+            if "=" in raw_line:
+                key, value = raw_line.split("=", 1)
+                values[key] = value.strip().strip('"')
+        return values.get("PRETTY_NAME", platform.platform())
+    return platform.platform()
+
+
+def read_memory_statistics():
+    values = {}
+    meminfo = Path("/proc/meminfo")
+    if meminfo.is_file():
+        for raw_line in meminfo.read_text(encoding="utf-8").splitlines():
+            if ":" in raw_line:
+                key, value = raw_line.split(":", 1)
+                parts = value.strip().split()
+                if parts:
+                    values[key] = int(parts[0]) * 1024
+
+    total = values.get("MemTotal", 0)
+    available = values.get("MemAvailable", values.get("MemFree", 0))
+    used = max(total - available, 0)
+
+    return {
+        "total_bytes": total,
+        "used_bytes": used,
+        "free_bytes": available,
+    }
+
+
+def get_server_statistics():
+    disk_total, disk_used, disk_free = shutil.disk_usage("/")
+    memory = read_memory_statistics()
+
+    return {
+        "os_version": read_os_version(),
+        "hostname": platform.node(),
+        "kernel": platform.release(),
+        "cpu_count": os.cpu_count() or 1,
+        "ram": memory,
+        "disk": {
+            "path": "/",
+            "total_bytes": disk_total,
+            "used_bytes": disk_used,
+            "free_bytes": disk_free,
+        },
+    }
+
+
+@app.post("/api/v1/auth/login")
+def api_login(data: LoginRequest, request: Request):
+    result, status = authenticate_user(data)
+    ip = audit.client_ip(request)
+
+    if status == 200:
+        admin = result["administrator"]
+        audit.event(
+            "auth",
+            "login_success",
+            user=admin["username"],
+            ip=ip,
+            success=True,
+            details={
+                "user_id": admin["id"],
+                "role": admin["role"],
+                "must_change_password": admin["must_change_password"],
+            },
+        )
+        return result
+
+    audit.event(
+        "auth",
+        "login_failed",
+        user=data.username.strip(),
+        ip=ip,
+        success=False,
+        level="WARNING",
+        details={"http_status": status, "reason": result["message"]},
+    )
+    return JSONResponse(status_code=status, content=result)
+
+
+@app.post("/api/v1/auth/change-password")
+def api_change_password(
+    data: PasswordChangeRequest,
+    request: Request,
+    authorization: str | None = Header(default=None),
+):
+    """Change the authenticated user's password, including first-login passwords."""
+    ip = audit.client_ip(request)
+
+    if data.new_password != data.confirm_new_password:
+        return JSONResponse(
+            status_code=422,
+            content={"success": False, "message": "New password confirmation does not match."},
+        )
+
+    if data.current_password == data.new_password:
+        return JSONResponse(
+            status_code=400,
+            content={"success": False, "message": "New password must differ from the current password."},
+        )
+
+    payload = verify_token(authorization, allow_password_change=True)
+    if payload is None:
+        audit.event(
+            "auth",
+            "password_change_rejected",
+            user=audit.user_from_header(authorization),
+            ip=ip,
+            success=False,
+            level="WARNING",
+            details={"reason": "invalid_or_expired_token"},
+        )
+        return JSONResponse(
+            status_code=401,
+            content={"success": False, "message": "Authentication token is missing, expired, or invalid."},
+        )
+
+    username = payload.get("username")
+
+    try:
+        user_id = int(payload["sub"])
+        with get_database_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT password_hash, is_active, status, must_change_password,
+                    deleted_at, COALESCE(failed_login_count, 0), locked_until
+                    FROM users WHERE id=%s LIMIT 1 FOR UPDATE""",
+                    (user_id,),
+                )
+                user = cur.fetchone()
+
+                if user is None:
+                    return JSONResponse(
+                        status_code=401,
+                        content={"success": False, "message": "User account was not found."},
+                    )
+
+                (
+                    stored_hash,
+                    is_active,
+                    status,
+                    must_change,
+                    deleted_at,
+                    failed_count,
+                    locked_until,
+                ) = user
+                if not is_active or status != "active" or deleted_at is not None:
+                    return JSONResponse(
+                        status_code=401,
+                        content={"success": False, "message": "User account is no longer active."},
+                    )
+
+                if locked_until is not None:
+                    cur.execute("SELECT NOW()")
+                    db_now = cur.fetchone()[0]
+                    if locked_until > db_now:
+                        audit.event(
+                            "auth",
+                            "password_change_failed",
+                            user=username,
+                            ip=ip,
+                            success=False,
+                            level="WARNING",
+                            details={"reason": "account_locked"},
+                        )
+                        return JSONResponse(
+                            status_code=429,
+                            content={"success": False, "message": "Too many attempts. Try again later."},
+                        )
+
+                try:
+                    password_hasher.verify(stored_hash, data.current_password)
+                except VerifyMismatchError:
+                    cur.execute(
+                        """UPDATE users SET
+                        failed_login_count=COALESCE(failed_login_count,0)+1,
+                        locked_until=CASE
+                            WHEN COALESCE(failed_login_count,0)+1 >= %s
+                            THEN NOW() + (%s * INTERVAL '1 minute')
+                            ELSE NULL END,
+                        updated_at=NOW() WHERE id=%s""",
+                        (MAX_FAILED_ATTEMPTS, LOCK_DURATION_MINUTES, user_id),
+                    )
+                    audit.event(
+                        "auth",
+                        "password_change_failed",
+                        user=username,
+                        ip=ip,
+                        success=False,
+                        level="WARNING",
+                        details={"reason": "wrong_current_password"},
+                    )
+                    return JSONResponse(
+                        status_code=401,
+                        content={"success": False, "message": "Current password is incorrect."},
+                    )
+                except (VerificationError, InvalidHash):
+                    logger.exception("Stored password hash verification failed for user ID %s", user_id)
+                    return JSONResponse(
+                        status_code=500,
+                        content={"success": False, "message": "Could not verify the current password."},
+                    )
+
+                try:
+                    if password_hasher.verify(stored_hash, data.new_password):
+                        return JSONResponse(
+                            status_code=400,
+                            content={"success": False, "message": "New password must differ from the current password."},
+                        )
+                except VerifyMismatchError:
+                    pass
+                except (VerificationError, InvalidHash):
+                    logger.exception("Stored password hash verification failed for user ID %s", user_id)
+                    return JSONResponse(
+                        status_code=500,
+                        content={"success": False, "message": "Could not validate the new password."},
+                    )
+
+                new_hash = password_hasher.hash(data.new_password)
+                cur.execute(
+                    """UPDATE users SET password_hash=%s,
+                    must_change_password=FALSE,
+                    failed_login_count=0,
+                    locked_until=NULL,
+                    updated_at=NOW()
+                    WHERE id=%s""",
+                    (new_hash, user_id),
+                )
+
+        logger.info("Password changed successfully for user ID %s; forced_change=%s", user_id, bool(must_change))
+        audit.event(
+            "auth",
+            "password_changed",
+            user=username,
+            ip=ip,
+            success=True,
+            details={"user_id": user_id, "forced_change": bool(must_change)},
+        )
+        return {
+            "success": True,
+            "message": "Password changed successfully.",
+            "must_change_password": False,
+        }
+
+    except (psycopg.Error, RuntimeError, OSError, ValueError):
+        logger.exception("Password change failed")
+        return JSONResponse(
+            status_code=503,
+            content={"success": False, "message": "Password change service is temporarily unavailable."},
+        )
+
+
+@app.get("/api/v1/admin/access-tree")
+def admin_access_tree(authorization: str | None = Header(default=None)):
+    """Infrastructure tree used by the 'Create administrator' dialog."""
+    _, error_response = require_super_admin(authorization)
+    if error_response is not None:
+        return error_response
+
+    try:
+        with get_database_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT id, public_id, name FROM data_centers
+                    WHERE deleted_at IS NULL ORDER BY name"""
+                )
+                data_centers = cur.fetchall()
+
+                cur.execute(
+                    """SELECT id, public_id, name, data_center_id
+                    FROM network_zones
+                    WHERE deleted_at IS NULL ORDER BY name"""
+                )
+                zones = cur.fetchall()
+
+                cur.execute(
+                    """SELECT id, public_id, name, network_zone_id
+                    FROM server_groups
+                    WHERE deleted_at IS NULL ORDER BY name"""
+                )
+                groups = cur.fetchall()
+
+                cur.execute(
+                    """SELECT id, public_id, name, network_zone_id, server_group_id
+                    FROM servers
+                    WHERE deleted_at IS NULL ORDER BY name"""
+                )
+                servers = cur.fetchall()
+
+        zone_nodes = {}
+        for zid, zpub, zname, _dc in zones:
+            zone_nodes[zid] = {
+                "public_id": str(zpub),
+                "name": zname,
+                "groups": [],
+                "servers": [],
+            }
+
+        group_nodes = {}
+        for gid, gpub, gname, gzone in groups:
+            node = {"public_id": str(gpub), "name": gname, "servers": []}
+            group_nodes[gid] = node
+            if gzone in zone_nodes:
+                zone_nodes[gzone]["groups"].append(node)
+
+        for _sid, spub, sname, szone, sgroup in servers:
+            server_node = {"public_id": str(spub), "name": sname}
+            if sgroup in group_nodes:
+                group_nodes[sgroup]["servers"].append(server_node)
+            elif szone in zone_nodes:
+                zone_nodes[szone]["servers"].append(server_node)
+
+        dc_nodes = {}
+        tree = []
+        for did, dpub, dname in data_centers:
+            node = {"public_id": str(dpub), "name": dname, "zones": []}
+            dc_nodes[did] = node
+            tree.append(node)
+
+        unassigned = []
+        for zid, _zpub, _zname, zdc in zones:
+            if zdc in dc_nodes:
+                dc_nodes[zdc]["zones"].append(zone_nodes[zid])
+            else:
+                unassigned.append(zone_nodes[zid])
+
+        return {
+            "success": True,
+            "data_centers": tree,
+            "unassigned_zones": unassigned,
+        }
+
+    except (psycopg.Error, RuntimeError, OSError, ValueError):
+        logger.exception("Access tree request failed")
+        return JSONResponse(
+            status_code=503,
+            content={
+                "success": False,
+                "message": "Could not load the infrastructure tree.",
+            },
+        )
+
+
+@app.post("/api/v1/admin/invitations")
+def create_admin_invitation(
+    data: AdminInvitationCreateRequest,
+    request: Request,
+    authorization: str | None = Header(default=None),
+):
+    """Create an administrator account, its access scope and a one-time link."""
+    ip = audit.client_ip(request)
+
+    if (
+        data.expires_in_minutes is not None
+        and data.expires_in_minutes not in INVITATION_EXPIRY_OPTIONS
+    ):
+        return JSONResponse(
+            status_code=422,
+            content={
+                "success": False,
+                "message": "Unsupported invitation expiration value.",
+                "allowed_values": sorted(INVITATION_EXPIRY_OPTIONS),
+                "allow_no_expiration": True,
+            },
+        )
+
+    creator, error_response = require_super_admin(authorization)
+    if error_response is not None:
+        audit.event(
+            "registration",
+            "admin_create_denied",
+            user=audit.user_from_header(authorization),
+            ip=ip,
+            success=False,
+            level="WARNING",
+            details={
+                "http_status": error_response.status_code,
+                "attempted_username": data.username.strip(),
+            },
+        )
+        return error_response
+
+    creator_name = creator["username"]
+
+    username = data.username.strip()
+    if not USERNAME_PATTERN.fullmatch(username):
+        audit.event(
+            "registration",
+            "admin_create_failed",
+            user=creator_name,
+            ip=ip,
+            success=False,
+            level="WARNING",
+            details={"reason": "invalid_username_format", "attempted_username": username},
+        )
+        return JSONResponse(
+            status_code=422,
+            content={
+                "success": False,
+                "message": (
+                    "Login must be 3-64 characters: letters, digits, "
+                    "dot, dash or underscore, starting with a letter or digit."
+                ),
+            },
+        )
+
+    try:
+        config = load_database_config()
+        api_url = get_public_api_url(config)
+        tls_pin = get_tls_pin(config)
+    except (RuntimeError, OSError, ValueError):
+        logger.exception("Invitation server settings are invalid")
+        audit.event(
+            "registration",
+            "admin_create_failed",
+            user=creator_name,
+            ip=ip,
+            success=False,
+            level="ERROR",
+            details={"reason": "server_not_configured_for_invitations"},
+        )
+        return JSONResponse(
+            status_code=503,
+            content={
+                "success": False,
+                "message": "Server is not configured for invitations.",
+            },
+        )
+
+    email = data.email.strip().lower()
+    first_name = data.first_name.strip()
+    last_name = data.last_name.strip()
+    role_code = data.role_code.strip().lower()
+
+    temporary_password = secrets.token_urlsafe(15)
+    raw_invitation_token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(
+        raw_invitation_token.encode("utf-8")
+    ).hexdigest()
+
+    try:
+        with get_database_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT 1 FROM users
+                    WHERE LOWER(email)=LOWER(%s) AND deleted_at IS NULL
+                    LIMIT 1""",
+                    (email,),
+                )
+                if cur.fetchone() is not None:
+                    audit.event(
+                        "registration",
+                        "admin_create_failed",
+                        user=creator_name,
+                        ip=ip,
+                        success=False,
+                        level="WARNING",
+                        details={"reason": "email_taken", "email": email},
+                    )
+                    return JSONResponse(
+                        status_code=409,
+                        content={
+                            "success": False,
+                            "message": "Email is already registered.",
+                        },
+                    )
+
+                cur.execute(
+                    """SELECT 1 FROM users
+                    WHERE LOWER(username)=LOWER(%s) AND deleted_at IS NULL
+                    LIMIT 1""",
+                    (username,),
+                )
+                if cur.fetchone() is not None:
+                    audit.event(
+                        "registration",
+                        "admin_create_failed",
+                        user=creator_name,
+                        ip=ip,
+                        success=False,
+                        level="WARNING",
+                        details={"reason": "login_taken", "attempted_username": username},
+                    )
+                    return JSONResponse(
+                        status_code=409,
+                        content={
+                            "success": False,
+                            "message": "Login is already taken.",
+                        },
+                    )
+
+                cur.execute(
+                    """SELECT id, name, code FROM roles
+                    WHERE LOWER(code)=LOWER(%s) AND organization_id IS NULL
+                    LIMIT 1""",
+                    (role_code,),
+                )
+                role = cur.fetchone()
+                if role is None:
+                    audit.event(
+                        "registration",
+                        "admin_create_failed",
+                        user=creator_name,
+                        ip=ip,
+                        success=False,
+                        level="WARNING",
+                        details={"reason": "role_not_found", "role": role_code},
+                    )
+                    return JSONResponse(
+                        status_code=400,
+                        content={
+                            "success": False,
+                            "message": "Requested role does not exist.",
+                        },
+                    )
+
+                role_is_super_admin = role[2].lower() == "super_admin"
+
+                grant_rows, grant_error = resolve_access_grants(
+                    cur, data.access_grants, role[2].lower()
+                )
+                if grant_error:
+                    audit.event(
+                        "registration",
+                        "admin_create_failed",
+                        user=creator_name,
+                        ip=ip,
+                        success=False,
+                        level="WARNING",
+                        details={"reason": "invalid_access_grants", "error": grant_error},
+                    )
+                    return JSONResponse(
+                        status_code=400,
+                        content={"success": False, "message": grant_error},
+                    )
+
+                password_hash = password_hasher.hash(temporary_password)
+
+                cur.execute(
+                    """INSERT INTO users (
+                        username, email, display_name, first_name, last_name,
+                        password_hash, status, is_active, is_super_admin,
+                        must_change_password
+                    ) VALUES (%s, %s, %s, %s, %s, %s, 'active', true, %s, true)
+                    RETURNING id, public_id""",
+                    (
+                        username,
+                        email,
+                        f"{first_name} {last_name}",
+                        first_name,
+                        last_name,
+                        password_hash,
+                        role_is_super_admin,
+                    ),
+                )
+                new_user_id, public_id = cur.fetchone()
+
+                cur.execute(
+                    """INSERT INTO user_roles (
+                        user_id, role_id, assigned_by
+                    ) VALUES (%s, %s, %s)""",
+                    (new_user_id, role[0], creator["id"]),
+                )
+
+                for scope_type, target_id in grant_rows:
+                    cur.execute(
+                        """INSERT INTO admin_access_grants
+                        (user_id, scope_type, target_id, created_by)
+                        VALUES (%s, %s, %s, %s)
+                        ON CONFLICT DO NOTHING""",
+                        (new_user_id, scope_type, target_id, creator["id"]),
+                    )
+
+                if data.expires_in_minutes is None:
+                    cur.execute(
+                        """INSERT INTO admin_invitations (
+                            user_id, created_by, token_hash, expires_at
+                        ) VALUES (%s, %s, %s, NULL)""",
+                        (new_user_id, creator["id"], token_hash),
+                    )
+                else:
+                    cur.execute(
+                        """INSERT INTO admin_invitations (
+                            user_id, created_by, token_hash, expires_at
+                        ) VALUES (
+                            %s, %s, %s,
+                            NOW() + (%s * INTERVAL '1 minute')
+                        )""",
+                        (
+                            new_user_id,
+                            creator["id"],
+                            token_hash,
+                            data.expires_in_minutes,
+                        ),
+                    )
+
+        invitation_link = (
+            "serverguard://invite?api=" + quote(api_url, safe="")
+            + "&token=" + quote(raw_invitation_token, safe="")
+        )
+        if tls_pin:
+            invitation_link += "&pin=" + tls_pin
+
+        audit.event(
+            "registration",
+            "admin_created",
+            user=creator_name,
+            ip=ip,
+            success=True,
+            details={
+                "new_user_id": new_user_id,
+                "new_username": username,
+                "new_email": email,
+                "new_first_name": first_name,
+                "new_last_name": last_name,
+                "role": role[2],
+                "grants_count": len(grant_rows),
+                "expires_in_minutes": data.expires_in_minutes,
+            },
+        )
+
+        return {
+            "success": True,
+            "message": "Administrator account and invitation created.",
+            "administrator": {
+                "public_id": str(public_id),
+                "username": username,
+                "email": email,
+                "role": role[2],
+            },
+            "access": {
+                "global": any(scope == "global" for scope, _ in grant_rows),
+                "grants_count": len(grant_rows),
+            },
+            "temporary_password": temporary_password,
+            "must_change_password": True,
+            "invitation": {
+                "link": invitation_link,
+                "expires_in_minutes": data.expires_in_minutes,
+                "single_use": True,
+            },
+        }
+
+    except psycopg.errors.UniqueViolation:
+        logger.exception("Administrator invitation uniqueness conflict")
+        audit.event(
+            "registration",
+            "admin_create_failed",
+            user=creator_name,
+            ip=ip,
+            success=False,
+            level="WARNING",
+            details={"reason": "unique_violation", "attempted_username": username},
+        )
+        return JSONResponse(
+            status_code=409,
+            content={
+                "success": False,
+                "message": "Administrator data already exists.",
+            },
+        )
+    except (psycopg.Error, RuntimeError, OSError, ValueError):
+        logger.exception("Administrator invitation creation failed")
+        audit.event(
+            "registration",
+            "admin_create_failed",
+            user=creator_name,
+            ip=ip,
+            success=False,
+            level="ERROR",
+            details={"reason": "database_or_internal_error", "attempted_username": username},
+        )
+        return JSONResponse(
+            status_code=503,
+            content={
+                "success": False,
+                "message": "Could not create administrator invitation.",
+            },
+        )
+
+
+@app.post("/api/v1/auth/invitation/verify")
+def verify_admin_invitation(data: InvitationVerifyRequest, request: Request):
+    """Verify the raw invitation token without consuming the invitation."""
+    ip = audit.client_ip(request)
+    token_hash = hashlib.sha256(
+        data.token.strip().encode("utf-8")
+    ).hexdigest()
+
+    try:
+        with get_database_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT u.public_id, u.username, u.first_name, u.last_name,
+                              u.email, u.must_change_password,
+                              r.code, r.name, i.expires_at
+                    FROM admin_invitations i
+                    JOIN users u ON u.id = i.user_id
+                    LEFT JOIN user_roles ur ON ur.user_id = u.id
+                    LEFT JOIN roles r ON r.id = ur.role_id
+                    WHERE i.token_hash = %s
+                      AND u.deleted_at IS NULL
+                      AND u.is_active = TRUE
+                      AND u.status = 'active'
+                      AND (i.expires_at IS NULL OR i.expires_at > NOW())
+                    ORDER BY r.code
+                    LIMIT 1""",
+                    (token_hash,),
+                )
+                row = cur.fetchone()
+
+        if row is None:
+            audit.event(
+                "registration",
+                "invitation_invalid",
+                ip=ip,
+                success=False,
+                level="WARNING",
+                details={"reason": "invalid_or_expired"},
+            )
+            return JSONResponse(
+                status_code=404,
+                content={
+                    "success": False,
+                    "message": "Invitation is invalid or has expired.",
+                },
+            )
+
+        (
+            pub,
+            username,
+            first,
+            last,
+            email,
+            must_change,
+            role_code,
+            role_name,
+            expires_at,
+        ) = row
+
+        audit.event(
+            "registration",
+            "invitation_verified",
+            user=username,
+            ip=ip,
+            success=True,
+            details={"role": role_code or ""},
+        )
+
+        return {
+            "success": True,
+            "administrator": {
+                "public_id": str(pub),
+                "username": username,
+                "first_name": first or "",
+                "last_name": last or "",
+                "email": email or "",
+                "role": role_code or "",
+                "role_name": role_name or "",
+                "must_change_password": bool(must_change),
+            },
+            "invitation": {
+                "expires_at": expires_at.isoformat() if expires_at else None,
+            },
+        }
+
+    except (psycopg.Error, RuntimeError, OSError, ValueError):
+        logger.exception("Invitation verification failed")
+        return JSONResponse(
+            status_code=503,
+            content={
+                "success": False,
+                "message": "Invitation service is temporarily unavailable.",
+            },
+        )
+
+
+@app.get("/api/v1/admin/administrators")
+def list_administrators(authorization: str | None = Header(default=None)):
+    """List of administrators for the Access Control page."""
+    _, error_response = require_super_admin(authorization)
+    if error_response is not None:
+        return error_response
+
+    try:
+        with get_database_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT u.public_id, u.first_name, u.last_name,
+                              u.username, u.email, u.status, u.is_active,
+                              u.is_super_admin,
+                              (SELECT r.code FROM user_roles ur
+                               JOIN roles r ON r.id = ur.role_id
+                               WHERE ur.user_id = u.id
+                               ORDER BY r.code LIMIT 1) AS role_code
+                    FROM users u
+                    WHERE u.deleted_at IS NULL
+                    ORDER BY u.first_name, u.last_name, u.username"""
+                )
+                rows = cur.fetchall()
+
+        administrators = []
+        for first_row in rows:
+            (
+                pub,
+                first,
+                last,
+                username,
+                email,
+                status,
+                active,
+                is_super,
+                role,
+            ) = first_row
+
+            administrators.append(
+                {
+                    "public_id": str(pub),
+                    "first_name": first or "",
+                    "last_name": last or "",
+                    "username": username,
+                    "email": email or "",
+                    "role": role or ("super_admin" if is_super else ""),
+                    "status": status if active else "disabled",
+                }
+            )
+
+        return {"success": True, "administrators": administrators}
+
+    except (psycopg.Error, RuntimeError, OSError, ValueError):
+        logger.exception("Administrator list request failed")
+        return JSONResponse(
+            status_code=503,
+            content={
+                "success": False,
+                "message": "Could not load administrators.",
+            },
+        )
+
+
+@app.get("/api/v1/admin/administrators/{admin_public_id}")
+def get_administrator(
+    admin_public_id: str,
+    authorization: str | None = Header(default=None),
+):
+    """Administrator details with access grants (public ids)."""
+    _, error_response = require_super_admin(authorization)
+    if error_response is not None:
+        return error_response
+
+    try:
+        admin_uuid = str(uuid.UUID(admin_public_id))
+    except ValueError:
+        return JSONResponse(
+            status_code=400,
+            content={"success": False, "message": "Invalid administrator id."},
+        )
+
+    try:
+        with get_database_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT u.id, u.public_id, u.first_name, u.last_name,
+                              u.username, u.email, u.status, u.is_active,
+                              u.is_super_admin,
+                              (SELECT r.code FROM user_roles ur
+                               JOIN roles r ON r.id = ur.role_id
+                               WHERE ur.user_id = u.id
+                               ORDER BY r.code LIMIT 1) AS role_code
+                    FROM users u
+                    WHERE u.public_id = %s AND u.deleted_at IS NULL
+                    LIMIT 1""",
+                    (admin_uuid,),
+                )
+                user = cur.fetchone()
+
+                if user is None:
+                    return JSONResponse(
+                        status_code=404,
+                        content={
+                            "success": False,
+                            "message": "Administrator was not found.",
+                        },
+                    )
+
+                (
+                    uid,
+                    pub,
+                    first,
+                    last,
+                    username,
+                    email,
+                    status,
+                    active,
+                    is_super,
+                    role,
+                ) = user
+
+                grants = []
+                if is_super:
+                    grants.append({"scope": "global"})
+
+                cur.execute(
+                    """SELECT scope_type, target_id
+                    FROM admin_access_grants WHERE user_id = %s""",
+                    (uid,),
+                )
+                for scope_type, target_id in cur.fetchall():
+                    if scope_type == "global":
+                        if not any(g["scope"] == "global" for g in grants):
+                            grants.append({"scope": "global"})
+                        continue
+
+                    table = SCOPE_TABLES.get(scope_type)
+                    if table is None or target_id is None:
+                        continue
+
+                    cur.execute(
+                        f"SELECT public_id FROM {table} "
+                        "WHERE id = %s AND deleted_at IS NULL LIMIT 1",
+                        (target_id,),
+                    )
+                    found = cur.fetchone()
+                    if found is not None:
+                        grants.append(
+                            {"scope": scope_type, "target_id": str(found[0])}
+                        )
+
+        return {
+            "success": True,
+            "administrator": {
+                "public_id": str(pub),
+                "first_name": first or "",
+                "last_name": last or "",
+                "username": username,
+                "email": email or "",
+                "role": role or ("super_admin" if is_super else ""),
+                "status": status if active else "disabled",
+                "access_grants": grants,
+            },
+        }
+
+    except (psycopg.Error, RuntimeError, OSError, ValueError):
+        logger.exception("Administrator details request failed")
+        return JSONResponse(
+            status_code=503,
+            content={
+                "success": False,
+                "message": "Could not load administrator.",
+            },
+        )
+
+
+@app.get("/api/v1/server/statistics")
+def server_statistics(authorization: str | None = Header(default=None)):
+    payload = verify_token(authorization)
+    if payload is None:
+        return JSONResponse(
+            status_code=401,
+            content={
+                "success": False,
+                "message": "Authentication token is missing or expired.",
+            },
+        )
+
+    try:
+        user_id = int(payload["sub"])
+        with get_database_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT username, email, is_super_admin
+                    FROM users WHERE id=%s AND is_active=true
+                    AND status='active' AND deleted_at IS NULL LIMIT 1""",
+                    (user_id,),
+                )
+                user = cur.fetchone()
+
+        if not user:
+            return JSONResponse(
+                status_code=401,
+                content={"success": False, "message": "User is no longer active."},
+            )
+
+        username, email, is_super_admin = user
+        return {
+            "success": True,
+            "user": {
+                "username": username,
+                "email": email or "",
+                "is_super_admin": is_super_admin,
+            },
+            "server": get_server_statistics(),
+        }
+
+    except (psycopg.Error, RuntimeError, OSError, ValueError):
+        logger.exception("Server statistics request failed")
+        return JSONResponse(
+            status_code=503,
+            content={
+                "success": False,
+                "message": "Server statistics are temporarily unavailable.",
+            },
+        )
+
+
+@app.get("/api/v1/server/network")
+def server_network_statistics(
+    authorization: str | None = Header(default=None),
+):
+    """Return live RX/TX traffic for non-loopback server interfaces."""
+    if verify_token(authorization) is None:
+        return JSONResponse(
+            status_code=401,
+            content={
+                "success": False,
+                "message": "Authentication token is missing or expired.",
+            },
+        )
+
+    try:
+        disk_total, disk_used, disk_free = shutil.disk_usage("/")
+        memory = read_memory_statistics()
+
+        return {
+            "success": True,
+            "network": collect_network_statistics(),
+            "resources": {
+                "ram": memory,
+                "disk": {
+                    "path": "/",
+                    "total_bytes": disk_total,
+                    "used_bytes": disk_used,
+                    "free_bytes": disk_free,
+                },
+            },
+        }
+    except (OSError, ValueError):
+        logger.exception("Network statistics request failed")
+        return JSONResponse(
+            status_code=503,
+            content={
+                "success": False,
+                "message": "Network statistics are temporarily unavailable.",
+            },
+        )
+
+
+@app.get("/health")
+def health_check():
+    try:
+        load_database_config()
+        with get_database_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+                cur.fetchone()
+        return {
+            "success": True,
+            "message": "Authentication API and database are operational.",
+        }
+    except Exception:
+        logger.exception("Health check failed")
+        return JSONResponse(
+            status_code=503,
+            content={
+                "success": False,
+                "message": "Database connection failed.",
+            },
+        )
+
+
+register_infrastructure_routes(
+    app,
+    get_database_connection=get_database_connection,
+    verify_token=verify_token,
+    require_super_admin=require_super_admin,
+)
+
+register_viewer_routes(
+    app,
+    get_database_connection=get_database_connection,
+    verify_token=verify_token,
+)
+
+register_admin_management_routes(
+    app,
+    get_database_connection=get_database_connection,
+    require_super_admin=require_super_admin,
+    resolve_access_grants=resolve_access_grants,
+)
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="127.0.0.1", port=8001)

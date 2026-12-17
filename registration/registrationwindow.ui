@@ -1,0 +1,936 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>RegistrationWindow</class>
+ <widget class="QMainWindow" name="RegistrationWindow">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>1100</width>
+    <height>760</height>
+   </rect>
+  </property>
+  <property name="minimumSize">
+   <size>
+    <width>900</width>
+    <height>650</height>
+   </size>
+  </property>
+  <property name="windowTitle">
+   <string>ServerGuard Central - VPS Registration</string>
+  </property>
+  <property name="styleSheet">
+   <string notr="true">
+QMainWindow, QWidget#centralwidget {
+    background-color: #F2F1EC;
+    color: #252421;
+    font-family: "Segoe UI";
+    font-size: 10pt;
+}
+
+QFrame#brandPanel {
+    background-color: #242321;
+    border: none;
+}
+
+QLabel#brandName {
+    color: #F5F2EB;
+    font-size: 25pt;
+    font-weight: bold;
+}
+
+QLabel#brandCaption {
+    color: #B9B5AC;
+    font-size: 9pt;
+    font-weight: bold;
+    letter-spacing: 2px;
+}
+
+QFrame#brandAccent {
+    background-color: #D66C35;
+    border: none;
+    min-width: 52px;
+    max-width: 52px;
+    min-height: 4px;
+    max-height: 4px;
+}
+
+QLabel#brandHeadline {
+    color: #F5F2EB;
+    font-size: 25pt;
+    font-weight: bold;
+}
+
+QLabel#brandDescription {
+    color: #B9B5AC;
+    font-size: 10pt;
+}
+
+QLabel#securityTitle {
+    color: #F5F2EB;
+    font-size: 11pt;
+    font-weight: bold;
+}
+
+QLabel#securityDescription {
+    color: #B9B5AC;
+    font-size: 9pt;
+}
+
+QLabel#brandFooter {
+    color: #817D75;
+    font-size: 8pt;
+}
+
+QWidget#formPanel {
+    background-color: #FFFFFF;
+}
+
+QLabel#eyebrowLabel {
+    color: #D66C35;
+    font-size: 9pt;
+    font-weight: bold;
+    letter-spacing: 2px;
+}
+
+QLabel#logoLabel {
+    color: #252421;
+    font-size: 25pt;
+    font-weight: bold;
+}
+
+QLabel#subtitleLabel {
+    color: #77746D;
+    font-size: 9pt;
+}
+
+QLabel#connectionTitleLabel {
+    color: #252421;
+    font-size: 17pt;
+    font-weight: bold;
+}
+
+QLabel#connectionDescriptionLabel {
+    color: #77746D;
+    font-size: 9pt;
+}
+
+QLabel.fieldLabel,
+QLabel#label,
+QLabel#user_name_registartion_vps,
+QLabel#label_2,
+QLabel#label_3 {
+    color: #34332F;
+    font-size: 9pt;
+    font-weight: bold;
+}
+
+QLineEdit {
+    background-color: #FAF9F6;
+    color: #252421;
+    border: 1px solid #DDD9D1;
+    border-radius: 5px;
+    padding: 9px 12px;
+    min-height: 22px;
+    selection-background-color: #D66C35;
+    selection-color: #FFFFFF;
+}
+
+QLineEdit:hover {
+    border-color: #BDB7AC;
+}
+
+QLineEdit:focus {
+    background-color: #FFFFFF;
+    border: 1px solid #D66C35;
+}
+
+QLineEdit::placeholder {
+    color: #A09C93;
+}
+
+QPushButton#registration_vps_Button {
+    background-color: #D66C35;
+    color: #FFFFFF;
+    border: none;
+    border-radius: 5px;
+    padding: 12px;
+    font-weight: bold;
+    font-size: 10pt;
+}
+
+QPushButton#registration_vps_Button:hover {
+    background-color: #BE5B2A;
+}
+
+QPushButton#registration_vps_Button:pressed {
+    background-color: #A94D24;
+}
+
+QPushButton#registration_vps_Button:disabled {
+    background-color: #C9B7AA;
+    color: #F5F2EB;
+}
+
+QLabel#footerLabel {
+    color: #A09C93;
+    font-size: 8pt;
+}
+
+QFrame#separator {
+    background-color: #EAE7E0;
+    border: none;
+    min-height: 1px;
+    max-height: 1px;
+}
+   </string>
+  </property>
+
+  <widget class="QWidget" name="centralwidget">
+   <layout class="QHBoxLayout" name="mainLayout">
+    <property name="spacing">
+     <number>0</number>
+    </property>
+    <property name="leftMargin">
+     <number>0</number>
+    </property>
+    <property name="topMargin">
+     <number>0</number>
+    </property>
+    <property name="rightMargin">
+     <number>0</number>
+    </property>
+    <property name="bottomMargin">
+     <number>0</number>
+    </property>
+
+    <item>
+     <widget class="QFrame" name="brandPanel">
+      <property name="minimumSize">
+       <size>
+        <width>290</width>
+        <height>0</height>
+       </size>
+      </property>
+      <property name="maximumSize">
+       <size>
+        <width>350</width>
+        <height>16777215</height>
+       </size>
+      </property>
+      <layout class="QVBoxLayout" name="brandLayout">
+       <property name="spacing">
+        <number>0</number>
+       </property>
+       <property name="leftMargin">
+        <number>38</number>
+       </property>
+       <property name="topMargin">
+        <number>42</number>
+       </property>
+       <property name="rightMargin">
+        <number>30</number>
+       </property>
+       <property name="bottomMargin">
+        <number>30</number>
+       </property>
+
+       <item>
+        <widget class="QLabel" name="brandName">
+         <property name="text">
+          <string>SERVERGUARD.</string>
+         </property>
+        </widget>
+       </item>
+
+       <item>
+        <widget class="QLabel" name="brandCaption">
+         <property name="text">
+          <string>INFRASTRUCTURE SECURITY</string>
+         </property>
+        </widget>
+       </item>
+
+       <item>
+        <spacer name="brandTopSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>75</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QFrame" name="brandAccent">
+         <property name="frameShape">
+          <enum>QFrame::NoFrame</enum>
+         </property>
+        </widget>
+       </item>
+
+       <item>
+        <spacer name="accentSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeType">
+          <enum>QSizePolicy::Fixed</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>22</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QLabel" name="brandHeadline">
+         <property name="text">
+          <string>Connect your
+infrastructure.</string>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+
+       <item>
+        <spacer name="headlineSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeType">
+          <enum>QSizePolicy::Fixed</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>16</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QLabel" name="brandDescription">
+         <property name="text">
+          <string>Register a VPS server in ServerGuard Central and prepare it for centralized infrastructure management.</string>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+
+       <item>
+        <spacer name="descriptionSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>45</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QLabel" name="securityTitle">
+         <property name="text">
+          <string>Connection requirements</string>
+         </property>
+        </widget>
+       </item>
+
+       <item>
+        <spacer name="securityTitleSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeType">
+          <enum>QSizePolicy::Fixed</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>12</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QLabel" name="securityDescription">
+         <property name="text">
+          <string>• SSH service must be available.
+• The account must have sufficient permissions.
+• Use a trusted server address.</string>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+
+       <item>
+        <spacer name="brandBottomSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>80</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QLabel" name="brandFooter">
+         <property name="text">
+          <string>SECURE INFRASTRUCTURE. CONTROLLED ACCESS.</string>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+      </layout>
+     </widget>
+    </item>
+
+    <item>
+     <widget class="QWidget" name="formPanel">
+      <layout class="QVBoxLayout" name="registrationLayout">
+       <property name="spacing">
+        <number>0</number>
+       </property>
+       <property name="leftMargin">
+        <number>65</number>
+       </property>
+       <property name="topMargin">
+        <number>35</number>
+       </property>
+       <property name="rightMargin">
+        <number>65</number>
+       </property>
+       <property name="bottomMargin">
+        <number>25</number>
+       </property>
+
+       <item>
+        <spacer name="topSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>10</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QLabel" name="eyebrowLabel">
+         <property name="text">
+          <string>SERVER ENROLLMENT</string>
+         </property>
+        </widget>
+       </item>
+
+       <item>
+        <spacer name="eyebrowSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeType">
+          <enum>QSizePolicy::Fixed</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>8</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QLabel" name="logoLabel">
+         <property name="text">
+          <string>Server registration</string>
+         </property>
+         <property name="alignment">
+          <set>Qt::AlignLeft</set>
+         </property>
+        </widget>
+       </item>
+
+       <item>
+        <spacer name="logoSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeType">
+          <enum>QSizePolicy::Fixed</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>5</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QLabel" name="subtitleLabel">
+         <property name="text">
+          <string>VPS SERVER REGISTRATION</string>
+         </property>
+        </widget>
+       </item>
+
+       <item>
+        <spacer name="headerSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>15</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QFrame" name="separator">
+         <property name="frameShape">
+          <enum>QFrame::HLine</enum>
+         </property>
+         <property name="frameShadow">
+          <enum>QFrame::Plain</enum>
+         </property>
+        </widget>
+       </item>
+
+       <item>
+        <spacer name="separatorSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeType">
+          <enum>QSizePolicy::Fixed</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>15</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QLabel" name="connectionTitleLabel">
+         <property name="text">
+          <string>Connect to your VPS</string>
+         </property>
+        </widget>
+       </item>
+
+       <item>
+        <spacer name="connectionDescriptionSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeType">
+          <enum>QSizePolicy::Fixed</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>5</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QLabel" name="connectionDescriptionLabel">
+         <property name="text">
+          <string>Enter the SSH credentials of the server you want to register.</string>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+
+       <item>
+        <spacer name="formSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>12</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QLabel" name="label">
+         <property name="text">
+          <string>IP Address / Hostname</string>
+         </property>
+        </widget>
+       </item>
+
+       <item>
+        <spacer name="ipLabelSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeType">
+          <enum>QSizePolicy::Fixed</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>5</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QLineEdit" name="ip_address_registration_Edit">
+         <property name="minimumSize">
+          <size>
+           <width>0</width>
+           <height>42</height>
+          </size>
+         </property>
+         <property name="placeholderText">
+          <string>e.g. 192.168.1.100</string>
+         </property>
+         <property name="clearButtonEnabled">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+
+       <item>
+        <spacer name="ipUserSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeType">
+          <enum>QSizePolicy::Fixed</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>10</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QLabel" name="user_name_registartion_vps">
+         <property name="text">
+          <string>SSH Username</string>
+         </property>
+        </widget>
+       </item>
+
+       <item>
+        <spacer name="userLabelSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeType">
+          <enum>QSizePolicy::Fixed</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>5</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QLineEdit" name="user_name_registartion_vps_edit">
+         <property name="minimumSize">
+          <size>
+           <width>0</width>
+           <height>42</height>
+          </size>
+         </property>
+         <property name="placeholderText">
+          <string>e.g. root</string>
+         </property>
+         <property name="clearButtonEnabled">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+
+       <item>
+        <spacer name="userPortSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeType">
+          <enum>QSizePolicy::Fixed</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>10</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QLabel" name="label_2">
+         <property name="text">
+          <string>SSH Port</string>
+         </property>
+        </widget>
+       </item>
+
+       <item>
+        <spacer name="portLabelSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeType">
+          <enum>QSizePolicy::Fixed</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>5</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QLineEdit" name="port_registration_vps_edit">
+         <property name="minimumSize">
+          <size>
+           <width>0</width>
+           <height>42</height>
+          </size>
+         </property>
+         <property name="text">
+          <string>22</string>
+         </property>
+         <property name="maxLength">
+          <number>5</number>
+         </property>
+         <property name="placeholderText">
+          <string>22</string>
+         </property>
+        </widget>
+       </item>
+
+       <item>
+        <spacer name="portPasswordSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeType">
+          <enum>QSizePolicy::Fixed</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>10</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QLabel" name="label_3">
+         <property name="text">
+          <string>SSH Password</string>
+         </property>
+        </widget>
+       </item>
+
+       <item>
+        <spacer name="passwordLabelSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeType">
+          <enum>QSizePolicy::Fixed</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>5</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QLineEdit" name="password_registration_vps_edit">
+         <property name="minimumSize">
+          <size>
+           <width>0</width>
+           <height>42</height>
+          </size>
+         </property>
+         <property name="echoMode">
+          <enum>QLineEdit::Password</enum>
+         </property>
+         <property name="placeholderText">
+          <string>Enter your SSH password</string>
+         </property>
+        </widget>
+       </item>
+
+       <item>
+        <spacer name="passwordSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>8</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <spacer name="buttonSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeType">
+          <enum>QSizePolicy::Fixed</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>8</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QPushButton" name="registration_vps_Button">
+         <property name="minimumSize">
+          <size>
+           <width>0</width>
+           <height>48</height>
+          </size>
+         </property>
+         <property name="cursor">
+          <cursorShape>PointingHandCursor</cursorShape>
+         </property>
+         <property name="text">
+          <string>Connect &amp; Register</string>
+         </property>
+         <property name="default">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+
+       <item>
+        <spacer name="footerSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeType">
+          <enum>QSizePolicy::Fixed</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>12</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QLabel" name="footerLabel">
+         <property name="text">
+          <string>Secure SSH connection  |  ServerGuard Central</string>
+         </property>
+         <property name="alignment">
+          <set>Qt::AlignCenter</set>
+         </property>
+        </widget>
+       </item>
+
+       <item>
+        <spacer name="bottomSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>5</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+
+      </layout>
+     </widget>
+    </item>
+
+   </layout>
+  </widget>
+
+  <widget class="QMenuBar" name="menubar">
+   <property name="geometry">
+    <rect>
+     <x>0</x>
+     <y>0</y>
+     <width>1100</width>
+     <height>25</height>
+    </rect>
+   </property>
+  </widget>
+
+  <widget class="QStatusBar" name="statusbar"/>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>
