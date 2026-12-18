@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Automated ServerGuard Auth API + HTTPS/Nginx bootstrap for Ubuntu 24.04."""
 
+import grp
 import hashlib
 import json
 import os
+import pwd
 import secrets
 import shutil
 import socket
@@ -33,6 +35,10 @@ NGINX_CONF = Path("/etc/nginx/sites-available/serverguard-auth-api")
 NGINX_LINK = Path("/etc/nginx/sites-enabled/serverguard-auth-api")
 HTTPS_CONFIG = Path("/etc/serverguard/https-config.json")
 
+# Created by modules/user_setup.py. The API needs no root rights.
+SERVICE_USER = "serverguard"
+LOG_DIR = Path("/var/log/serverguard")
+
 API_PORT = 8001
 HTTPS_PORT = 8000
 
@@ -40,12 +46,14 @@ HTTPS_PORT = 8000
 # (network_monitor, infrastructure_api, viewer_api, admin_management_api,
 # connection_map, notifications).
 # If one of those modules needs another library, add it here.
+# Versions the API was tested with. Change them deliberately, not by chance
+# on the day of the installation.
 PYTHON_PACKAGES = [
-    "fastapi",
-    "uvicorn",
-    "psycopg[binary]",
-    "argon2-cffi",
-    "pydantic",
+    "fastapi==0.168.3",
+    "uvicorn==0.58.0",
+    "psycopg[binary]==3.3.10",
+    "argon2-cffi==25.1.0",
+    "pydantic==2.14.4",
 ]
 
 IMPORT_CHECKS = {
@@ -186,7 +194,57 @@ def write_env(values):
     lines = ["# ServerGuard Central configuration"]
     lines.extend(f"{key}={value}" for key, value in existing.items())
     ENV_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    os.chmod(ENV_FILE, 0o600)
+    grant_to_service(ENV_FILE, 0o640)
+
+
+def service_exists():
+    try:
+        pwd.getpwnam(SERVICE_USER)
+        grp.getgrnam(SERVICE_USER)
+        return True
+    except KeyError:
+        return False
+
+
+def grant_to_service(path, mode):
+    """Let the API read a file or directory that stays owned by root."""
+    if service_exists():
+        os.chown(path, 0, grp.getgrnam(SERVICE_USER).gr_gid)
+        os.chmod(path, mode)
+    else:
+        os.chmod(path, mode & 0o700)
+
+
+def prepare_service_user():
+    """Give the API what it needs to run without root, and check it.
+
+    Returns the user for the service. The private TLS key stays readable only
+    by root: nginx uses it, the API does not.
+    """
+    if not service_exists():
+        print(f"WARNING: user {SERVICE_USER} does not exist, the API will run as root. "
+              "Run modules/user_setup.py and repeat this setup.")
+        return "root"
+
+    grant_to_service(ENV_FILE.parent, 0o750)
+    grant_to_service(ENV_FILE, 0o640)
+    SSL_DIR.mkdir(parents=True, exist_ok=True)
+    grant_to_service(SSL_DIR, 0o750)
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    run(["chown", "-R", f"{SERVICE_USER}:{SERVICE_USER}", str(LOG_DIR)])
+    os.chmod(LOG_DIR, 0o750)
+    for directory in (INSTALL_DIR, *INSTALL_DIR.parents):
+        if directory != Path("/"):
+            os.chmod(directory, directory.stat().st_mode | 0o055)
+    run(["chmod", "-R", "a+rX,go-w", str(INSTALL_DIR)])
+
+    check = (f"import sys; sys.path.insert(0, {str(INSTALL_DIR)!r}); sys.dont_write_bytecode = True; "
+             "import auth_api; auth_api.get_database_connection().close()")
+    result = run(["runuser", "-u", SERVICE_USER, "--", VENV_PYTHON, "-c", check], check=False)
+    if result.returncode != 0:
+        raise SetupError(f"The API cannot run as {SERVICE_USER}:\n{result.stdout[-4000:]}")
+    print(f"The API will run as {SERVICE_USER}, without root rights.")
+    return SERVICE_USER
 
 
 def ensure_secret():
@@ -371,6 +429,7 @@ def install_service():
     if not VENV_UVICORN.is_file():
         raise SetupError(f"uvicorn is missing: {VENV_UVICORN}")
 
+    user = prepare_service_user()
     service_text = f"""[Unit]
 Description=ServerGuard Authentication API
 After=network.target postgresql.service
@@ -380,14 +439,26 @@ StartLimitBurst=10
 
 [Service]
 Type=simple
-User=root
+User={user}
+Group={user}
 WorkingDirectory={INSTALL_DIR}
 EnvironmentFile={ENV_FILE}
+Environment=PYTHONDONTWRITEBYTECODE=1
 ExecStart={VENV_UVICORN} auth_api:app --host 127.0.0.1 --port {API_PORT} --log-level info
 Restart=always
 RestartSec=3
 NoNewPrivileges=true
 PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+ReadWritePaths={LOG_DIR}
 StandardOutput=journal
 StandardError=journal
 
@@ -477,7 +548,7 @@ def local_ips():
 
 def create_certificate(public_ip):
     SSL_DIR.mkdir(parents=True, exist_ok=True)
-    os.chmod(SSL_DIR, 0o700)
+    grant_to_service(SSL_DIR, 0o750)
 
     if CERT.exists() and KEY.exists():
         print("Existing HTTPS certificate and private key preserved.")
@@ -544,7 +615,12 @@ extendedKeyUsage=serverAuth
 
 
 def configure_nginx():
-    nginx_config = f"""server {{
+    nginx_config = f"""# Slows down password guessing and floods; one address, short bursts allowed.
+limit_req_zone $binary_remote_addr zone=serverguard_auth:10m rate=30r/m;
+limit_req_zone $binary_remote_addr zone=serverguard_api:10m rate=50r/s;
+limit_req_status 429;
+
+server {{
     listen {HTTPS_PORT} ssl;
     listen [::]:{HTTPS_PORT} ssl;
     server_name _;
@@ -554,14 +630,22 @@ def configure_nginx():
     ssl_protocols TLSv1.2 TLSv1.3;
     client_max_body_size 20M;
 
-    location / {{
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    # The address nginx sees. What the client claims is not passed on.
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_read_timeout 120s;
+
+    location /api/v1/auth/ {{
+        limit_req zone=serverguard_auth burst=20 nodelay;
         proxy_pass http://127.0.0.1:{API_PORT};
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto https;
-        proxy_read_timeout 120s;
+    }}
+
+    location / {{
+        limit_req zone=serverguard_api burst=100 nodelay;
+        proxy_pass http://127.0.0.1:{API_PORT};
     }}
 }}
 """

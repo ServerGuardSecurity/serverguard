@@ -7,7 +7,12 @@
 #include "super_admin/overview/mainserverdialog.h"
 #include "overviewcontroller.h"
 #include "common/uistrings.h"
-#include "common/secureconfig.h"
+#include "common/apiclient.h"
+#include "common/authsession.h"
+#include "common/certificatepinning.h"
+#include "common/installerpath.h"
+#include "common/sessionsview.h"
+#include "common/sshhostkey.h"
 #include "super_admin/events/eventsview.h"
 #include "common/notifications/notificationsview.h"
 #include "common/notifications/notificationcenter.h"
@@ -30,7 +35,6 @@
 #include <QFileInfo>
 #include <QHeaderView>
 #include <QInputDialog>
-#include <QJsonDocument>
 #include <QJsonObject>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -45,52 +49,18 @@
 namespace
 {
 
-QString normalizeFingerprint(QString fp)
+// The session must not close the window while a server is being changed.
+class Busy
 {
-    for (const QChar c : {QLatin1Char(':'), QLatin1Char(' '), QLatin1Char('\n'), QLatin1Char('\r')})
-        fp.remove(c);
-    return fp.trimmed().toUpper();
-}
+public:
+    explicit Busy(QWidget* window) : window_(window) { window_->setProperty("busy", true); }
+    ~Busy() { if (window_) window_->setProperty("busy", false); }
+    Busy(const Busy&) = delete;
+    Busy& operator=(const Busy&) = delete;
 
-QJsonObject readCentralConfiguration()
-{
-    const QString appData = qEnvironmentVariable("APPDATA").trimmed();
-    if (appData.isEmpty())
-    {
-        qWarning() << "APPDATA is not set; central_config.dat cannot be read.";
-        return {};
-    }
-
-    const QString path = QDir(appData).filePath("ServerGuard/Central/central_config.dat");
-    QByteArray data;
-    QString error;
-    if (!SecureConfig::loadDecrypted(path, data, error))
-    {
-        qWarning() << "central_config.dat could not be decrypted:" << error;
-        return {};
-    }
-
-    const QJsonDocument document = QJsonDocument::fromJson(data);
-    if (!document.isObject())
-    {
-        qWarning() << "central_config.dat does not contain a JSON object.";
-        return {};
-    }
-    return document.object();
-}
-
-QString readApiBaseUrl()
-{
-    QString url = readCentralConfiguration().value("api_base_url"_s).toString().trimmed();
-    while (url.endsWith(QLatin1Char('/')))
-        url.chop(1);
-    return url;
-}
-
-QString readTrustedCertificateFingerprint()
-{
-    return normalizeFingerprint(readCentralConfiguration().value("certificate_sha256"_s).toString());
-}
+private:
+    QPointer<QWidget> window_;
+};
 
 class SshConnection
 {
@@ -124,15 +94,14 @@ public:
         ssh_options_set(session_, SSH_OPTIONS_USER, userBytes.constData());
         ssh_options_set(session_, SSH_OPTIONS_PORT, &port);
 
-        if (ssh_connect(session_) != SSH_OK)
-        {
-            error = lastError();
+        if (!SshHostKey::connectVerified(session_, host, port, error))
             return false;
-        }
         connected_ = true;
 
-        const QByteArray passwordBytes = password.toUtf8();
-        if (ssh_userauth_password(session_, nullptr, passwordBytes.constData()) != SSH_AUTH_SUCCESS)
+        QByteArray passwordBytes = password.toUtf8();
+        const int authenticated = ssh_userauth_password(session_, nullptr, passwordBytes.constData());
+        passwordBytes.fill('\0');
+        if (authenticated != SSH_AUTH_SUCCESS)
         {
             error = lastError();
             return false;
@@ -336,37 +305,27 @@ bool uploadDirectory(sftp_session sftp, const QString& localDir, const QString& 
 }
 
 MainWindow::MainWindow(
-    const QString& serverHostValue,
-    unsigned int serverPortValue,
-    const QString& serverUsernameValue,
-    const QString& serverPasswordValue,
+    const CentralConfig& config,
     const QString& usernameText,
-    const QString& authenticationToken,
+    const QString& sshHostValue,
+    unsigned int sshPortValue,
+    const QString& sshUsernameValue,
     QWidget* parent)
     : QMainWindow(parent),
     ui(new Ui::MainWindow),
     username(usernameText),
-    token(authenticationToken),
-    apiBaseUrl(readApiBaseUrl()),
-    trustedCertificateFingerprint(readTrustedCertificateFingerprint()),
-    sshHost(serverHostValue),
-    sshPort(serverPortValue),
-    sshUsername(serverUsernameValue),
-    sshPassword(serverPasswordValue)
+    apiBaseUrl(config.apiBaseUrl),
+    trustedFingerprints(config.trusted()),
+    sshHost(sshHostValue),
+    sshPort(sshPortValue),
+    sshUsername(sshUsernameValue)
 {
     setupUi();
-
-    if (apiBaseUrl.isEmpty())
-    {
-        showError("api_base_url could not be read from the encrypted "
-                  "central_config.dat. Sign in again after checking the file.");
-        return;
-    }
 
     overviewController->start();
 
     notificationCenter_ = new NotificationCenter(
-        apiBaseUrl, token, trustedCertificateFingerprint, this, this);
+        apiBaseUrl, trustedFingerprints, this, this);
 
     connect(notificationCenter_, &NotificationCenter::unreadCountChanged,
             this, &MainWindow::updateNotificationsButton);
@@ -402,7 +361,7 @@ void MainWindow::setupUi()
     connect(assetsView, &AssetsView::serverOpenRequested, this, &MainWindow::openServerItem);
 
     overviewController = new OverviewController(
-        apiBaseUrl, token, trustedCertificateFingerprint, username, this);
+        apiBaseUrl, trustedFingerprints, username, this);
 
     dashboard_ = new DashboardView(ui->overviewPage);
     ui->overviewLayout->addWidget(dashboard_, 1);
@@ -411,6 +370,8 @@ void MainWindow::setupUi()
             dashboard_, &DashboardView::setMainServer);
     connect(overviewController, &OverviewController::managedServersChanged,
             dashboard_, &DashboardView::setManagedServers);
+    connect(overviewController, &OverviewController::connectionChanged,
+            dashboard_, &DashboardView::setConnection);
     connect(overviewController, &OverviewController::statusChanged,
             dashboard_, &DashboardView::setStatus);
     connect(overviewController, &OverviewController::errorRaised,
@@ -430,7 +391,7 @@ void MainWindow::setupUi()
 
     InfrastructureManager* manager = infrastructureManager;
 
-    eventsView_ = new EventsView(apiBaseUrl, token, trustedCertificateFingerprint, ui->eventsPage);
+    eventsView_ = new EventsView(apiBaseUrl, trustedFingerprints, ui->eventsPage);
     ui->eventsPageLayout->addWidget(eventsView_);
 
     connect(ui->eventsButton, &QPushButton::clicked, eventsView_, &EventsView::reload);
@@ -448,6 +409,14 @@ void MainWindow::setupUi()
         },
         QUrl(apiBaseUrl).host(), ui->mapPage);
     ui->mapPageLayout->addWidget(connectionMap, 1);
+
+    ui->settingsPageText->setText(
+        "Компьютеры, на которых выполнен вход под вашей учётной записью. "
+        "Если вы не узнаёте сеанс, завершите его и смените пароль."_s);
+    delete ui->settingsPageLayout->takeAt(ui->settingsPageLayout->indexOf(ui->settingsPageSpacer));
+    ui->settingsPageLayout->addWidget(
+        new SessionsView(new ApiClient(apiBaseUrl, trustedFingerprints, this),
+                         "/api/v1/auth/sessions"_s, ui->settingsPage), 1);
 
     connectNavigation();
 
@@ -490,7 +459,7 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 
 void MainWindow::logout()
 {
-    token.clear();
+    AuthSession::instance().finish();
 
     if (notificationCenter_)
         notificationCenter_->stop();
@@ -527,7 +496,7 @@ void MainWindow::openNotifications()
         return;
     }
 
-    auto* dialog = new NotificationsView(apiBaseUrl, token, trustedCertificateFingerprint, this);
+    auto* dialog = new NotificationsView(apiBaseUrl, trustedFingerprints, this);
     notificationsDialog_ = dialog;
     dialog->setAttribute(Qt::WA_DeleteOnClose);
 
@@ -573,7 +542,7 @@ void MainWindow::openManagedServerDetails(const ManagedServer& server)
     auto* dialog = new ServerDetailDialog(
         server.name, server.hostname, server.publicId, server.managementIp,
         server.publicIp, server.managementUsername, server.managementPort,
-        apiBaseUrl, token, trustedCertificateFingerprint, this);
+        apiBaseUrl, trustedFingerprints, this);
 
     connect(dialog, &ServerDetailDialog::logMessage, this,
             [](const QString& message) { qDebug() << "ServerDetailDialog:" << message; });
@@ -639,6 +608,7 @@ void MainWindow::onInstallAgentRequested(
     if (!accepted || password.isEmpty())
         return;
 
+    const Busy busy(this);
     QPointer<ConsoleWindow> console = new ConsoleWindow(this);
     console->setAttribute(Qt::WA_DeleteOnClose);
     console->setConsoleTitle("ServerGuard Agent Installation");
@@ -655,7 +625,8 @@ void MainWindow::onInstallAgentRequested(
     QString error;
 
     const bool installed = InstallAgent::install(
-        host, managementPort, user, password, enrollmentToken, apiBaseUrl, output, error,
+        host, managementPort, user, password, enrollmentToken, apiBaseUrl,
+        ServerGuardNet::trustedFingerprints(trustedFingerprints), output, error,
         [console](const QString& message)
         {
             if (console)
@@ -701,9 +672,9 @@ bool MainWindow::testSshConnection(const QString& host, unsigned int port, const
     return true;
 }
 
-bool MainWindow::uploadApplication(QString& errorMessage)
+bool MainWindow::uploadApplication(const QString& password, QString& errorMessage)
 {
-    const QString localRoot = "D:/Server/installer/app";
+    const QString localRoot = findInstallerRoot() + "/app";
 
     if (!QDir(localRoot).exists())
     {
@@ -712,7 +683,7 @@ bool MainWindow::uploadApplication(QString& errorMessage)
     }
 
     SshConnection ssh;
-    if (!ssh.open(sshHost, sshPort, sshUsername, sshPassword, errorMessage))
+    if (!ssh.open(sshHost, sshPort, sshUsername, password, errorMessage))
         return false;
 
     SftpHandle sftp(ssh.get());
@@ -725,10 +696,11 @@ bool MainWindow::uploadApplication(QString& errorMessage)
     return uploadDirectory(sftp.session, localRoot, "/opt/serverguard/app", errorMessage);
 }
 
-bool MainWindow::executeRemoteDeployment(QString& output, QString& errorMessage)
+bool MainWindow::executeRemoteDeployment(const QString& password, QString& output,
+                                         QString& errorMessage)
 {
     SshConnection ssh;
-    if (!ssh.open(sshHost, sshPort, sshUsername, sshPassword, errorMessage))
+    if (!ssh.open(sshHost, sshPort, sshUsername, password, errorMessage))
         return false;
 
     const QByteArray command =
@@ -761,20 +733,20 @@ void MainWindow::downloadApi()
         sshUsername = "root";
 
     bool accepted = false;
-    const QString entered = QInputDialog::getText(
+    QString password = QInputDialog::getText(
         this, "SSH authentication", "Enter SSH password for user '%1':"_s.arg(sshUsername),
         QLineEdit::Password, QString(), &accepted);
 
     if (!accepted)
         return;
 
-    if (entered.isEmpty())
+    if (password.isEmpty())
     {
         QMessageBox::warning(this, "SSH authentication", "SSH password cannot be empty.");
         return;
     }
 
-    sshPassword = entered;
+    const Busy busy(this);
 
     auto* console = new ConsoleWindow(this);
     console->setAttribute(Qt::WA_DeleteOnClose);
@@ -787,7 +759,7 @@ void MainWindow::downloadApi()
 
     console->appendOutput(
         "=== ServerGuard Application Deployment ===\n\n"
-        "Source: D:/Server/installer/app\n"
+        "Source: " + findInstallerRoot() + "/app\n"
         "Destination: /opt/serverguard/app\n\n"
         "[1/3] Connecting and uploading application files...\n");
     QCoreApplication::processEvents();
@@ -795,8 +767,9 @@ void MainWindow::downloadApi()
     QString output;
     QString error;
 
-    if (!uploadApplication(error))
+    if (!uploadApplication(password, error))
     {
+        password.fill(QChar());
         console->appendError("UPLOAD FAILED:\n" + error + "\n");
         console->finish(-1);
         ui->downloadsApiButton->setEnabled(true);
@@ -806,7 +779,10 @@ void MainWindow::downloadApi()
     console->appendOutput("Upload completed successfully.\n\n[2/3] Running install.py...\n");
     QCoreApplication::processEvents();
 
-    if (!executeRemoteDeployment(output, error))
+    const bool deployed = executeRemoteDeployment(password, output, error);
+    password.fill(QChar());
+
+    if (!deployed)
     {
         console->appendOutput(output);
         console->appendError("DEPLOYMENT FAILED:\n" + error + "\n");

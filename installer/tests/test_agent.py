@@ -19,6 +19,7 @@ from sg_agent.core.central import Central
 from sg_agent.core.runner import Runner
 from sg_agent.modules import connections
 from sg_agent.modules.security import ssh_keys, ssh_logins, users
+from tests import tls
 
 
 class FakeCentral(BaseHTTPRequestHandler):
@@ -33,7 +34,9 @@ class FakeCentral(BaseHTTPRequestHandler):
             status = 404
         elif path in ("enroll", "heartbeat") and len(body["token"]) < 20:
             status = 422
-        answer = {"success": True, "agent_token": "t" * 48}
+        answer = {"success": True, "agent_token": self.server.token}
+        if path == "heartbeat" and self.server.certificate:
+            answer["certificate"] = self.server.certificate
         if path == "heartbeat" and self.server.watch is not None:
             answer["watch"] = self.server.watch
         if path == "heartbeat" and self.server.configuration:
@@ -63,6 +66,10 @@ class AgentTest(unittest.TestCase):
         self.server.requests, self.server.failing = [], set()
         self.server.configuration = []
         self.server.watch = None
+        self.server.token = "t" * 48
+        self.server.certificate = None
+        self.pin = tls.secure(self.server, self.root / "tls")
+        self.url = f"https://127.0.0.1:{self.server.server_port}"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
@@ -79,8 +86,7 @@ class AgentTest(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         storage.write_json(storage.config_path(), {
-            "central_api_url": f"http://127.0.0.1:{self.server.server_port}",
-            "agent_token": "t" * 48})
+            "central_api_url": self.url, "certificate_sha256": self.pin, "agent_token": "t" * 48})
         self.log = io.StringIO()
         redirect = contextlib.redirect_stderr(self.log)
         redirect.__enter__()
@@ -119,8 +125,7 @@ class AgentTest(unittest.TestCase):
 
     def test_enrollment_saves_agent_token(self):
         storage.write_json(storage.config_path(), {
-            "central_api_url": f"http://127.0.0.1:{self.server.server_port}",
-            "enrollment_token": "e" * 43})
+            "central_api_url": self.url, "certificate_sha256": self.pin, "enrollment_token": "e" * 43})
         Central().enroll_if_needed()
         saved = storage.read_json(storage.config_path())
         self.assertEqual(saved["agent_token"], "t" * 48)

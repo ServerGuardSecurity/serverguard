@@ -25,7 +25,7 @@ import psycopg
 
 CONFIG_FILE = Path("/etc/serverguard/database.env")
 BACKUP_DIRECTORY = Path("/var/backups/serverguard")
-MIGRATIONS = [("1.5.0", "migration_1.5.0_notifications.sql")]
+MIGRATIONS = [("1.5.0", "migration_1.5.0_notifications.sql"), ("1.6.0", "migration_1.6.0_security.sql")]
 
 
 class CheckFinished(Exception):
@@ -88,6 +88,8 @@ def self_check(connection) -> None:
     import admin_management_api
     import connection_map
     import notifications
+    import request_guard
+    import sessions
     from fastapi import FastAPI
 
     connect_here = SharedConnection(connection)
@@ -110,6 +112,18 @@ def self_check(connection) -> None:
         if admin_management_api.load_registrations(cur, int(user))[int(user)]["invited_at"] is None:
             raise RuntimeError("The new invitation was not found.")
     print("  invitations: ok")
+
+    with connection.cursor() as cur:
+        session = sessions.create_session(cur, int(user), sessions.Device(name="check"), "127.0.0.1", "migrate.py")
+        renewed = sessions.renew(cur, session["refresh_token"], None)
+        if renewed is None or sessions.renew(cur, session["refresh_token"], None) is not None:
+            raise RuntimeError("Sessions are not renewed correctly.")
+        if any(item["id"] == session["public_id"] for item in sessions.list_sessions(cur, int(user), None)):
+            raise RuntimeError("A reused refresh token did not end the session.")
+        sessions.clean_up(cur)
+        cur.execute("INSERT INTO idempotency_keys (user_id, key) VALUES (%s, 'migrate.py --check')", (int(user),))
+        request_guard.clean_up(cur)
+    print("  sessions: ok")
 
     app = FastAPI()
     worker = notifications.register_notification_routes(

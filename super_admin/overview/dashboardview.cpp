@@ -64,6 +64,11 @@ DashboardView::DashboardView(QWidget *parent)
     header->addWidget(refresh);
     root->addLayout(header);
 
+    connection_ = new QLabel(this);
+    connection_->setObjectName("connectionState");
+    connection_->setWordWrap(true);
+    root->addWidget(connection_);
+
     // ---- central server, centred
     auto *centerRow = new QHBoxLayout();
     centerRow->addStretch(1);
@@ -101,6 +106,7 @@ DashboardView::DashboardView(QWidget *parent)
     emptyLabel_->setObjectName("captionLabel");
 
     layoutCards();
+    setConnection(ConnectionState::Unknown);
 }
 
 // ==================================================================== public API
@@ -109,7 +115,6 @@ void DashboardView::setMainServer(const MainServerSnapshot& s)
 {
     mainCard_->setTitle(s.hostname.isEmpty() ? QStringLiteral("Central server") : s.hostname);
     mainCard_->setSubtitle(s.osVersion);
-    mainCard_->setStatus(QStringLiteral("online"));
 
     QStringList lines;
     lines << QStringLiteral("CPU cores: %1").arg(s.cpuCount);
@@ -138,6 +143,23 @@ void DashboardView::setManagedServers(const QList<ManagedServer>& servers)
     rebuildManagedCards(servers);
 }
 
+void DashboardView::setConnection(ConnectionState state)
+{
+    connection_->setText(QStringLiteral("%1   %2").arg(ConnectionStates::code(state), ConnectionStates::steps(state)));
+    connection_->setToolTip(ConnectionStates::text(state));
+    connection_->setStyleSheet(QStringLiteral("color: %1; font-weight: 600;").arg(ConnectionStates::color(state).name()));
+    mainCard_->setStatus(ConnectionStates::code(state));
+
+    if (state == ConnectionState::Online)
+        return;
+
+    // Without Central nothing is known about the servers: the last answer
+    // must not look like the present state.
+    for (ServerCard *card : std::as_const(managedCards_))
+        card->setStatus(ConnectionStates::code(ConnectionState::Unknown));
+    signature_.clear();
+}
+
 void DashboardView::setStatus(const QString& message)
 {
     status_->setText(message);
@@ -160,6 +182,7 @@ void DashboardView::rebuildManagedCards(const QList<ManagedServer>& servers)
         card->setTitle(server.name.isEmpty() ? server.hostname : server.name);
         card->setSubtitle(server.hostname);
         card->setStatus(server.status);
+        card->setToolTip(QStringLiteral("Статус по сигналам агента, которые получает Central."));
 
         QStringList lines;
         if (!server.network.isEmpty())

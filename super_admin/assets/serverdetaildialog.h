@@ -1,14 +1,13 @@
 #ifndef SERVERDETAILDIALOG_H
 #define SERVERDETAILDIALOG_H
 
+#include "common/apiclient.h"
+
 #include <QDialog>
-#include <QNetworkRequest>
 #include <QString>
 
 class QLabel;
 class QPushButton;
-class QNetworkAccessManager;
-class QNetworkReply;
 class QTimer;
 class CircularGaugeWidget;
 class NetworkGraphWidget;
@@ -27,8 +26,7 @@ public:
         const QString& managementUsername,
         unsigned int managementPort,
         const QString& apiBaseUrl,
-        const QString& token,
-        const QString& trustedCertificateFingerprint,
+        const QString& trustedFingerprints,
         QWidget *parent = nullptr
         );
     ~ServerDetailDialog() override;
@@ -42,20 +40,17 @@ signals:
                                unsigned int managementPort,
                                const QString& enrollmentToken);
 
-private slots:
-    void onInstallAgentClicked();
-    void onEnrollmentTokenReceived(QNetworkReply *reply);
-    void onTelemetryLoaded(QNetworkReply *reply);
-
 private:
+    void onInstallAgentClicked();
+    void onEnrollmentTokenReceived(const ApiClient::Response& response);
+    void onTelemetryLoaded(const ApiClient::Response& response);
+    void loadAgentState();
+    void checkNetwork();
+    void showStates();
     void setupUi();
     void loadTelemetry();
     QString formatDateTime(const QString& isoString) const;
     QString formatBytes(qint64 bytes) const;
-
-    QNetworkRequest createRequest(const QString& path) const;
-    void pinCertificate(QNetworkReply *reply);
-    bool certificateMatches(QNetworkReply *reply) const;
 
     QString m_serverName;
     QString m_serverHostname;
@@ -65,8 +60,13 @@ private:
     QString m_managementUsername;
     unsigned int m_managementPort = 22;
     QString m_apiBaseUrl;
-    QString m_token;
-    QString m_trustedCertificateFingerprint;
+    QString m_trustedFingerprints;
+    ApiClient *m_api = nullptr;
+
+    ConnectionState m_central = ConnectionState::Connecting;
+    QString m_agent;
+    QString m_network;
+    QLabel *m_states = nullptr;
 
     CircularGaugeWidget *m_ramGauge = nullptr;
     CircularGaugeWidget *m_diskGauge = nullptr;
@@ -83,7 +83,6 @@ private:
     qint64 m_lastTx = 0;
     qint64 m_lastNetMs = 0;
     QTimer *m_telemetryTimer = nullptr;
-    QNetworkAccessManager *m_networkManager = nullptr;
 };
 
 #endif // SERVERDETAILDIALOG_H

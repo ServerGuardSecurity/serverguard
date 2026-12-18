@@ -728,6 +728,19 @@ CREATE TABLE notification_preferences (
 COMMENT ON TABLE notification_preferences IS 'Personal notification settings. Users without a row have the default ones.';
 
 -- ============================================================================
+-- Repeated requests (the same as migration_1.6.0_security.sql)
+-- ============================================================================
+
+CREATE TABLE idempotency_keys (
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    key VARCHAR(128) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, key)
+);
+COMMENT ON TABLE idempotency_keys IS 'Keys of requests that were already carried out, so that a repeated one is refused.';
+CREATE INDEX idx_idempotency_keys_created ON idempotency_keys(created_at);
+
+-- ============================================================================
 -- Initial ServerGuard system roles
 -- ============================================================================
 
@@ -826,7 +839,7 @@ ON CONFLICT DO NOTHING;
 -- Upgrade history belongs in the separate update/migration mechanism.
 INSERT INTO schema_versions (version, description)
 VALUES (
-    '1.5.0',
+    '1.6.0',
     'Initial-install baseline: complete ServerGuard Central schema, administrator onboarding, managed agents, bootstrap organization, access grants and strict infrastructure hierarchy.'
 );
 

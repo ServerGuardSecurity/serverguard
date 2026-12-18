@@ -53,20 +53,20 @@ def db():
 def ensure_certificate(host: str):
     """Create self-signed certificate if missing. Returns fingerprint."""
     SSL_DIR = CERTIFICATE_FILE.parent
-    SSL_DIR.mkdir(parents=True, exist_ok=True)
-    os.chmod(SSL_DIR, 0o700)
+    if not SSL_DIR.exists():  # setup_https.py has already chosen who may read it
+        SSL_DIR.mkdir(parents=True, mode=0o700)
 
     if CERTIFICATE_FILE.exists() and CERTIFICATE_KEY.exists():
         logger.info("Using existing certificate.")
     else:
         logger.info("Generating new self-signed certificate...")
         # SAN: host IP + localhost
-        san_list = ["IP:127.0.0.1", "DNS:localhost"]
+        san_list = ["IP.1 = 127.0.0.1", "DNS.1 = localhost"]
         try:
             ipaddress.ip_address(host)
-            san_list.append(f"IP:{host}")
+            san_list.append(f"IP.2 = {host}")
         except ValueError:
-            san_list.append(f"DNS:{host}")
+            san_list.append(f"DNS.2 = {host}")
 
         cnf = SSL_DIR / "openssl.cnf"
         alt = "\n".join(f"{san}" for san in san_list)

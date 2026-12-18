@@ -4,6 +4,7 @@
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import os
@@ -11,7 +12,6 @@ import platform
 import re
 import secrets
 import shutil
-import ssl
 import time
 import uuid
 from pathlib import Path
@@ -25,7 +25,10 @@ from fastapi import FastAPI, Header, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+import request_guard
+import sessions
 from audit_logger import audit
+from certificate import certificate_pins
 from network_monitor import collect_network_statistics
 from infrastructure_api import register_infrastructure_routes
 from viewer_api import register_viewer_routes
@@ -35,7 +38,8 @@ from notifications import record_event, record_login, register_notification_rout
 CONFIG_FILE = Path("/etc/serverguard/database.env")
 MAX_FAILED_ATTEMPTS = 5
 LOCK_DURATION_MINUTES = 15
-TOKEN_LIFETIME_SECONDS = 3600
+# Failed sign-ins from one address before it has to wait.
+MAX_FAILED_ATTEMPTS_PER_IP = 20
 
 logging.basicConfig(
     level=logging.INFO,
@@ -45,7 +49,18 @@ logger = logging.getLogger("serverguard.auth")
 
 app = FastAPI(
     title="ServerGuard Central Authentication API",
-    version="1.5.0",
+    version="1.6.0",
+    # The description of all routes is of no use to clients, only to attackers.
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
+
+# Before the audit middleware, so that refused requests are journaled too.
+request_guard.register_request_guard(
+    app,
+    get_database_connection=lambda: get_database_connection(),
+    verify_token=lambda header: verify_token(header),
 )
 
 password_hasher = PasswordHasher()
@@ -59,7 +74,7 @@ async def audit_http_middleware(request: Request, call_next):
     """Логирует каждый HTTP-запрос: кто, откуда, куда, какой статус."""
     started = time.perf_counter()
     ip = audit.client_ip(request)
-    user = audit.user_from_header(request.headers.get("authorization"))
+    user = signed_username(request.headers.get("authorization"))
     try:
         response = await call_next(request)
     except Exception:
@@ -95,6 +110,8 @@ async def audit_http_middleware(request: Request, call_next):
 class LoginRequest(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=256)
+    # Sent by clients that can renew their session.
+    device: sessions.Device | None = None
 
 
 class PasswordChangeRequest(BaseModel):
@@ -178,12 +195,7 @@ def get_public_api_url(config) -> str:
 
 def get_tls_pin(config) -> str:
     """SHA-256 certificate fingerprint in lowercase hexadecimal."""
-    cert_file = config.get("SERVERGUARD_TLS_CERT_FILE", "").strip()
-    if not cert_file:
-        return ""
-    pem = Path(cert_file).read_text(encoding="ascii")
-    der = ssl.PEM_cert_to_DER_cert(pem)
-    return hashlib.sha256(der).hexdigest()
+    return certificate_pins(config)["current"] or ""
 
 
 def ensure_default_organization() -> None:
@@ -225,6 +237,16 @@ def ensure_default_organization() -> None:
         raise
 
 
+def clean_up_security_records() -> None:
+    """Never raises: signing in must not depend on it."""
+    for clean_up in (sessions.clean_up, request_guard.clean_up):
+        try:
+            with get_database_connection() as conn, conn.cursor() as cur:
+                clean_up(cur)
+        except psycopg.Error:
+            logger.exception("Old security records were not removed")
+
+
 @app.on_event("startup")
 def initialize_serverguard_organization():
     # Создаёт папку логов ГГГГ-ММ-ДД_ЧЧ-ММ-СС автоматически.
@@ -238,6 +260,7 @@ def initialize_serverguard_organization():
     )
     try:
         ensure_default_organization()
+        clean_up_security_records()
     except Exception as exc:
         audit.event(
             "errors",
@@ -263,15 +286,18 @@ def base64url_decode(value: str) -> bytes:
     return base64.urlsafe_b64decode((value + padding).encode("ascii"))
 
 
-def generate_token(user_id, username, secret):
+def issue_token(user_id, username, session_id, lifetime):
+    """Access token of a session. Returns (token, expiration time)."""
+    secret = load_database_config()["SERVERGUARD_AUTH_SECRET"]
     issued = int(time.time())
-    expires = issued + TOKEN_LIFETIME_SECONDS
+    expires = issued + lifetime
     payload = {
         "sub": str(user_id),
         "username": username,
         "iat": issued,
         "exp": expires,
         "iss": "ServerGuard Central",
+        "sid": session_id,
     }
     encoded = base64url_encode(
         json.dumps(
@@ -288,65 +314,84 @@ def generate_token(user_id, username, secret):
     return f"{encoded}.{base64url_encode(signature)}", expires
 
 
-def verify_token(authorization: str, allow_password_change: bool = False):
-    """Verify the bearer token and enforce the mandatory password-change gate.
+def read_signed_token(authorization: str | None) -> dict | None:
+    """Contents of an authentic, unexpired token. Does not look at the session."""
+    if not authorization:
+        return None
+    scheme, separator, token = authorization.partition(" ")
+    if not separator or scheme.lower() != "bearer" or not token:
+        return None
+    try:
+        encoded_payload, encoded_signature = token.split(".", 1)
+        expected_signature = hmac.new(
+            load_database_config()["SERVERGUARD_AUTH_SECRET"].encode("utf-8"),
+            encoded_payload.encode("ascii"),
+            hashlib.sha256,
+        ).digest()
+        if not hmac.compare_digest(expected_signature, base64url_decode(encoded_signature)):
+            return None
+        payload = json.loads(base64url_decode(encoded_payload).decode("utf-8"))
+        if payload.get("iss") != "ServerGuard Central" or int(payload.get("exp", 0)) <= int(time.time()):
+            return None
+        uuid.UUID(payload["sid"])  # tokens issued before 1.6.0 have no session
+        if not str(payload["sub"]).isdigit():
+            return None
+        return payload
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return None  # not one of our tokens
+    except (OSError, RuntimeError):
+        logger.exception("Bearer token verification failed")
+        return None
+
+
+def signed_username(authorization: str | None) -> str | None:
+    """Name for the journal. An unsigned token could contain any name."""
+    payload = read_signed_token(authorization)
+    return str(payload.get("username") or "") or None if payload else None
+
+
+def verify_token(authorization: str | None, allow_password_change: bool = False):
+    """Verify the bearer token, its session and the mandatory password-change gate.
+
+    Returns the token contents plus "must_change_password", "renewable" (the
+    session has refresh tokens) and "confirmed" (password entered recently).
 
     Normal API calls are rejected while must_change_password is true.
     The password-change endpoint passes allow_password_change=True so that
     a newly invited administrator can complete the first-login flow.
     """
-    if not authorization:
-        return None
-
-    scheme, separator, token = authorization.partition(" ")
-    if not separator or scheme.lower() != "bearer" or not token:
+    payload = read_signed_token(authorization)
+    if payload is None:
         return None
 
     try:
-        encoded_payload, encoded_signature = token.split(".", 1)
-        config = load_database_config()
-        expected_signature = hmac.new(
-            config["SERVERGUARD_AUTH_SECRET"].encode("utf-8"),
-            encoded_payload.encode("ascii"),
-            hashlib.sha256,
-        ).digest()
-        actual_signature = base64url_decode(encoded_signature)
-
-        if not hmac.compare_digest(expected_signature, actual_signature):
-            return None
-
-        payload = json.loads(base64url_decode(encoded_payload).decode("utf-8"))
-        if payload.get("iss") != "ServerGuard Central":
-            return None
-        if int(payload.get("exp", 0)) <= int(time.time()):
-            return None
-        if not str(payload.get("sub", "")).isdigit():
-            return None
-
-        user_id = int(payload["sub"])
         with get_database_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    """SELECT is_active, status, must_change_password, deleted_at
-                    FROM users WHERE id=%s LIMIT 1""",
-                    (user_id,),
+                    """SELECT u.must_change_password,
+                        EXISTS (SELECT 1 FROM session_refresh_tokens t WHERE t.session_id=s.id),
+                        s.authenticated_at > NOW() - make_interval(mins => %s),
+                        s.last_activity_at < NOW() - INTERVAL '1 minute'
+                    FROM sessions s JOIN users u ON u.id=s.user_id
+                    WHERE s.public_id=%s AND u.id=%s
+                      AND s.status='active' AND s.expires_at > NOW()
+                      AND u.is_active AND u.status='active' AND u.deleted_at IS NULL""",
+                    (sessions.CONFIRMATION_MINUTES, payload["sid"], int(payload["sub"])),
                 )
-                user_state = cur.fetchone()
-
-        if user_state is None:
-            return None
-
-        is_active, status, must_change, deleted_at = user_state
-        if not is_active or status != "active" or deleted_at is not None:
-            return None
-        if must_change and not allow_password_change:
-            return None
-
-        payload["must_change_password"] = bool(must_change)
-        return payload
-    except (ValueError, TypeError, KeyError, OSError, RuntimeError, psycopg.Error):
+                state = cur.fetchone()
+                if state is None:
+                    return None
+                must_change, renewable, confirmed, idle = state
+                if must_change and not allow_password_change:
+                    return None
+                if idle:
+                    cur.execute("UPDATE sessions SET last_activity_at=NOW() WHERE public_id=%s", (payload["sid"],))
+    except (OSError, RuntimeError, psycopg.Error):
         logger.exception("Bearer token verification failed")
         return None
+
+    return {**payload, "must_change_password": bool(must_change),
+            "renewable": renewable, "confirmed": confirmed}
 
 
 def fetch_primary_role_code(cur, user_id: int, is_super_admin: bool) -> str:
@@ -364,15 +409,93 @@ def fetch_primary_role_code(cur, user_id: int, is_super_admin: bool) -> str:
     return "super_admin" if is_super_admin else ""
 
 
-def authenticate_user(data: LoginRequest):
+def count_failed_password(cur, user_id: int, username: str, failed_count: int) -> None:
+    """Remember a wrong password and lock the account after too many."""
+    cur.execute(
+        """UPDATE users SET
+        failed_login_count=COALESCE(failed_login_count,0)+1,
+        locked_until=CASE
+            WHEN COALESCE(failed_login_count,0)+1 >= %s
+            THEN NOW() + (%s * INTERVAL '1 minute')
+            ELSE NULL END,
+        updated_at=NOW() WHERE id=%s""",
+        (MAX_FAILED_ATTEMPTS, LOCK_DURATION_MINUTES, user_id),
+    )
+    if failed_count + 1 >= MAX_FAILED_ATTEMPTS:
+        record_event(
+            cur, "account_locked", "high",
+            "Учётная запись заблокирована после неудачных входов",
+            user_id=user_id,
+            details={"username": username, "minutes": LOCK_DURATION_MINUTES},
+        )
+
+
+def check_password(cur, user_id: int, password: str) -> bool | None:
+    """Password of a signed-in user. None while the account is locked."""
+    cur.execute(
+        """SELECT username, password_hash, COALESCE(failed_login_count, 0),
+                  COALESCE(locked_until > NOW(), FALSE), locked_until IS NOT NULL
+        FROM users WHERE id=%s FOR UPDATE""",
+        (user_id,),
+    )
+    username, stored_hash, failed_count, locked, was_locked = cur.fetchone()
+    if locked:
+        return None
+    if was_locked:  # the lock is over: start counting again
+        cur.execute("UPDATE users SET failed_login_count=0, locked_until=NULL WHERE id=%s", (user_id,))
+        failed_count = 0
+    try:
+        password_hasher.verify(stored_hash, password)
+    except VerifyMismatchError:
+        count_failed_password(cur, user_id, username, failed_count)
+        return False
+    cur.execute("UPDATE users SET failed_login_count=0, locked_until=NULL WHERE id=%s", (user_id,))
+    return True
+
+
+def too_many_failures(cur, ip: str | None) -> bool:
+    """One address tries many accounts: the lock of a single account does not help."""
+    cur.execute(
+        """SELECT COUNT(*) FROM login_attempts WHERE ip_address=%s AND NOT success
+        AND attempted_at > NOW() - make_interval(mins => %s)""",
+        (ip, LOCK_DURATION_MINUTES),
+    )
+    return cur.fetchone()[0] >= MAX_FAILED_ATTEMPTS_PER_IP
+
+
+def remember_attempt(username: str, ip: str | None, success: bool, reason: str | None = None) -> None:
+    try:
+        with get_database_connection() as conn, conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO login_attempts (username_or_email, ip_address, success, failure_reason)
+                VALUES (%s,%s,%s,%s)""",
+                (username.replace("\x00", ""), ip, success, reason),
+            )
+    except (psycopg.Error, RuntimeError, OSError):
+        logger.exception("Login attempt was not stored")
+
+
+def ip_or_none(value: str) -> str | None:
+    try:
+        return str(ipaddress.ip_address(value))
+    except ValueError:
+        return None
+
+
+def authenticate_user(data: LoginRequest, ip: str | None = None, user_agent: str = ""):
     username = data.username.strip()
     if not username:
         return {"success": False, "message": "Invalid username or password."}, 401
 
     try:
-        config = load_database_config()
         with get_database_connection() as conn:
             with conn.cursor() as cur:
+                if too_many_failures(cur, ip):
+                    return {
+                        "success": False,
+                        "code": "too_many_attempts",
+                        "message": "Too many failed attempts. Try again later.",
+                    }, 429
                 cur.execute(
                     """SELECT id, username, password_hash, status, is_active,
                     is_super_admin, must_change_password, failed_login_count,
@@ -438,8 +561,11 @@ def authenticate_user(data: LoginRequest):
                         "message": "Invalid username or password.",
                     }, 401
 
+                # VerifyMismatchError is a VerificationError: it has to come first.
                 try:
                     valid = password_hasher.verify(stored_hash, data.password)
+                except VerifyMismatchError:
+                    valid = False
                 except (VerificationError, InvalidHash):
                     logger.exception("Stored hash verification error for user ID %s", uid)
                     return {
@@ -448,23 +574,7 @@ def authenticate_user(data: LoginRequest):
                     }, 500
 
                 if not valid:
-                    cur.execute(
-                        """UPDATE users SET
-                        failed_login_count=COALESCE(failed_login_count,0)+1,
-                        locked_until=CASE
-                            WHEN COALESCE(failed_login_count,0)+1 >= %s
-                            THEN NOW() + (%s * INTERVAL '1 minute')
-                            ELSE NULL END,
-                        updated_at=NOW() WHERE id=%s""",
-                        (MAX_FAILED_ATTEMPTS, LOCK_DURATION_MINUTES, uid),
-                    )
-                    if (failed_count or 0) + 1 >= MAX_FAILED_ATTEMPTS:
-                        record_event(
-                            cur, "account_locked", "high",
-                            "Учётная запись заблокирована после неудачных входов",
-                            user_id=uid,
-                            details={"username": stored_username, "minutes": LOCK_DURATION_MINUTES},
-                        )
+                    count_failed_password(cur, uid, stored_username, failed_count or 0)
                     return {
                         "success": False,
                         "message": "Invalid username or password.",
@@ -477,12 +587,9 @@ def authenticate_user(data: LoginRequest):
                 )
 
                 role_code = fetch_primary_role_code(cur, uid, is_super_admin)
+                session = sessions.create_session(cur, uid, data.device, ip, user_agent)
 
-        token, expires = generate_token(
-            uid,
-            stored_username,
-            config["SERVERGUARD_AUTH_SECRET"],
-        )
+        token, expires = issue_token(uid, stored_username, session["public_id"], session["lifetime"])
         logger.info("Successful authentication for user ID %s", uid)
 
         return {
@@ -491,7 +598,8 @@ def authenticate_user(data: LoginRequest):
             "token": token,
             "token_type": "Bearer",
             "expires_at": expires,
-            "expires_in": TOKEN_LIFETIME_SECONDS,
+            "expires_in": session["lifetime"],
+            **({"refresh_token": session["refresh_token"]} if session["refresh_token"] else {}),
             "administrator": {
                 "id": uid,
                 "username": stored_username,
@@ -721,10 +829,15 @@ def get_server_statistics():
 
 @app.post("/api/v1/auth/login")
 def api_login(data: LoginRequest, request: Request):
-    result, status = authenticate_user(data)
     ip = audit.client_ip(request)
+    address = ip_or_none(ip)
+    result, status = authenticate_user(data, address, request.headers.get("user-agent", ""))
+    if status in (200, 401):
+        remember_attempt(data.username.strip(), address, status == 200,
+                         None if status == 200 else "invalid_credentials")
 
     if status == 200:
+        clean_up_security_records()
         admin = result["administrator"]
         audit.event(
             "auth",
@@ -787,7 +900,7 @@ def api_change_password(
         audit.event(
             "auth",
             "password_change_rejected",
-            user=audit.user_from_header(authorization),
+            user=signed_username(authorization),
             ip=ip,
             success=False,
             level="WARNING",
@@ -854,16 +967,7 @@ def api_change_password(
                 try:
                     password_hasher.verify(stored_hash, data.current_password)
                 except VerifyMismatchError:
-                    cur.execute(
-                        """UPDATE users SET
-                        failed_login_count=COALESCE(failed_login_count,0)+1,
-                        locked_until=CASE
-                            WHEN COALESCE(failed_login_count,0)+1 >= %s
-                            THEN NOW() + (%s * INTERVAL '1 minute')
-                            ELSE NULL END,
-                        updated_at=NOW() WHERE id=%s""",
-                        (MAX_FAILED_ATTEMPTS, LOCK_DURATION_MINUTES, user_id),
-                    )
+                    count_failed_password(cur, user_id, username, failed_count)
                     audit.event(
                         "auth",
                         "password_change_failed",
@@ -909,6 +1013,8 @@ def api_change_password(
                     WHERE id=%s""",
                     (new_hash, user_id),
                 )
+                # Whoever knew the old password must not stay signed in.
+                sessions.revoke_sessions(cur, user_id, user_id, "Password changed", keep=payload["sid"])
                 if must_change:  # the last step of the registration
                     cur.execute(
                         """UPDATE admin_invitations SET used_at=NOW()
@@ -1076,7 +1182,7 @@ def create_admin_invitation(
         audit.event(
             "registration",
             "admin_create_denied",
-            user=audit.user_from_header(authorization),
+            user=signed_username(authorization),
             ip=ip,
             success=False,
             level="WARNING",
@@ -1762,6 +1868,27 @@ def server_network_statistics(
         )
 
 
+@app.get("/api/v1/server/certificate")
+def server_certificate(authorization: str | None = Header(default=None)):
+    """Fingerprints to trust: the current certificate and an announced next one.
+
+    Only useful over a connection that was verified with a known fingerprint.
+    """
+    if verify_token(authorization) is None:
+        return JSONResponse(
+            status_code=401,
+            content={"success": False, "message": "Authentication token is missing or expired."},
+        )
+    try:
+        return {"success": True, "certificate": certificate_pins(load_database_config())}
+    except (RuntimeError, OSError, ValueError):
+        logger.exception("Certificate request failed")
+        return JSONResponse(
+            status_code=503,
+            content={"success": False, "message": "The certificate could not be read."},
+        )
+
+
 @app.get("/health")
 def health_check():
     try:
@@ -1790,6 +1917,17 @@ register_infrastructure_routes(
     get_database_connection=get_database_connection,
     verify_token=verify_token,
     require_super_admin=require_super_admin,
+    certificate_pins=lambda: certificate_pins(load_database_config()),
+)
+
+sessions.register_session_routes(
+    app,
+    get_database_connection=get_database_connection,
+    verify_token=verify_token,
+    require_super_admin=require_super_admin,
+    issue_token=issue_token,
+    check_password=check_password,
+    client_ip=audit.client_ip,
 )
 
 register_viewer_routes(

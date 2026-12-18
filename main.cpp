@@ -15,6 +15,9 @@ namespace
 // Пишет все сообщения Qt (qDebug, qWarning, qCritical) в файл
 // %TEMP%\serverguard_client.log. Нужен, потому что в Windows
 // вывод qDebug не виден в Qt Creator при обычном запуске.
+// Размер ограничен: при превышении остаётся один предыдущий файл (.old).
+constexpr qint64 kMaxLogSize = 2 * 1024 * 1024;
+
 void fileLogHandler(QtMsgType type,
                     const QMessageLogContext &,
                     const QString &message)
@@ -49,6 +52,16 @@ void fileLogHandler(QtMsgType type,
     }
 
     QMutexLocker locker(&mutex);
+
+    if (file.size() > kMaxLogSize)
+    {
+        const QString name = file.fileName();
+        file.close();
+        QFile::remove(name + QStringLiteral(".old"));
+        QFile::rename(name, name + QStringLiteral(".old"));
+        if (!file.open(QIODevice::Append | QIODevice::Text))
+            return;
+    }
 
     QTextStream out(&file);
     out << QDateTime::currentDateTime().toString(

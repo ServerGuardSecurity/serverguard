@@ -1,5 +1,8 @@
 #include "installagent.h"
 
+#include "common/installerpath.h"
+#include "common/sshhostkey.h"
+
 #include <libssh/libssh.h>
 #include <libssh/sftp.h>
 
@@ -63,18 +66,17 @@ public:
         ssh_options_set(session_, SSH_OPTIONS_USER, userBytes.constData());
         ssh_options_set(session_, SSH_OPTIONS_PORT, &port);
 
-        if (ssh_connect(session_) != SSH_OK)
-        {
-            error = lastError();
+        if (!SshHostKey::connectVerified(session_, host, port, error))
             return false;
-        }
 
         connected_ = true;
 
-        const QByteArray passwordBytes = password.toUtf8();
+        QByteArray passwordBytes = password.toUtf8();
+        const int authenticated =
+            ssh_userauth_password(session_, nullptr, passwordBytes.constData());
+        passwordBytes.fill('\0');
 
-        if (ssh_userauth_password(
-                session_, nullptr, passwordBytes.constData()) != SSH_AUTH_SUCCESS)
+        if (authenticated != SSH_AUTH_SUCCESS)
         {
             error = lastError();
             return false;
@@ -335,22 +337,10 @@ struct RemoteStep
 
 QString findLocalAgent()
 {
-    const QStringList candidates = {
-        "D:/Server/installer/serverguard_agent.py",
-        "D:/Server/serverguard_agent.py",
-        QCoreApplication::applicationDirPath() + "/installer/serverguard_agent.py",
-        QCoreApplication::applicationDirPath() + "/serverguard_agent.py",
-        QDir::current().filePath("serverguard_agent.py"),
-        QCoreApplication::applicationDirPath() + "/../../serverguard_agent.py"
-    };
-
-    for (const QString& candidate : candidates)
-    {
-        if (QFileInfo(candidate).isFile())
-            return candidate;
-    }
-
-    return {};
+    // This code will run as root on the server, so it is taken only from the
+    // installer directory of the program.
+    const QString path = findInstallerRoot() + "/serverguard_agent.py";
+    return QFileInfo(path).isFile() ? path : QString();
 }
 
 const char *kRemoteAgentPath  = "/usr/local/lib/serverguard_agent.py";
@@ -445,6 +435,7 @@ bool install(
     const QString& password,
     const QString& enrollmentToken,
     const QString& apiBaseUrl,
+    const QStringList& certificateFingerprints,
     QString& output,
     QString& errorMessage,
     std::function<void(const QString&)> progressCallback)
@@ -460,7 +451,7 @@ bool install(
     if (localAgentPath.isEmpty())
     {
         errorMessage =
-            "serverguard_agent.py was not found in the configured locations.";
+            "serverguard_agent.py was not found in " + QDir::toNativeSeparators(findInstallerRoot());
 
         return false;
     }
@@ -486,12 +477,23 @@ bool install(
     // remote config instead of overwriting it with an empty/stale one.
     const bool writeConfig = !enrollmentToken.isEmpty();
 
-    const QJsonObject config{
+    if (certificateFingerprints.isEmpty())
+    {
+        errorMessage = "The certificate of Central is unknown: the agent could not verify it.";
+        return false;
+    }
+
+    // The agent runs as root, so it talks only to the Central whose
+    // certificate this program trusts.
+    QJsonObject config{
         {"central_api_url", apiBaseUrl},
         {"enrollment_token", enrollmentToken},
         {"interval_seconds", 5},
-        {"tls_verify", false}
+        {"certificate_sha256", certificateFingerprints.first().toLower()}
     };
+
+    if (certificateFingerprints.size() > 1)
+        config.insert("certificate_sha256_next", certificateFingerprints.at(1).toLower());
 
     QList<RemoteFile> files = {
         {

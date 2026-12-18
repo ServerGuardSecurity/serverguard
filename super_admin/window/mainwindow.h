@@ -1,6 +1,7 @@
 #ifndef MAINWINDOW_H
 #define MAINWINDOW_H
 
+#include "common/secureconfig.h"
 #include "common/serverdata.h"
 
 #include <QMainWindow>
@@ -35,23 +36,15 @@ class MainWindow : public QMainWindow
 
 public:
     explicit MainWindow(
-        const QString& serverHost,
-        unsigned int serverPort,
-        const QString& serverUsername,
-        const QString& serverPassword,
+        const CentralConfig& config,
         const QString& username,
-        const QString& token,
+        const QString& sshHost,
+        unsigned int sshPort,
+        const QString& sshUsername,
         QWidget* parent = nullptr
         );
 
     ~MainWindow() override;
-
-    const QString& getToken() const { return token; }
-    const QString& getApiBaseUrl() const { return apiBaseUrl; }
-    const QString& getTrustedCertificateFingerprint() const
-    {
-        return trustedCertificateFingerprint;
-    }
 
 signals:
     void logoutRequested();
@@ -85,8 +78,8 @@ private:
     void showError(const QString& message);
     void updateNotificationsButton(int unreadCount);
 
-    bool uploadApplication(QString& errorMessage);
-    bool executeRemoteDeployment(QString& output, QString& errorMessage);
+    bool uploadApplication(const QString& password, QString& errorMessage);
+    bool executeRemoteDeployment(const QString& password, QString& output, QString& errorMessage);
 
     bool testSshConnection(
         const QString& host,
@@ -109,14 +102,12 @@ private:
     QPushButton* notificationsButton_ = nullptr;
 
     QString username;
-    QString token;
     QString apiBaseUrl;
-    QString trustedCertificateFingerprint;
+    QString trustedFingerprints;
 
     QString sshHost;
     unsigned int sshPort = 22;
     QString sshUsername;
-    QString sshPassword;
 
     QTreeWidget* infrastructureTree = nullptr;
 };

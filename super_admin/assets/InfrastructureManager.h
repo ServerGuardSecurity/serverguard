@@ -10,7 +10,7 @@
 
 class MainWindow;
 class QEvent;
-class QNetworkAccessManager;
+class ApiClient;
 namespace Ui { class ManagedServerDialog; }
 
 // Owns everything related to the infrastructure tree:
@@ -63,7 +63,9 @@ public:
     // Deletes the item selected in the tree together with everything inside it.
     void deleteSelected();
 
-    // Generic pinned-certificate JSON request (GET / POST / PUT / DELETE).
+    ApiClient *api() const { return m_api; }
+
+    // JSON request to Central (GET / POST / PUT / DELETE).
     void apiRequest(const QString& method,
                     const QString& path,
                     const ApiCallback& callback,
@@ -90,7 +92,7 @@ private:
                     const DoneCallback& done);
 
     MainWindow *m_window = nullptr;
-    QNetworkAccessManager *m_nam = nullptr;
+    ApiClient *m_api = nullptr;
     int m_generation = 0;
 };
 

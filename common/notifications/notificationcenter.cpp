@@ -1,6 +1,7 @@
 #include "notificationcenter.h"
 
 #include "common/apiclient.h"
+#include "common/authsession.h"
 #include "notificationtexts.h"
 
 #include <QApplication>
@@ -24,12 +25,11 @@ constexpr int kShowMs = 10000;
 
 NotificationCenter::NotificationCenter(
     QString apiBaseUrl,
-    QString token,
-    QString trustedCertificateFingerprint,
+    QString trustedFingerprints,
     QWidget* trayParent,
     QObject* parent)
     : QObject(parent),
-    api_(new ApiClient(std::move(apiBaseUrl), std::move(token), trustedCertificateFingerprint, this)),
+    api_(new ApiClient(std::move(apiBaseUrl), std::move(trustedFingerprints), this)),
     timer_(new QTimer(this))
 {
     timer_->setInterval(kPollIntervalMs);
@@ -98,7 +98,7 @@ void NotificationCenter::poll()
                     qWarning() << "[NotificationCenter]" << response.statusCode << response.error;
                 lastError_ = response.error;
 
-                if (response.statusCode == 401)
+                if (!AuthSession::instance().isActive())
                 {
                     // Silence would look as if nothing happened on the servers.
                     timer_->stop();

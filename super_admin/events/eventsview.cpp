@@ -1,11 +1,11 @@
 #include "eventsview.h"
 
+#include "common/apiclient.h"
+
 #include <QAbstractItemView>
 #include <QBrush>
-#include <QByteArray>
 #include <QColor>
 #include <QComboBox>
-#include <QCryptographicHash>
 #include <QDateTime>
 #include <QFile>
 #include <QFileDialog>
@@ -17,27 +17,17 @@
 #include <QStringList>
 #include <QDebug>
 #include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonParseError>
 #include <QJsonValue>
 #include <QLabel>
 #include <QLineEdit>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QNetworkRequest>
 #include <QPlainTextEdit>
 #include <QPushButton>
-#include <QRegularExpression>
 #include <QSplitter>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
-#include <QUrl>
 #include <QUrlQuery>
 #include <QVBoxLayout>
-#include <QSslCertificate>
-#include <QSslConfiguration>
-#include <QSslError>
 
 #include <algorithm>
 #include <initializer_list>
@@ -45,7 +35,6 @@
 namespace
 {
 
-constexpr int kRequestTimeoutMs = 15000;
 constexpr int kAutoRefreshIntervalMs = 60000;
 
 const QColor kTextColor(QStringLiteral("#252421"));
@@ -57,78 +46,6 @@ const QColor kFailureColor(QStringLiteral("#B64236"));
 const QColor kFailureBackground(QStringLiteral("#F9ECE9"));
 const QColor kWarningColor(QStringLiteral("#9A6A22"));
 const QColor kWarningBackground(QStringLiteral("#F8F1E3"));
-
-QString normalizedFingerprint(QString fingerprint)
-{
-    fingerprint.remove(':');
-    fingerprint.remove(' ');
-    fingerprint.remove('\n');
-    fingerprint.remove('\r');
-    fingerprint.remove('\t');
-    return fingerprint.toUpper();
-}
-
-QString certificateFingerprint(const QSslCertificate& certificate)
-{
-    return QString::fromLatin1(
-               certificate.digest(QCryptographicHash::Sha256).toHex())
-        .toUpper();
-}
-
-bool replyCertificateMatches(
-    QNetworkReply* reply,
-    const QString& expectedFingerprint)
-{
-    if (!reply || expectedFingerprint.isEmpty())
-        return false;
-
-    const QSslConfiguration ssl = reply->sslConfiguration();
-    const QList<QSslCertificate> chain = ssl.peerCertificateChain();
-
-    QSslCertificate leaf;
-    if (!chain.isEmpty())
-        leaf = chain.first();
-    else
-        leaf = ssl.peerCertificate();
-
-    return !leaf.isNull() &&
-           certificateFingerprint(leaf) == expectedFingerprint;
-}
-
-void configureCertificatePinning(
-    QNetworkReply* reply,
-    const QString& expectedFingerprint,
-    QObject* context)
-{
-    if (!reply)
-        return;
-
-    QObject::connect(
-        reply,
-        &QNetworkReply::encrypted,
-        context,
-        [reply, expectedFingerprint]()
-        {
-            if (!replyCertificateMatches(reply, expectedFingerprint))
-            {
-                qCritical()
-                << "[EventsView] Server certificate fingerprint mismatch.";
-                reply->abort();
-            }
-        });
-
-    QObject::connect(
-        reply,
-        &QNetworkReply::sslErrors,
-        context,
-        [reply, expectedFingerprint](const QList<QSslError>& errors)
-        {
-            if (replyCertificateMatches(reply, expectedFingerprint))
-                reply->ignoreSslErrors(errors);
-            else
-                reply->abort();
-        });
-}
 
 QString firstString(
     const QJsonObject& object,
@@ -817,19 +734,11 @@ QJsonObject unwrapEvent(const QJsonObject& source)
 
 EventsView::EventsView(
     const QString& apiBaseUrl,
-    const QString& token,
-    const QString& trustedCertificateFingerprint,
+    const QString& trustedFingerprints,
     QWidget* parent)
     : QWidget(parent),
-    apiBaseUrl_(apiBaseUrl.trimmed()),
-    token_(token.trimmed()),
-    trustedCertificateFingerprint_(
-        normalizedFingerprint(trustedCertificateFingerprint))
+    api_(new ApiClient(apiBaseUrl, trustedFingerprints, this))
 {
-    while (apiBaseUrl_.endsWith(QLatin1Char('/')))
-        apiBaseUrl_.chop(1);
-
-    network_ = new QNetworkAccessManager(this);
     autoRefreshTimer_ = new QTimer(this);
     autoRefreshTimer_->setInterval(kAutoRefreshIntervalMs);
 
@@ -1239,42 +1148,14 @@ void EventsView::stop()
     if (autoRefreshTimer_)
         autoRefreshTimer_->stop();
 
-    if (activeReply_)
-    {
-        disconnect(activeReply_, nullptr, this, nullptr);
-        activeReply_->abort();
-        activeReply_->deleteLater();
-        activeReply_.clear();
-    }
-
-    isLoading_ = false;
+    stopped_ = true;
 }
 
 void EventsView::loadPage()
 {
-    if (isLoading_)
+    if (isLoading_ || stopped_)
         return;
 
-    if (apiBaseUrl_.isEmpty())
-    {
-        setStatus(QStringLiteral("Не задан адрес Central API."), true);
-        return;
-    }
-
-    if (token_.isEmpty())
-    {
-        setStatus(QStringLiteral("Отсутствует токен авторизации."), true);
-        return;
-    }
-
-    static const QRegularExpression fingerprintPattern(QStringLiteral("^[0-9A-F]{64}$"));
-    if (!fingerprintPattern.match(trustedCertificateFingerprint_).hasMatch())
-    {
-        setStatus(QStringLiteral("Некорректный SHA-256 отпечаток сертификата. Запрос отменён."), true);
-        return;
-    }
-
-    QUrl url(apiBaseUrl_ + QStringLiteral("/api/v1/admin/events"));
     QUrlQuery query;
     // Support both common pagination conventions used by FastAPI endpoints.
     // FastAPI ignores query parameters that the selected route does not declare.
@@ -1282,115 +1163,33 @@ void EventsView::loadPage()
     query.addQueryItem(QStringLiteral("page_size"), QString::number(pageSize_));
     query.addQueryItem(QStringLiteral("limit"), QString::number(pageSize_));
     query.addQueryItem(QStringLiteral("offset"), QString::number((currentPage_ - 1) * pageSize_));
-    url.setQuery(query);
-
-    QNetworkRequest request(url);
-    request.setRawHeader("Authorization", "Bearer " + token_.toUtf8());
-    request.setRawHeader("Accept", "application/json");
-    request.setHeader(
-        QNetworkRequest::ContentTypeHeader,
-        QStringLiteral("application/json"));
-    request.setTransferTimeout(kRequestTimeoutMs);
 
     isLoading_ = true;
     refreshButton_->setEnabled(false);
     refreshButton_->setText(QStringLiteral("Загрузка…"));
     setStatus(QStringLiteral("Загрузка событий…"));
 
-    QNetworkReply* reply = network_->get(request);
-    activeReply_ = reply;
-
-    configureCertificatePinning(
-        reply,
-        trustedCertificateFingerprint_,
-        this);
-
-    connect(
-        reply,
-        &QNetworkReply::finished,
-        this,
-        [this, reply]() { handleReply(reply); });
+    api_->request("GET", QStringLiteral("/api/v1/admin/events?") + query.toString(),
+                  [this](const ApiClient::Response& response) { handleResponse(response); });
 }
 
-void EventsView::handleReply(QNetworkReply* reply)
+void EventsView::handleResponse(const ApiClient::Response& response)
 {
-    if (!reply)
+    if (stopped_)
         return;
 
-    const QByteArray body = reply->readAll();
-    const QNetworkReply::NetworkError networkError = reply->error();
-    const QString networkErrorText = reply->errorString();
-    const int httpStatus = reply->attribute(
-                                    QNetworkRequest::HttpStatusCodeAttribute).toInt();
-
-    if (activeReply_ == reply)
-        activeReply_.clear();
-
-    reply->deleteLater();
     isLoading_ = false;
     refreshButton_->setEnabled(true);
     refreshButton_->setText(QStringLiteral("Обновить"));
 
-    if (networkError != QNetworkReply::NoError)
+    if (!response.ok)
     {
-        QString message = QStringLiteral("Не удалось загрузить журнал: %1")
-                              .arg(networkErrorText);
-        if (httpStatus > 0)
-            message += QStringLiteral(" (HTTP %1)").arg(httpStatus);
-        setStatus(message, true);
+        setStatus(QStringLiteral("Не удалось загрузить журнал: %1").arg(response.error), true);
         return;
     }
 
-    parseReply(body, httpStatus);
-}
-
-void EventsView::parseReply(const QByteArray& body, int httpStatus)
-{
-    QJsonParseError parseError;
-    const QJsonDocument document = QJsonDocument::fromJson(body, &parseError);
-
-    if (parseError.error != QJsonParseError::NoError)
-    {
-        setStatus(
-            QStringLiteral("Central API вернул некорректный JSON: %1")
-                .arg(parseError.errorString()),
-            true);
-        return;
-    }
-
-    if (httpStatus >= 400)
-    {
-        QString reason = QStringLiteral("HTTP %1").arg(httpStatus);
-        if (document.isObject())
-        {
-            const QJsonObject object = document.object();
-            const QString detail = firstString(object, {"detail", "message", "error"});
-            if (!detail.isEmpty())
-                reason += QStringLiteral(" — ") + detail;
-        }
-        setStatus(QStringLiteral("Ошибка получения журнала: %1").arg(reason), true);
-        return;
-    }
-
-    QJsonObject root;
-    if (document.isObject())
-        root = document.object();
-
-    QJsonArray items;
-    if (document.isArray())
-        items = document.array();
-    else
-        items = extractEventsArray(root);
-
-    if (!document.isArray() && items.isEmpty() && !root.isEmpty())
-    {
-        const QString detail = firstString(root, {"detail", "message", "error"});
-        if (!detail.isEmpty())
-        {
-            setStatus(QStringLiteral("Central API: %1").arg(detail), true);
-            return;
-        }
-    }
+    const QJsonObject& root = response.object;
+    const QJsonArray items = extractEventsArray(root);
 
     pageEvents_.clear();
     pageEvents_.reserve(items.size());

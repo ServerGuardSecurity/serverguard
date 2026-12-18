@@ -1,5 +1,6 @@
 
 #include "administratormanager.h"
+#include "common/sessionsview.h"
 
 #include "administratorsview.h"
 #include "common/uistrings.h"
@@ -1677,6 +1678,19 @@ void AdministratorManager::showDetailDialog(
 
     deleteButton->setObjectName("dangerButton");
 
+    auto* sessionsButton = new QPushButton(
+        "Sessions",
+        &dialog);
+
+    connect(sessionsButton, &QPushButton::clicked, &dialog,
+            [this, publicId, fullName, &dialog]()
+            {
+                SessionsView::open(
+                    infrastructure_->api(),
+                    "/api/v1/admin/administrators/"_s + publicId + "/sessions"_s,
+                    "Сеансы: "_s + fullName, &dialog);
+            });
+
     auto* closeButton = new QPushButton(
         "Close",
         &dialog);
@@ -1691,6 +1705,7 @@ void AdministratorManager::showDetailDialog(
 
     footer->addWidget(deleteButton);
     footer->addStretch(1);
+    footer->addWidget(sessionsButton);
     footer->addWidget(editButton);
     footer->addWidget(closeButton);
 

@@ -1,30 +1,19 @@
 #include "viewerwindow.h"
 #include "common/notifications/notificationcenter.h"
 #include "common/notifications/notificationsview.h"
-#include "common/secureconfig.h"
+#include "common/sessionsview.h"
 
-#include <QCryptographicHash>
 #include <QDateTime>
-#include <QDir>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
-#include <QJsonDocument>
-#include <QJsonParseError>
 #include <QJsonValue>
 #include <QLabel>
 #include <QLayoutItem>
 #include <QList>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QNetworkRequest>
 #include <QPushButton>
 #include <QScrollArea>
-#include <QSslCertificate>
-#include <QSslConfiguration>
-#include <QSslError>
 #include <QTimer>
-#include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -33,126 +22,9 @@ namespace
 
 constexpr int CARD_COLUMNS = 3;
 constexpr int REFRESH_INTERVAL_MS = 30000;
-constexpr int REQUEST_TIMEOUT_MS = 15000;
-
-const QString CONFIG_RELATIVE_PATH =
-    QStringLiteral("ServerGuard/Central/central_config.dat");
 
 const QString SERVERS_API_PATH =
     QStringLiteral("/api/v1/viewer/servers");
-
-QString normalizeFingerprint(QString fingerprint)
-{
-    fingerprint.remove(':');
-    fingerprint.remove(' ');
-    fingerprint.remove('\n');
-    fingerprint.remove('\r');
-    return fingerprint.trimmed().toUpper();
-}
-
-QString certificateFingerprint(const QSslCertificate &certificate)
-{
-    if (certificate.isNull())
-        return {};
-
-    return QString::fromLatin1(
-               certificate.digest(QCryptographicHash::Sha256).toHex()
-               ).toUpper();
-}
-
-bool isValidFingerprint(const QString &fingerprint)
-{
-    if (fingerprint.size() != 64)
-        return false;
-
-    for (const QChar character : fingerprint)
-    {
-        const bool isHexDigit =
-            character.isDigit()
-            || (character >= QLatin1Char('A')
-                && character <= QLatin1Char('F'));
-
-        if (!isHexDigit)
-            return false;
-    }
-
-    return true;
-}
-
-// Читает certificate_sha256 из зашифрованного central_config.dat,
-// так же как это делает экран входа.
-QString readConfiguredFingerprint(QString &errorMessage)
-{
-    const QString appDataPath =
-        qEnvironmentVariable("APPDATA").trimmed();
-
-    if (appDataPath.isEmpty())
-    {
-        errorMessage = QStringLiteral("APPDATA is not set.");
-        return {};
-    }
-
-    const QString configPath =
-        QDir(appDataPath).filePath(CONFIG_RELATIVE_PATH);
-
-    QByteArray configData;
-    QString decryptError;
-
-    if (!SecureConfig::loadDecrypted(configPath, configData, decryptError))
-    {
-        errorMessage = QStringLiteral("central_config.dat could not be read: ")
-        + decryptError;
-        return {};
-    }
-
-    QJsonParseError parseError;
-    const QJsonDocument document =
-        QJsonDocument::fromJson(configData, &parseError);
-
-    if (parseError.error != QJsonParseError::NoError
-        || !document.isObject())
-    {
-        errorMessage = QStringLiteral("central_config.dat is invalid.");
-        return {};
-    }
-
-    const QString fingerprint = normalizeFingerprint(
-        document.object().value(QStringLiteral("certificate_sha256"))
-            .toString()
-            .trimmed());
-
-    if (!isValidFingerprint(fingerprint))
-    {
-        errorMessage = QStringLiteral(
-            "Invalid certificate fingerprint in central_config.dat.");
-        return {};
-    }
-
-    return fingerprint;
-}
-
-// Та же проверка сертификата, что и на экране входа:
-// самоподписанный сертификат принимается только с совпадающим отпечатком.
-void configurePinning(
-    QNetworkReply *reply,
-    const QString &expectedFingerprint,
-    QObject *context)
-{
-    QObject::connect(
-        reply,
-        &QNetworkReply::sslErrors,
-        context,
-        [reply, expectedFingerprint](const QList<QSslError> &)
-        {
-            const QString actual = certificateFingerprint(
-                reply->sslConfiguration().peerCertificate());
-
-            if (!actual.isEmpty() && actual == expectedFingerprint)
-                reply->ignoreSslErrors();
-            else
-                reply->abort();
-        });
-}
 
 QString orDash(const QString &text)
 {
@@ -178,22 +50,19 @@ QString formatLastSeen(const QJsonValue &value)
 
 
 ViewerWindow::ViewerWindow(
-    const QString &apiUrl,
-    const QString &token,
+    const CentralConfig &config,
     const QString &username,
     QWidget *parent)
     : QMainWindow(parent)
-    , m_apiUrl(apiUrl)
-    , m_token(token)
+    , m_config(config)
     , m_username(username)
+    , m_api(new ApiClient(config.apiBaseUrl, config.trusted(), this))
 {
     setWindowTitle(QStringLiteral("ServerGuard Central - Viewer"));
     resize(980, 680);
     setMinimumSize(640, 480);
 
     applyStyle();
-
-    m_network = new QNetworkAccessManager(this);
 
     setupUi();
 
@@ -202,16 +71,6 @@ ViewerWindow::ViewerWindow(
         &QPushButton::clicked,
         this,
         &ViewerWindow::loadServers);
-
-    QString errorMessage;
-    m_certificateFingerprint = readConfiguredFingerprint(errorMessage);
-
-    if (m_certificateFingerprint.isEmpty())
-    {
-        m_refreshButton->setEnabled(false);
-        showStatus(errorMessage + QStringLiteral(" Servers cannot be loaded."), true);
-        return;
-    }
 
     loadServers();
     m_refreshTimer->start();
@@ -222,7 +81,7 @@ ViewerWindow::ViewerWindow(
 void ViewerWindow::startNotifications()
 {
     m_notificationCenter = new NotificationCenter(
-        m_apiUrl, m_token, m_certificateFingerprint, this, this);
+        m_config.apiBaseUrl, m_config.trusted(), this, this);
 
     connect(
         m_notificationCenter,
@@ -266,7 +125,7 @@ void ViewerWindow::openNotifications(const QString &id)
     else
     {
         m_notificationsView = new NotificationsView(
-            m_apiUrl, m_token, m_certificateFingerprint, this);
+            m_config.apiBaseUrl, m_config.trusted(), this);
         m_notificationsView->setAttribute(Qt::WA_DeleteOnClose);
 
         connect(
@@ -313,6 +172,15 @@ void ViewerWindow::setupUi()
 
     header->addWidget(title);
     header->addStretch(1);
+    auto *sessionsButton = new QPushButton(QStringLiteral("Sessions"), central);
+    sessionsButton->setCursor(Qt::PointingHandCursor);
+    connect(sessionsButton, &QPushButton::clicked, this, [this]()
+            {
+                SessionsView::open(m_api, QStringLiteral("/api/v1/auth/sessions"),
+                                   QStringLiteral("Мои сеансы"), this);
+            });
+
+    header->addWidget(sessionsButton);
     header->addWidget(m_notificationsButton);
     header->addWidget(m_refreshButton);
     root->addLayout(header);
@@ -440,119 +308,40 @@ void ViewerWindow::applyStyle()
 
 void ViewerWindow::loadServers()
 {
-    if (m_requestInProgress || m_certificateFingerprint.isEmpty())
+    if (m_requestInProgress)
         return;
 
     m_requestInProgress = true;
     m_refreshButton->setEnabled(false);
     showStatus(QStringLiteral("Loading servers..."), false);
 
-    QNetworkRequest request(QUrl(m_apiUrl + SERVERS_API_PATH));
-    request.setTransferTimeout(REQUEST_TIMEOUT_MS);
-    request.setRawHeader("Accept", "application/json");
-    request.setRawHeader("Authorization", "Bearer " + m_token.toUtf8());
-
-    QNetworkReply *reply = m_network->get(request);
-
-    configurePinning(reply, m_certificateFingerprint, this);
-
-    connect(
-        reply,
-        &QNetworkReply::finished,
-        this,
-        [this, reply]()
-        {
-            handleServersReply(reply);
-        });
+    m_api->request("GET", SERVERS_API_PATH,
+                   [this](const ApiClient::Response &response) { handleServers(response); });
 }
 
 
-void ViewerWindow::handleServersReply(QNetworkReply *reply)
+void ViewerWindow::handleServers(const ApiClient::Response &response)
 {
-    const QByteArray body = reply->readAll();
-    const QString errorText = reply->errorString();
-
-    const int httpStatus =
-        reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-
-    const QString actualFingerprint = certificateFingerprint(
-        reply->sslConfiguration().peerCertificate());
-
-    reply->deleteLater();
-
     m_requestInProgress = false;
     m_refreshButton->setEnabled(true);
 
-    if (!actualFingerprint.isEmpty()
-        && actualFingerprint != m_certificateFingerprint)
+    if (!response.ok)
     {
-        stopRefresh();
-        showStatus(
-            QStringLiteral(
-                "The Central API certificate does not match the trusted "
-                "ServerGuard certificate. Connection rejected."),
-            true);
+        // The cards show the last answer, not the present state.
+        m_cardsContainer->setEnabled(false);
+        m_summaryLabel->setText(QStringLiteral("Server state is unknown (%1)")
+                                    .arg(ConnectionStates::code(response.state)));
+        showStatus(response.error + QLatin1Char('\n') + ConnectionStates::steps(response.state), true);
         return;
     }
 
-    if (httpStatus == 0)
-    {
-        showStatus(
-            QStringLiteral("Could not reach Central API: ") + errorText,
-            true);
-        return;
-    }
-
-    if (httpStatus == 401)
-    {
-        stopRefresh();
-        showStatus(
-            QStringLiteral(
-                "Session expired, or the password must be changed first. "
-                "Sign in again."),
-            true);
-        return;
-    }
-
-    if (httpStatus == 403)
-    {
-        stopRefresh();
-        showStatus(QStringLiteral("Access denied for this account."), true);
-        return;
-    }
-
-    QJsonParseError parseError;
-    const QJsonDocument document =
-        QJsonDocument::fromJson(body, &parseError);
-
-    if (parseError.error != QJsonParseError::NoError
-        || !document.isObject())
-    {
-        showStatus(QStringLiteral("Central API returned invalid JSON."), true);
-        return;
-    }
-
-    const QJsonObject response = document.object();
-
-    if (httpStatus != 200
-        || !response.value(QStringLiteral("success")).toBool(false))
-    {
-        const QString message =
-            response.value(QStringLiteral("message")).toString();
-
-        showStatus(
-            message.isEmpty()
-                ? QStringLiteral("Server error (HTTP %1).").arg(httpStatus)
-                : message,
-            true);
-        return;
-    }
-
-    showServers(response.value(QStringLiteral("servers")).toArray());
+    m_cardsContainer->setEnabled(true);
+    showServers(response.object.value(QStringLiteral("servers")).toArray());
 
     showStatus(
-        QStringLiteral("Last update: %1")
-            .arg(QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss"))),
+        QStringLiteral("%1   Last update: %2")
+            .arg(ConnectionStates::steps(response.state),
+                 QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss"))),
         false);
 }
 
@@ -696,11 +485,4 @@ void ViewerWindow::showStatus(const QString &text, bool isError)
         isError
             ? QStringLiteral("color: #F87171; font-size: 12px;")
             : QStringLiteral("color: #60A5FA; font-size: 12px;"));
-}
-
-
-void ViewerWindow::stopRefresh()
-{
-    if (m_refreshTimer)
-        m_refreshTimer->stop();
 }

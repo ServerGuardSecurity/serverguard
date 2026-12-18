@@ -1,12 +1,14 @@
 #include "secureconfig.h"
 
+#include "certificatepinning.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QJsonParseError>
 #include <QSaveFile>
+#include <QUrl>
 
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
@@ -39,6 +41,7 @@ constexpr int KEY_SIZE = 32;      // AES-256
 constexpr int NONCE_SIZE = 12;    // рекомендуемый размер nonce для GCM
 constexpr int TAG_SIZE = 16;      // полный тег GCM
 constexpr quint32 MAX_WRAPPED_KEY_SIZE = 4096;
+constexpr qint64 MAX_FILE_SIZE = 1024 * 1024;
 
 QByteArray magicBytes()
 {
@@ -320,7 +323,157 @@ bool aesGcmDecrypt(
     return ok;
 }
 
+bool readSmallFile(const QString &path, QByteArray &data, QString &errorMessage)
+{
+    QFile file(path);
+
+    if (!file.open(QIODevice::ReadOnly))
+    {
+        errorMessage = QStringLiteral("The configuration file could not be opened.");
+        return false;
+    }
+
+    if (file.size() > MAX_FILE_SIZE)
+    {
+        errorMessage = QStringLiteral("The configuration file is too large.");
+        return false;
+    }
+
+    data = file.readAll();
+    return true;
+}
+
 } // namespace
+
+
+QString SecureConfig::centralConfigPath()
+{
+    const QString appData = qEnvironmentVariable("APPDATA").trimmed();
+    return appData.isEmpty()
+               ? QString()
+               : QDir(appData).filePath(QStringLiteral("ServerGuard/Central/central_config.dat"));
+}
+
+
+bool SecureConfig::parseCentral(
+    const QByteArray &json,
+    CentralConfig &config,
+    QString &errorMessage)
+{
+    config = {};
+
+    // Значения полей в сообщения не попадают: файл мог быть подменён.
+    const QJsonDocument document =
+        QJsonDocument::fromJson(json.startsWith("\xEF\xBB\xBF") ? json.mid(3) : json);
+
+    if (!document.isObject())
+    {
+        errorMessage = QStringLiteral("The configuration is not valid JSON.");
+        return false;
+    }
+
+    const QJsonObject object = document.object();
+    const int version = object.value(QStringLiteral("config_version")).toInt(-1);
+
+    if (version != 1 && version != 2)
+    {
+        errorMessage = QStringLiteral("The configuration version is not supported. Update the program.");
+        return false;
+    }
+
+    QString address = object.value(QStringLiteral("api_base_url")).toString().trimmed();
+
+    while (address.endsWith(QLatin1Char('/')))
+        address.chop(1);
+
+    const QUrl url(address, QUrl::StrictMode);
+
+    if (!url.isValid() || url.scheme() != QLatin1String("https") || url.host().isEmpty()
+        || !url.userInfo().isEmpty() || url.hasQuery() || url.hasFragment() || url.port(443) < 1)
+    {
+        errorMessage = QStringLiteral("The address of Central must look like https://host:8000.");
+        return false;
+    }
+
+    const QString certificate =
+        ServerGuardNet::normalizeFingerprint(object.value(QStringLiteral("certificate_sha256")).toString());
+    const QJsonValue nextValue = object.value(QStringLiteral("certificate_sha256_next"));
+    const QString next = ServerGuardNet::normalizeFingerprint(nextValue.toString());
+
+    if (!ServerGuardNet::isValidFingerprint(certificate)
+        || (!nextValue.isUndefined() && !nextValue.isNull() && !ServerGuardNet::isValidFingerprint(next)))
+    {
+        errorMessage = QStringLiteral("The certificate fingerprint in the configuration is invalid.");
+        return false;
+    }
+
+    config.apiBaseUrl = address;
+    config.certificate = certificate;
+    config.nextCertificate = next;
+    return true;
+}
+
+
+SecureConfig::LoadState SecureConfig::loadCentral(CentralConfig &config, QString &errorMessage)
+{
+    config = {};
+    const QString path = centralConfigPath();
+
+    if (path.isEmpty())
+    {
+        errorMessage = QStringLiteral("Windows APPDATA directory could not be determined.");
+        return LoadState::Invalid;
+    }
+
+    if (!QFileInfo::exists(path))
+    {
+        errorMessage = QStringLiteral("central_config.dat was not found.");
+        return LoadState::Missing;
+    }
+
+    QByteArray data;
+
+    if (!readSmallFile(path, data, errorMessage))
+        return LoadState::Invalid;
+
+    const bool isProtected = data.startsWith(magicBytes());
+
+    if (isProtected && !loadDecrypted(path, data, errorMessage))
+        return LoadState::Invalid;
+
+    if (!parseCentral(data, config, errorMessage))
+        return LoadState::Invalid;
+
+    return isProtected ? LoadState::Loaded : LoadState::Unprotected;
+}
+
+
+bool SecureConfig::saveCentral(const CentralConfig &config, QString &errorMessage)
+{
+    const QString path = centralConfigPath();
+
+    if (path.isEmpty())
+    {
+        errorMessage = QStringLiteral("Windows APPDATA directory could not be determined.");
+        return false;
+    }
+
+    // Версия 1, пока нет второго отпечатка: файл поймёт и прежняя программа.
+    QJsonObject object{
+        {QStringLiteral("config_version"), config.nextCertificate.isEmpty() ? 1 : 2},
+        {QStringLiteral("api_base_url"), config.apiBaseUrl},
+        {QStringLiteral("certificate_sha256"), config.certificate}
+    };
+
+    if (!config.nextCertificate.isEmpty())
+        object.insert(QStringLiteral("certificate_sha256_next"), config.nextCertificate);
+
+    const QByteArray json = QJsonDocument(object).toJson(QJsonDocument::Compact);
+    CentralConfig checked;
+
+    return parseCentral(json, checked, errorMessage) && saveEncrypted(path, json, errorMessage);
+}
+
 
 
 bool SecureConfig::saveEncrypted(
@@ -421,40 +574,15 @@ bool SecureConfig::loadDecrypted(
     QByteArray &plaintext,
     QString &errorMessage)
 {
-    QFile file(path);
+    QByteArray fileData;
 
-    if (!file.open(QIODevice::ReadOnly))
-    {
-        errorMessage = QStringLiteral(
-            "The configuration file could not be opened.");
+    if (!readSmallFile(path, fileData, errorMessage))
         return false;
-    }
-
-    const QByteArray fileData = file.readAll();
-    file.close();
 
     if (!fileData.startsWith(magicBytes()))
     {
-        // Старый формат: открытый JSON. Принимаем и сразу шифруем.
-        QJsonParseError parseError;
-        const QJsonDocument document =
-            QJsonDocument::fromJson(fileData, &parseError);
-
-        if (parseError.error != QJsonParseError::NoError
-            || !document.isObject())
-        {
-            errorMessage = QStringLiteral(
-                "The configuration file is neither encrypted nor valid JSON.");
-            return false;
-        }
-
-        plaintext = fileData;
-
-        // Ошибка миграции не мешает работе: файл всё равно читаем.
-        QString migrationError;
-        saveEncrypted(path, plaintext, migrationError);
-
-        return true;
+        errorMessage = QStringLiteral("The file is not protected by this program.");
+        return false;
     }
 
     const qsizetype headerFixedSize = MAGIC_SIZE + 4;

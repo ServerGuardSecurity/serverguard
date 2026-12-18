@@ -25,6 +25,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from notifications import record_event
+from sessions import revoke_sessions
 
 logger = logging.getLogger("serverguard.admin_management")
 
@@ -196,15 +197,7 @@ def register_admin_management_routes(
                                 },
                             )
 
-                    cur.execute(
-                        """UPDATE sessions
-                        SET status = 'revoked',
-                            revoked_at = NOW(),
-                            revoked_by = %s,
-                            revoke_reason = %s
-                        WHERE user_id = %s AND status = 'active'""",
-                        (creator["id"], "Administrator account deleted", target_id),
-                    )
+                    revoke_sessions(cur, target_id, creator["id"], "Administrator account deleted")
 
                     cur.execute(
                         "DELETE FROM admin_access_grants WHERE user_id = %s",

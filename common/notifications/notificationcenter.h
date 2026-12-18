@@ -19,8 +19,7 @@ class NotificationCenter : public QObject
 public:
     explicit NotificationCenter(
         QString apiBaseUrl,
-        QString token,
-        QString trustedCertificateFingerprint,
+        QString trustedFingerprints,
         QWidget* trayParent,
         QObject* parent = nullptr);
 

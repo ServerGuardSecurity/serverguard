@@ -5,7 +5,6 @@
 Формат событий: JSON Lines (одна строка = один JSON) для чтения из C++.
 """
 
-import base64
 import json
 import logging
 import os
@@ -182,31 +181,16 @@ class AuditLogger:
 
     # ---------- помощники ----------
     @staticmethod
-    def user_from_header(authorization: str | None) -> str | None:
-        """Имя пользователя из токена (без проверки подписи, только для лога)."""
-        if not authorization:
-            return None
-        scheme, _, token = authorization.partition(" ")
-        if scheme.lower() != "bearer" or "." not in token:
-            return None
-        try:
-            part = token.split(".", 1)[0]
-            part += "=" * (-len(part) % 4)
-            payload = json.loads(base64.urlsafe_b64decode(part.encode("ascii")))
-            name = payload.get("username")
-            return str(name) if name else None
-        except Exception:
-            return None
-
-    @staticmethod
     def client_ip(request) -> str:
-        forwarded = request.headers.get("x-forwarded-for", "")
-        if forwarded:
-            return forwarded.split(",")[0].strip()
-        real_ip = request.headers.get("x-real-ip", "").strip()
-        if real_ip:
-            return real_ip
-        return request.client.host if request.client else "unknown"
+        """Address of the client as seen by nginx.
+
+        Headers count only if the request came through nginx on this machine,
+        and X-Forwarded-For does not count at all: a client can send its own.
+        """
+        peer = request.client.host if request.client else "unknown"
+        if peer in ("127.0.0.1", "::1"):
+            return request.headers.get("x-real-ip", "").strip() or peer
+        return peer
 
 
 audit = AuditLogger()
