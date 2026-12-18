@@ -146,6 +146,8 @@ qt_add_executable(Server WIN32
     super_admin/assets/SshPasswordDialog.ui
     super_admin/assets/agentcontrolpanel.cpp
     super_admin/assets/agentcontrolpanel.h
+    super_admin/assets/assetsview.cpp
+    super_admin/assets/assetsview.h
     super_admin/assets/installagent.cpp
     super_admin/assets/installagent.h
     super_admin/assets/serverdetaildialog.cpp
@@ -157,6 +159,7 @@ qt_add_executable(Server WIN32
 
     super_admin/map/connectionmapview.cpp
     super_admin/map/connectionmapview.h
+    super_admin/map/mapcanvas.h
 
     # --------------------------------------------------
     # Administrator: Access page
@@ -164,6 +167,8 @@ qt_add_executable(Server WIN32
 
     super_admin/access/administratormanager.cpp
     super_admin/access/administratormanager.h
+    super_admin/access/administratorsview.cpp
+    super_admin/access/administratorsview.h
 
     # --------------------------------------------------
     # Viewer

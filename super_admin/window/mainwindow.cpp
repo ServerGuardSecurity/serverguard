@@ -12,6 +12,7 @@
 #include "common/notifications/notificationsview.h"
 #include "common/notifications/notificationcenter.h"
 #include "super_admin/assets/InfrastructureManager.h"
+#include "super_admin/assets/assetsview.h"
 #include "super_admin/assets/installagent.h"
 #include "super_admin/access/administratormanager.h"
 
@@ -392,7 +393,13 @@ void MainWindow::setupUi()
     infrastructureManager = new InfrastructureManager(this);
     administratorManager = new AdministratorManager(infrastructureManager, this, this);
     notificationsButton_ = ui->notificationsButton;
-    infrastructureTree = ui->infrastructureTree;
+
+    auto* assetsView = new AssetsView(infrastructureManager, ui->assetsPage);
+    ui->assetsPageLayout->addWidget(assetsView);
+    infrastructureTree = assetsView->tree();
+    infrastructureTree->viewport()->installEventFilter(this);
+    infrastructureManager->onTreeLoaded = [assetsView]() { assetsView->treeChanged(); };
+    connect(assetsView, &AssetsView::serverOpenRequested, this, &MainWindow::openServerItem);
 
     overviewController = new OverviewController(
         apiBaseUrl, token, trustedCertificateFingerprint, username, this);
@@ -419,51 +426,9 @@ void MainWindow::setupUi()
     connect(ui->downloadsApiButton, &QPushButton::clicked, this, &MainWindow::downloadApi);
     connect(ui->notificationsButton, &QPushButton::clicked, this, &MainWindow::openNotifications);
 
-    ui->administratorListLayout->addWidget(
-        administratorManager->createListPanel(ui->administratorListHost));
+    ui->accessPageLayout->addWidget(administratorManager->createView(ui->accessPage));
 
-    connect(ui->createAdministratorButton, &QPushButton::clicked,
-            administratorManager, &AdministratorManager::createAdministrator);
-
-    using Kind = InfrastructureManager::Kind;
     InfrastructureManager* manager = infrastructureManager;
-
-    connect(ui->createDataCenterButton, &QPushButton::clicked, this,
-            [manager]() { manager->createDataCenter(); });
-    connect(ui->createNetworkButton, &QPushButton::clicked, this,
-            [manager]() { manager->createNetwork(); });
-    connect(ui->createServerGroupButton, &QPushButton::clicked, this,
-            [manager]() { manager->createServerGroup(); });
-    connect(ui->createManagedServerButton, &QPushButton::clicked, this,
-            [manager]() { manager->createManagedServer(); });
-    connect(ui->createLocalServerButton, &QPushButton::clicked, this,
-            [manager]() { manager->createLocalServer(); });
-    connect(ui->deleteServerButton, &QPushButton::clicked, this,
-            [manager]() { manager->cascadeDelete(Kind::Server); });
-    connect(ui->deleteGroupButton, &QPushButton::clicked, this,
-            [manager]() { manager->cascadeDelete(Kind::Group); });
-    connect(ui->deleteNetworkButton, &QPushButton::clicked, this,
-            [manager]() { manager->cascadeDelete(Kind::Network); });
-    connect(ui->deleteDataCenterButton, &QPushButton::clicked, this,
-            [manager]() { manager->cascadeDelete(Kind::DataCenter); });
-
-    const QHeaderView::ResizeMode modes[] = {
-                                              QHeaderView::ResizeToContents, QHeaderView::Stretch,
-                                              QHeaderView::Stretch, QHeaderView::ResizeToContents};
-    for (int i = 0; i < 4; ++i)
-        infrastructureTree->header()->setSectionResizeMode(i, modes[i]);
-
-    infrastructureTree->viewport()->installEventFilter(this);
-
-    connect(infrastructureTree, &QTreeWidget::itemSelectionChanged, this, [this]()
-            {
-                const auto selected = infrastructureTree->selectedItems();
-                if (!selected.isEmpty())
-                    lastSelectedInfrastructureItem = selected.first();
-            });
-
-    connect(infrastructureTree, &QTreeWidget::itemDoubleClicked,
-            this, &MainWindow::onServerDoubleClicked);
 
     eventsView_ = new EventsView(apiBaseUrl, token, trustedCertificateFingerprint, ui->eventsPage);
     ui->eventsPageLayout->addWidget(eventsView_);
@@ -622,21 +587,21 @@ void MainWindow::openManagedServerDetails(const ManagedServer& server)
     dialog->activateWindow();
 }
 
-void MainWindow::onServerDoubleClicked(QTreeWidgetItem* item, int column)
+void MainWindow::openServerItem(QTreeWidgetItem* item)
 {
-    Q_UNUSED(column);
+    using Manager = InfrastructureManager;
 
-    if (!item || item->text(0) != "Server")
+    if (!item || item->data(0, Manager::KindRole).toInt() != static_cast<int>(Manager::Kind::Server))
         return;
 
     ManagedServer server;
-    server.publicId = item->data(0, Qt::UserRole + 5).toString();
-    server.name = item->text(1);
-    server.hostname = item->text(2);
-    server.managementIp = item->data(0, Qt::UserRole + 1).toString();
-    server.managementUsername = item->data(0, Qt::UserRole + 2).toString();
-    server.managementPort = static_cast<unsigned int>(qMax(1, item->data(0, Qt::UserRole + 3).toInt()));
-    server.publicIp = item->data(0, Qt::UserRole + 4).toString();
+    server.publicId = item->data(0, Manager::PublicIdRole).toString();
+    server.name = item->text(0);
+    server.hostname = item->data(0, Manager::HostnameRole).toString();
+    server.managementIp = item->data(0, Manager::ManagementIpRole).toString();
+    server.managementUsername = item->data(0, Manager::UserNameRole).toString();
+    server.managementPort = static_cast<unsigned int>(qMax(1, item->data(0, Manager::PortRole).toInt()));
+    server.publicIp = item->data(0, Manager::PublicIpRole).toString();
 
     openManagedServerDetails(server);
 }

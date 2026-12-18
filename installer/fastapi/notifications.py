@@ -59,7 +59,8 @@ EVENT_CATEGORIES: dict[str, str] = {
     "memory_high": "servers", "memory_ok": "servers",
     "controller_lost": "controllers", "controller_replaced": "controllers", "controller_restored": "controllers",
     "administrator_created": "administration", "administrator_deleted": "administration",
-    "administrator_access_changed": "administration", "agent_settings_changed": "administration",
+    "administrator_access_changed": "administration", "administrator_registered": "administration",
+    "invitation_recreated": "administration", "agent_settings_changed": "administration",
     "map_settings_changed": "administration", "notification_policy_changed": "administration",
     "central_started": "system", "agent_module_failed": "system", "agent_module_ok": "system",
 }

@@ -59,7 +59,7 @@ signals:
 private slots:
     void downloadApi();
 
-    void onServerDoubleClicked(QTreeWidgetItem* item, int column);
+    void openServerItem(QTreeWidgetItem* item);
 
     void onInstallAgentRequested(
         const QString& publicId,
@@ -119,7 +119,6 @@ private:
     QString sshPassword;
 
     QTreeWidget* infrastructureTree = nullptr;
-    QTreeWidgetItem* lastSelectedInfrastructureItem = nullptr;
 };
 
 #endif // MAINWINDOW_H

@@ -20,6 +20,19 @@ class InfrastructureManager final : public QObject
 public:
     enum class Kind { DataCenter, Network, Group, Server };
 
+    // What an item of the tree knows about itself, all in column 0.
+    enum ItemRole
+    {
+        ManagementIpRole = Qt::UserRole,
+        UserNameRole,
+        PortRole,
+        PublicIpRole,
+        HostnameRole,
+        PublicIdRole,
+        KindRole,
+        StatusRole
+    };
+
     struct ApiResult
     {
         bool ok = false;
@@ -34,6 +47,7 @@ public:
     explicit InfrastructureManager(MainWindow *window);
 
     void refreshInfrastructureView();
+    std::function<void()> onTreeLoaded;
     bool handleEventFilter(QObject *watched, QEvent *event);
 
     void createDataCenter();
@@ -47,7 +61,7 @@ public:
     void createLocalServer();
 
     // Deletes the item selected in the tree together with everything inside it.
-    void cascadeDelete(Kind kind);
+    void deleteSelected();
 
     // Generic pinned-certificate JSON request (GET / POST / PUT / DELETE).
     void apiRequest(const QString& method,

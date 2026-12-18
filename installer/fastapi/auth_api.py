@@ -29,7 +29,7 @@ from audit_logger import audit
 from network_monitor import collect_network_statistics
 from infrastructure_api import register_infrastructure_routes
 from viewer_api import register_viewer_routes
-from admin_management_api import register_admin_management_routes
+from admin_management_api import load_registrations, register_admin_management_routes
 from notifications import record_event, record_login, register_notification_routes
 
 CONFIG_FILE = Path("/etc/serverguard/database.env")
@@ -909,8 +909,15 @@ def api_change_password(
                     WHERE id=%s""",
                     (new_hash, user_id),
                 )
+                if must_change:  # the last step of the registration
+                    cur.execute(
+                        """UPDATE admin_invitations SET used_at=NOW()
+                        WHERE user_id=%s AND used_at IS NULL AND revoked_at IS NULL""",
+                        (user_id,),
+                    )
                 record_event(
-                    cur, "password_changed", "info", "Изменён пароль администратора",
+                    cur, "administrator_registered" if must_change else "password_changed", "info",
+                    "Администратор завершил регистрацию" if must_change else "Изменён пароль администратора",
                     user_id=user_id, ip=ip, details={"username": username},
                 )
 
@@ -1026,6 +1033,19 @@ def admin_access_tree(authorization: str | None = Header(default=None)):
                 "message": "Could not load the infrastructure tree.",
             },
         )
+
+
+def build_invitation_link(api_url: str, tls_pin: str | None, token: str) -> str:
+    link = (
+        "serverguard://invite?api=" + quote(api_url, safe="")
+        + "&token=" + quote(token, safe="")
+    )
+    return link + "&pin=" + tls_pin if tls_pin else link
+
+
+def create_invitation_link(token: str) -> str:
+    config = load_database_config()
+    return build_invitation_link(get_public_api_url(config), get_tls_pin(config), token)
 
 
 @app.post("/api/v1/admin/invitations")
@@ -1287,12 +1307,7 @@ def create_admin_invitation(
                         ),
                     )
 
-        invitation_link = (
-            "serverguard://invite?api=" + quote(api_url, safe="")
-            + "&token=" + quote(raw_invitation_token, safe="")
-        )
-        if tls_pin:
-            invitation_link += "&pin=" + tls_pin
+        invitation_link = build_invitation_link(api_url, tls_pin, raw_invitation_token)
 
         audit.event(
             "registration",
@@ -1392,6 +1407,9 @@ def verify_admin_invitation(data: InvitationVerifyRequest, request: Request):
                     LEFT JOIN user_roles ur ON ur.user_id = u.id
                     LEFT JOIN roles r ON r.id = ur.role_id
                     WHERE i.token_hash = %s
+                      AND i.used_at IS NULL
+                      AND i.revoked_at IS NULL
+                      AND u.must_change_password = TRUE
                       AND u.deleted_at IS NULL
                       AND u.is_active = TRUE
                       AND u.status = 'active'
@@ -1479,7 +1497,7 @@ def list_administrators(authorization: str | None = Header(default=None)):
         with get_database_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    """SELECT u.public_id, u.first_name, u.last_name,
+                    """SELECT u.id, u.public_id, u.first_name, u.last_name,
                               u.username, u.email, u.status, u.is_active,
                               u.is_super_admin,
                               (SELECT r.code FROM user_roles ur
@@ -1491,10 +1509,12 @@ def list_administrators(authorization: str | None = Header(default=None)):
                     ORDER BY u.first_name, u.last_name, u.username"""
                 )
                 rows = cur.fetchall()
+                registrations = load_registrations(cur)
 
         administrators = []
         for first_row in rows:
             (
+                uid,
                 pub,
                 first,
                 last,
@@ -1515,6 +1535,7 @@ def list_administrators(authorization: str | None = Header(default=None)):
                     "email": email or "",
                     "role": role or ("super_admin" if is_super else ""),
                     "status": status if active else "disabled",
+                    "registration": registrations.get(uid),
                 }
             )
 
@@ -1589,6 +1610,8 @@ def get_administrator(
                     role,
                 ) = user
 
+                registration = load_registrations(cur, uid).get(uid)
+
                 grants = []
                 if is_super:
                     grants.append({"scope": "global"})
@@ -1629,6 +1652,7 @@ def get_administrator(
                 "email": email or "",
                 "role": role or ("super_admin" if is_super else ""),
                 "status": status if active else "disabled",
+                "registration": registration,
                 "access_grants": grants,
             },
         }
@@ -1785,6 +1809,9 @@ register_admin_management_routes(
     get_database_connection=get_database_connection,
     require_super_admin=require_super_admin,
     resolve_access_grants=resolve_access_grants,
+    hash_password=password_hasher.hash,
+    invitation_expiry_options=INVITATION_EXPIRY_OPTIONS,
+    create_invitation_link=create_invitation_link,
 )
 
 
