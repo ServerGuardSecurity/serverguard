@@ -13,10 +13,10 @@
 | `super_admin/assets/` | Страница Assets: серверы, сети, установка и управление агентом |
 | `super_admin/map/` | Страница Map: карта соединений |
 | `super_admin/access/` | Страница Access: управление администраторами |
-| `super_admin/notifications/` | Сообщения |
 | `viewer/` | Окно роли Viewer |
 | `auth/` | Стартовое окно, вход, первая регистрация, приглашения |
 | `common/` | Код, общий для всех окон |
+| `common/notifications/` | Центр уведомлений: список, настройки, сообщения Windows |
 | `installer/fastapi/` | Центральный API и скрипт его установки |
 | `installer/modules/` | Настройка системы, PostgreSQL и WireGuard |
 | `installer/serverguard_agent.py` | Агент для управляемых серверов (запускаемый файл) |
@@ -47,6 +47,23 @@ Central сам распределяет серверы по контроллер
 Мониторинг только пассивный: сигналы агентов и один ping на сервер за интервал. Если контроллер молчит дольше заданного времени, его серверы временно передаются резервному.
 
 При обновлении Central скопируйте `connection_map.py` вместе с `infrastructure_api.py`: без него API не запустится.
+
+## Уведомления
+
+Центр уведомлений открывается кнопкой Messages у администраторов и у Viewer. Central сохраняет каждое событие, объединяет повторы и решает, кому его показать; программа показывает Push в Windows, пока она запущена. Личные настройки — кнопка «Настройки» в центре уведомлений, вкладка «Общие правила» видна только Super Administrator. Код: `installer/fastapi/notifications.py` и `common/notifications/`.
+
+### Обновление Central до базы 1.5.0
+
+Скопируйте все файлы `*.py` и `*.sql` из `installer/fastapi/` в `/opt/serverguard/installer/fastapi/`. Затем на Central:
+
+```bash
+cd /opt/serverguard/installer/fastapi
+sudo .venv/bin/python migrate.py --check   # проверка на настоящей базе, ничего не сохраняет
+sudo .venv/bin/python migrate.py           # резервная копия и обновление
+sudo systemctl restart serverguard-auth-api
+```
+
+Если `--check` завершился с `FAILED`, не продолжайте: база не изменена. Резервные копии лежат в `/var/backups/serverguard`.
 
 ## Модули агента
 

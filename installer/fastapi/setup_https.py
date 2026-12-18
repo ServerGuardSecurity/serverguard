@@ -37,7 +37,8 @@ API_PORT = 8001
 HTTPS_PORT = 8000
 
 # Third-party packages required by auth_api.py and the modules it imports
-# (network_monitor, infrastructure_api, viewer_api, admin_management_api).
+# (network_monitor, infrastructure_api, viewer_api, admin_management_api,
+# connection_map, notifications).
 # If one of those modules needs another library, add it here.
 PYTHON_PACKAGES = [
     "fastapi",

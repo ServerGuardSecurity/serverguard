@@ -1,4 +1,6 @@
 #include "viewerwindow.h"
+#include "common/notifications/notificationcenter.h"
+#include "common/notifications/notificationsview.h"
 #include "common/secureconfig.h"
 
 #include <QCryptographicHash>
@@ -213,6 +215,77 @@ ViewerWindow::ViewerWindow(
 
     loadServers();
     m_refreshTimer->start();
+    startNotifications();
+}
+
+
+void ViewerWindow::startNotifications()
+{
+    m_notificationCenter = new NotificationCenter(
+        m_apiUrl, m_token, m_certificateFingerprint, this, this);
+
+    connect(
+        m_notificationCenter,
+        &NotificationCenter::unreadCountChanged,
+        this,
+        [this](int count)
+        {
+            m_notificationsButton->setText(
+                count > 0 ? QStringLiteral("Messages (%1)").arg(count)
+                          : QStringLiteral("Messages"));
+        });
+
+    connect(
+        m_notificationCenter,
+        &NotificationCenter::openRequested,
+        this,
+        [this](const QString &id)
+        {
+            showNormal();
+            activateWindow();
+            openNotifications(id);
+        });
+
+    connect(
+        m_notificationsButton,
+        &QPushButton::clicked,
+        this,
+        [this]() { openNotifications(); });
+
+    m_notificationsButton->setEnabled(true);
+    m_notificationCenter->start();
+}
+
+
+void ViewerWindow::openNotifications(const QString &id)
+{
+    if (m_notificationsView)
+    {
+        m_notificationsView->reload();
+    }
+    else
+    {
+        m_notificationsView = new NotificationsView(
+            m_apiUrl, m_token, m_certificateFingerprint, this);
+        m_notificationsView->setAttribute(Qt::WA_DeleteOnClose);
+
+        connect(
+            m_notificationsView,
+            &NotificationsView::notificationsChanged,
+            m_notificationCenter,
+            &NotificationCenter::refreshNow);
+
+        connect(
+            m_notificationsView,
+            &QObject::destroyed,
+            this,
+            [this]() { m_notificationsView = nullptr; });
+    }
+
+    m_notificationsView->openNotification(id);
+    m_notificationsView->show();
+    m_notificationsView->raise();
+    m_notificationsView->activateWindow();
 }
 
 
@@ -234,8 +307,13 @@ void ViewerWindow::setupUi()
     m_refreshButton = new QPushButton(QStringLiteral("Refresh"), central);
     m_refreshButton->setCursor(Qt::PointingHandCursor);
 
+    m_notificationsButton = new QPushButton(QStringLiteral("Messages"), central);
+    m_notificationsButton->setCursor(Qt::PointingHandCursor);
+    m_notificationsButton->setEnabled(false);
+
     header->addWidget(title);
     header->addStretch(1);
+    header->addWidget(m_notificationsButton);
     header->addWidget(m_refreshButton);
     root->addLayout(header);
 

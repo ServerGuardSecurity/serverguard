@@ -13,6 +13,8 @@ class QNetworkReply;
 class QPushButton;
 class QTimer;
 class QWidget;
+class NotificationCenter;
+class NotificationsView;
 
 class ViewerWindow : public QMainWindow
 {
@@ -36,6 +38,8 @@ private:
     QWidget *createServerCard(const QJsonObject &server);
     void showStatus(const QString &text, bool isError);
     void stopRefresh();
+    void startNotifications();
+    void openNotifications(const QString &id = QString());
 
     QString m_apiUrl;
     QString m_token;
@@ -47,6 +51,9 @@ private:
     QLabel *m_summaryLabel = nullptr;
     QLabel *m_statusLabel = nullptr;
     QPushButton *m_refreshButton = nullptr;
+    QPushButton *m_notificationsButton = nullptr;
+    NotificationCenter *m_notificationCenter = nullptr;
+    NotificationsView *m_notificationsView = nullptr;
     QWidget *m_cardsContainer = nullptr;
     QGridLayout *m_cardsLayout = nullptr;
     QTimer *m_refreshTimer = nullptr;

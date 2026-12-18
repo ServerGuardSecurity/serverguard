@@ -30,6 +30,7 @@ from network_monitor import collect_network_statistics
 from infrastructure_api import register_infrastructure_routes
 from viewer_api import register_viewer_routes
 from admin_management_api import register_admin_management_routes
+from notifications import record_event, record_login, register_notification_routes
 
 CONFIG_FILE = Path("/etc/serverguard/database.env")
 MAX_FAILED_ATTEMPTS = 5
@@ -44,7 +45,7 @@ logger = logging.getLogger("serverguard.auth")
 
 app = FastAPI(
     title="ServerGuard Central Authentication API",
-    version="1.4.0",
+    version="1.5.0",
 )
 
 password_hasher = PasswordHasher()
@@ -457,6 +458,13 @@ def authenticate_user(data: LoginRequest):
                         updated_at=NOW() WHERE id=%s""",
                         (MAX_FAILED_ATTEMPTS, LOCK_DURATION_MINUTES, uid),
                     )
+                    if (failed_count or 0) + 1 >= MAX_FAILED_ATTEMPTS:
+                        record_event(
+                            cur, "account_locked", "high",
+                            "Учётная запись заблокирована после неудачных входов",
+                            user_id=uid,
+                            details={"username": stored_username, "minutes": LOCK_DURATION_MINUTES},
+                        )
                     return {
                         "success": False,
                         "message": "Invalid username or password.",
@@ -730,6 +738,10 @@ def api_login(data: LoginRequest, request: Request):
                 "must_change_password": admin["must_change_password"],
             },
         )
+        record_login(
+            get_database_connection, success=True,
+            username=admin["username"], ip=ip, user_id=admin["id"],
+        )
         return result
 
     audit.event(
@@ -741,6 +753,11 @@ def api_login(data: LoginRequest, request: Request):
         level="WARNING",
         details={"http_status": status, "reason": result["message"]},
     )
+    if status == 401:
+        record_login(
+            get_database_connection, success=False,
+            username=data.username.strip(), ip=ip,
+        )
     return JSONResponse(status_code=status, content=result)
 
 
@@ -891,6 +908,10 @@ def api_change_password(
                     updated_at=NOW()
                     WHERE id=%s""",
                     (new_hash, user_id),
+                )
+                record_event(
+                    cur, "password_changed", "info", "Изменён пароль администратора",
+                    user_id=user_id, ip=ip, details={"username": username},
                 )
 
         logger.info("Password changed successfully for user ID %s; forced_change=%s", user_id, bool(must_change))
@@ -1236,6 +1257,12 @@ def create_admin_invitation(
                         ON CONFLICT DO NOTHING""",
                         (new_user_id, scope_type, target_id, creator["id"]),
                     )
+
+                record_event(
+                    cur, "administrator_created", "high" if role_is_super_admin else "medium",
+                    "Создан администратор", user_id=creator["id"], ip=ip,
+                    details={"username": creator_name, "administrator": username, "role": role[2]},
+                )
 
                 if data.expires_in_minutes is None:
                     cur.execute(
@@ -1742,6 +1769,12 @@ register_infrastructure_routes(
 )
 
 register_viewer_routes(
+    app,
+    get_database_connection=get_database_connection,
+    verify_token=verify_token,
+)
+
+register_notification_routes(
     app,
     get_database_connection=get_database_connection,
     verify_token=verify_token,

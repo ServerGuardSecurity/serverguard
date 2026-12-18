@@ -362,7 +362,7 @@ class ConnectionMap:
             for node in nodes:
                 if node.enrolled:
                     node.connection["parent"] = parents[node.id]
-                    self._update_presence(cur, node, now, len(children.get(node.id, [])))
+                    self._update_presence(cur, node, now, children.get(node.id, []))
             for node in nodes:
                 self._update_failover(cur, node, by_id, parents, children, settings, now)
 
@@ -379,17 +379,17 @@ class ConnectionMap:
         self.watch_lists = watch
 
     @staticmethod
-    def _update_presence(cur, node: Node, now: float, controlled: int) -> None:
+    def _update_presence(cur, node: Node, now: float, controlled: list[int]) -> None:
         connection = node.connection
         if node.offline and "lost_at" not in connection:
             connection["lost_at"] = now
             connection.pop("back_at", None)
             cur.execute("UPDATE servers SET status='offline', updated_at=NOW() WHERE id=%s", (node.id,))
             if controlled:
-                add_event(cur, node, "controller_lost", "high", "Контроллер недоступен",
-                          {"controlled_servers": controlled})
+                add_event(cur, node, "controller_lost", "critical", "Контроллер недоступен",
+                          {"controlled_servers": len(controlled), "affected_server_ids": sorted(controlled)})
             else:
-                add_event(cur, node, "server_lost", "medium", "Сервер недоступен", {})
+                add_event(cur, node, "server_lost", "high", "Сервер недоступен", {})
         elif node.online and "lost_at" in connection:
             seconds = round(now - connection.pop("lost_at"))
             connection["back_at"] = now

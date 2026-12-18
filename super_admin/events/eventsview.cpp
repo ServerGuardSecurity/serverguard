@@ -443,6 +443,32 @@ QString actionTitle(const QString& action)
         return QStringLiteral("Контроллер снова видит сервер");
     if (value == QStringLiteral("map_settings_changed"))
         return QStringLiteral("Изменены настройки карты");
+    if (value == QStringLiteral("notification_policy_changed"))
+        return QStringLiteral("Изменены правила уведомлений");
+    if (value == QStringLiteral("account_locked"))
+        return QStringLiteral("Учётная запись заблокирована");
+    if (value == QStringLiteral("administrator_created"))
+        return QStringLiteral("Создан администратор");
+    if (value == QStringLiteral("administrator_deleted"))
+        return QStringLiteral("Удалён администратор");
+    if (value == QStringLiteral("administrator_access_changed"))
+        return QStringLiteral("Изменены права администратора");
+    if (value == QStringLiteral("central_started"))
+        return QStringLiteral("Запуск Central");
+    if (value == QStringLiteral("disk_high"))
+        return QStringLiteral("Заканчивается место на диске");
+    if (value == QStringLiteral("disk_critical"))
+        return QStringLiteral("Диск почти заполнен");
+    if (value == QStringLiteral("disk_ok"))
+        return QStringLiteral("На диске снова достаточно места");
+    if (value == QStringLiteral("memory_high"))
+        return QStringLiteral("Память почти заполнена");
+    if (value == QStringLiteral("memory_ok"))
+        return QStringLiteral("Память снова свободна");
+    if (value == QStringLiteral("agent_module_failed"))
+        return QStringLiteral("Сбой модуля агента");
+    if (value == QStringLiteral("agent_module_ok"))
+        return QStringLiteral("Модули агента снова работают");
     if (value == QStringLiteral("user_created"))
         return QStringLiteral("Создан пользователь Linux");
     if (value == QStringLiteral("user_deleted"))

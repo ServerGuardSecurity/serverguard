@@ -227,6 +227,7 @@ def _json_event(row: tuple[Any, ...]) -> dict[str, Any]:
     """One event in the format of the client's event journal (EventsView)."""
     public_id, event_type, severity, source_ip, title, details, occurred_at, server = row
     details = dict(details or {})
+    details.pop("affected_server_ids", None)  # internal numbers, for notifications
     for key in EVENT_TIME_KEYS:
         if isinstance(details.get(key), (int, float)) and 0 <= details[key] <= 253402300799:
             details[key] = datetime.fromtimestamp(details[key], timezone.utc).isoformat(timespec="seconds")
