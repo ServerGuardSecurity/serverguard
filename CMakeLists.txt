@@ -16,76 +16,6 @@ set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
 
 # ==================================================
-# PROJECT DIRECTORIES
-# ==================================================
-
-set(SERVERGUARD_ROOT
-    "${CMAKE_CURRENT_SOURCE_DIR}"
-)
-
-set(SERVERGUARD_AUTOUIC_DIRECTORIES
-    "${SERVERGUARD_ROOT}"
-    "${SERVERGUARD_ROOT}/Infrastructure"
-    "${SERVERGUARD_ROOT}/registration"
-    "${SERVERGUARD_ROOT}/administration"
-    "${SERVERGUARD_ROOT}/login"
-    "${SERVERGUARD_ROOT}/startup"
-    "${SERVERGUARD_ROOT}/invitation"
-    "${SERVERGUARD_ROOT}/invitationwindow"
-    "${SERVERGUARD_ROOT}/viewer"
-    "${SERVERGUARD_ROOT}/dashboard"
-    "${SERVERGUARD_ROOT}/events"
-    "${SERVERGUARD_ROOT}/console"
-)
-
-set(CMAKE_AUTOUIC_SEARCH_PATHS
-    ${SERVERGUARD_AUTOUIC_DIRECTORIES}
-)
-
-# ==================================================
-# UI FILE RESOLVER
-# ==================================================
-
-# Searches for a UI file in the project directories.
-# Supports files in the project root and Infrastructure.
-
-function(serverguard_resolve_ui OUTPUT_VARIABLE UI_FILENAME)
-
-    set(FOUND_UI "")
-
-    foreach(SEARCH_DIRECTORY IN LISTS SERVERGUARD_AUTOUIC_DIRECTORIES)
-
-        set(CANDIDATE
-            "${SEARCH_DIRECTORY}/${UI_FILENAME}"
-        )
-
-        if(EXISTS "${CANDIDATE}")
-            set(FOUND_UI "${CANDIDATE}")
-            break()
-        endif()
-
-    endforeach()
-
-    if(FOUND_UI STREQUAL "")
-
-        message(FATAL_ERROR
-            "ServerGuard UI file not found: ${UI_FILENAME}\n"
-            "Searched directories:\n"
-            "  ${SERVERGUARD_AUTOUIC_DIRECTORIES}"
-        )
-
-    endif()
-
-    message(STATUS "Found UI: ${FOUND_UI}")
-
-    set(${OUTPUT_VARIABLE}
-        "${FOUND_UI}"
-        PARENT_SCOPE
-    )
-
-endfunction()
-
-# ==================================================
 # VCPKG
 # ==================================================
 
@@ -163,55 +93,6 @@ set(libssh_DIR
 find_package(libssh CONFIG REQUIRED)
 
 # ==================================================
-# ADDITIONAL UI FILES
-# ==================================================
-
-# These files can be located either in the project root
-# or in Infrastructure (or another configured UI directory).
-
-serverguard_resolve_ui(
-    SERVERGUARD_DATA_CENTER_UI
-    "DataCenterDialog.ui"
-)
-
-serverguard_resolve_ui(
-    SERVERGUARD_MANAGED_SERVER_UI
-    "ManagedServerDialog.ui"
-)
-
-serverguard_resolve_ui(
-    SERVERGUARD_NETWORK_UI
-    "NetworkDialog.ui"
-)
-
-serverguard_resolve_ui(
-    SERVERGUARD_PICK_UI
-    "PickDialog.ui"
-)
-
-serverguard_resolve_ui(
-    SERVERGUARD_SERVER_GROUP_UI
-    "ServerGroupDialog.ui"
-)
-
-serverguard_resolve_ui(
-    SERVERGUARD_SSH_BUSY_UI
-    "SshBusyDialog.ui"
-)
-
-serverguard_resolve_ui(
-    SERVERGUARD_SSH_PASSWORD_UI
-    "SshPasswordDialog.ui"
-)
-
-# InvitationWindow UI is stored separately.
-
-serverguard_resolve_ui(
-    SERVERGUARD_INVITATION_UI
-    "invitationwindow.ui"
-)
-
-# ==================================================
 # APPLICATION SOURCES
 # ==================================================
 
@@ -220,48 +101,78 @@ qt_add_executable(Server WIN32
     main.cpp
 
     # --------------------------------------------------
-    # Registration
+    # Administrator: main window
     # --------------------------------------------------
 
-    registration/registrationwindow.cpp
-    registration/registrationwindow.h
-    registration/registrationwindow.ui
+    super_admin/window/mainwindow.cpp
+    super_admin/window/mainwindow.h
+    super_admin/window/mainwindow.ui
+    super_admin/window/overviewcontroller.cpp
+    super_admin/window/overviewcontroller.h
 
     # --------------------------------------------------
-    # Administration
+    # Administrator: Overview page
     # --------------------------------------------------
 
-    administration/administratorwindow.cpp
-    administration/administratorwindow.h
-    administration/administratorwindow.ui
-
-    administration/administratormanager.cpp
-    administration/administratormanager.h
-
-    # --------------------------------------------------
-    # Login
-    # --------------------------------------------------
-
-    login/loginwindow.cpp
-    login/loginwindow.h
-    login/loginwindow.ui
+    super_admin/overview/dashboardview.cpp
+    super_admin/overview/dashboardview.h
+    super_admin/overview/mainserverdialog.cpp
+    super_admin/overview/mainserverdialog.h
+    super_admin/overview/servercard.cpp
+    super_admin/overview/servercard.h
+    super_admin/overview/servercardwidget.cpp
+    super_admin/overview/servercardwidget.h
+    super_admin/overview/servergaugewidgets.h
 
     # --------------------------------------------------
-    # Startup
+    # Administrator: Events page
     # --------------------------------------------------
 
-    startup/startwindow.cpp
-    startup/startwindow.h
-    startup/startwindow.ui
+    super_admin/events/eventsview.cpp
+    super_admin/events/eventsview.h
 
     # --------------------------------------------------
-    # Invitation
+    # Administrator: Assets page (servers, networks, agent)
     # --------------------------------------------------
 
-    invitation/invitationwindow.cpp
-    invitation/invitationwindow.h
+    super_admin/assets/DataCenterDialog.ui
+    super_admin/assets/InfrastructureManager.cpp
+    super_admin/assets/InfrastructureManager.h
+    super_admin/assets/ManagedServerDialog.ui
+    super_admin/assets/NetworkDialog.ui
+    super_admin/assets/PickDialog.ui
+    super_admin/assets/ServerGroupDialog.ui
+    super_admin/assets/SshBusyDialog.ui
+    super_admin/assets/SshPasswordDialog.ui
+    super_admin/assets/agentcontrolpanel.cpp
+    super_admin/assets/agentcontrolpanel.h
+    super_admin/assets/installagent.cpp
+    super_admin/assets/installagent.h
+    super_admin/assets/serverdetaildialog.cpp
+    super_admin/assets/serverdetaildialog.h
 
-    ${SERVERGUARD_INVITATION_UI}
+    # --------------------------------------------------
+    # Administrator: Map page
+    # --------------------------------------------------
+
+    super_admin/map/connectionmapview.cpp
+    super_admin/map/connectionmapview.h
+
+    # --------------------------------------------------
+    # Administrator: Access page
+    # --------------------------------------------------
+
+    super_admin/access/administratormanager.cpp
+    super_admin/access/administratormanager.h
+
+    # --------------------------------------------------
+    # Administrator: messages
+    # --------------------------------------------------
+
+    super_admin/notifications/notificationcenter.cpp
+    super_admin/notifications/notificationcenter.h
+    super_admin/notifications/notificationsview.cpp
+    super_admin/notifications/notificationsview.h
 
     # --------------------------------------------------
     # Viewer
@@ -271,114 +182,54 @@ qt_add_executable(Server WIN32
     viewer/viewerwindow.h
 
     # --------------------------------------------------
-    # Main window
+    # Start window
     # --------------------------------------------------
 
-    mainwindow.cpp
-    mainwindow.h
-    mainwindow.ui
+    auth/startup/startwindow.cpp
+    auth/startup/startwindow.h
+    auth/startup/startwindow.ui
 
     # --------------------------------------------------
-    # Console
+    # Login
     # --------------------------------------------------
 
-    console/consolewindow.cpp
-    console/consolewindow.h
+    auth/login/loginwindow.cpp
+    auth/login/loginwindow.h
+    auth/login/loginwindow.ui
 
     # --------------------------------------------------
-    # Security
+    # First registration
     # --------------------------------------------------
 
-    certificatepinning.h
+    auth/registration/administratorwindow.cpp
+    auth/registration/administratorwindow.h
+    auth/registration/administratorwindow.ui
+    auth/registration/registrationwindow.cpp
+    auth/registration/registrationwindow.h
+    auth/registration/registrationwindow.ui
 
     # --------------------------------------------------
-    # Infrastructure
+    # Invitation and password change
     # --------------------------------------------------
 
-    Infrastructure/InfrastructureManager.cpp
-    Infrastructure/InfrastructureManager.h
-
-    Infrastructure/installagent.cpp
-    Infrastructure/installagent.h
-
-    # --------------------------------------------------
-    # Servers
-    # --------------------------------------------------
-
-    serverdetaildialog.cpp
-    serverdetaildialog.h
-
-    mainserverdialog.cpp
-    mainserverdialog.h
+    auth/invitation/changepassworddialog.cpp
+    auth/invitation/changepassworddialog.h
+    auth/invitation/changepassworddialog.ui
+    auth/invitation/invitationwindow.cpp
+    auth/invitation/invitationwindow.h
+    auth/invitation/invitationwindow.ui
 
     # --------------------------------------------------
-    # Dashboard
+    # Shared by all windows
     # --------------------------------------------------
 
-    dashboard/servercardwidget.cpp
-    dashboard/servercardwidget.h
-
-    dashboard/servercard.cpp
-    dashboard/servercard.h
-
-    dashboard/dashboardview.cpp
-    dashboard/dashboardview.h
-
-    # --------------------------------------------------
-    # Dashboard gauges
-    # --------------------------------------------------
-
-    servergaugewidgets.h
-
-    # --------------------------------------------------
-    # Overview
-    # --------------------------------------------------
-
-    overviewcontroller.cpp
-    overviewcontroller.h
-
-    # --------------------------------------------------
-    # Common
-    # --------------------------------------------------
-
-    serverdata.h
-    uistrings.h
-
-    secureconfig.h
-    secureconfig.cpp
-
-    # --------------------------------------------------
-    # Events and notifications
-    # --------------------------------------------------
-
-    events/eventsview.cpp
-    events/eventsview.h
-
-    notificationcenter.cpp
-    notificationcenter.h
-
-    notificationsview.h
-    notificationsview.cpp
-
-    # --------------------------------------------------
-    # Change password
-    # --------------------------------------------------
-
-    changepassworddialog.cpp
-    changepassworddialog.h
-    changepassworddialog.ui
-
-    # --------------------------------------------------
-    # Infrastructure dialogs
-    # --------------------------------------------------
-
-    ${SERVERGUARD_DATA_CENTER_UI}
-    ${SERVERGUARD_MANAGED_SERVER_UI}
-    ${SERVERGUARD_NETWORK_UI}
-    ${SERVERGUARD_PICK_UI}
-    ${SERVERGUARD_SERVER_GROUP_UI}
-    ${SERVERGUARD_SSH_BUSY_UI}
-    ${SERVERGUARD_SSH_PASSWORD_UI}
+    common/certificatepinning.h
+    common/consolewindow.cpp
+    common/consolewindow.h
+    common/secureconfig.cpp
+    common/secureconfig.h
+    common/serverdata.h
+    common/uistrings.h
 
 )
 
@@ -389,21 +240,6 @@ qt_add_executable(Server WIN32
 target_include_directories(Server PRIVATE
 
     "${CMAKE_CURRENT_SOURCE_DIR}"
-
-    "${CMAKE_CURRENT_SOURCE_DIR}/registration"
-    "${CMAKE_CURRENT_SOURCE_DIR}/administration"
-    "${CMAKE_CURRENT_SOURCE_DIR}/login"
-    "${CMAKE_CURRENT_SOURCE_DIR}/startup"
-
-    "${CMAKE_CURRENT_SOURCE_DIR}/invitation"
-    "${CMAKE_CURRENT_SOURCE_DIR}/invitationwindow"
-
-    "${CMAKE_CURRENT_SOURCE_DIR}/viewer"
-
-    "${CMAKE_CURRENT_SOURCE_DIR}/Infrastructure"
-    "${CMAKE_CURRENT_SOURCE_DIR}/dashboard"
-    "${CMAKE_CURRENT_SOURCE_DIR}/events"
-    "${CMAKE_CURRENT_SOURCE_DIR}/console"
 
     "${VCPKG_INSTALLED_DIR}/include"
 )
@@ -593,6 +429,7 @@ install(DIRECTORY
     PATTERN ".venv" EXCLUDE
     PATTERN "venv" EXCLUDE
     PATTERN "__pycache__" EXCLUDE
+    PATTERN "tests" EXCLUDE
     PATTERN ".git" EXCLUDE
     PATTERN "build" EXCLUDE
     PATTERN "dist" EXCLUDE
@@ -660,12 +497,6 @@ message(STATUS "Qt: ${Qt6_VERSION}")
 
 message(STATUS "vcpkg: ${VCPKG_INSTALLED_DIR}")
 message(STATUS "vcpkg DLL: ${VCPKG_BIN_DIR}")
-
-message(STATUS "AUTOUIC search directories:")
-
-foreach(UI_DIRECTORY IN LISTS CMAKE_AUTOUIC_SEARCH_PATHS)
-    message(STATUS "  ${UI_DIRECTORY}")
-endforeach()
 
 message(STATUS "vcpkg runtime DLL count: ${SERVERGUARD_VCPKG_RUNTIME_DLLS}")
 
