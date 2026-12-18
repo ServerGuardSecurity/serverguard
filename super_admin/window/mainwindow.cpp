@@ -9,8 +9,8 @@
 #include "common/uistrings.h"
 #include "common/secureconfig.h"
 #include "super_admin/events/eventsview.h"
-#include "super_admin/notifications/notificationsview.h"
-#include "super_admin/notifications/notificationcenter.h"
+#include "common/notifications/notificationsview.h"
+#include "common/notifications/notificationcenter.h"
 #include "super_admin/assets/InfrastructureManager.h"
 #include "super_admin/assets/installagent.h"
 #include "super_admin/access/administratormanager.h"
@@ -369,6 +369,13 @@ MainWindow::MainWindow(
 
     connect(notificationCenter_, &NotificationCenter::unreadCountChanged,
             this, &MainWindow::updateNotificationsButton);
+    connect(notificationCenter_, &NotificationCenter::openRequested, this, [this](const QString& id)
+            {
+                showNormal();
+                activateWindow();
+                openNotifications();
+                notificationsDialog_->openNotification(id);
+            });
 
     notificationCenter_->start();
 }

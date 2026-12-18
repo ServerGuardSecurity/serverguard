@@ -1,16 +1,17 @@
 #ifndef NOTIFICATIONCENTER_H
 #define NOTIFICATIONCENTER_H
 
+#include <QJsonArray>
 #include <QObject>
-#include <QSet>
 #include <QString>
 
-class QNetworkAccessManager;
-class QNetworkReply;
-class QTimer;
+class ApiClient;
 class QSystemTrayIcon;
+class QTimer;
 class QWidget;
 
+// Shows push messages in the Windows tray while the program is running.
+// Central decides what is pushed; every shown message is confirmed to it.
 class NotificationCenter : public QObject
 {
     Q_OBJECT
@@ -23,34 +24,28 @@ public:
         QWidget* trayParent,
         QObject* parent = nullptr);
 
-    ~NotificationCenter() override;
-
     void start();
     void stop();
     void refreshNow();
 
 signals:
     void unreadCountChanged(int count);
-
-private slots:
-    void poll();
+    // The user clicked a tray message; empty when it stood for several.
+    void openRequested(const QString& notificationId);
 
 private:
-    void handleListReply(QNetworkReply* reply);
-    void showBalloon(const QString& message, bool successfulLogin);
+    void poll();
+    void showMessages(const QJsonArray& messages);
 
-    QNetworkAccessManager* network_ = nullptr;
+    ApiClient* api_ = nullptr;
     QTimer* timer_ = nullptr;
     QSystemTrayIcon* tray_ = nullptr;
 
-    QString apiBaseUrl_;
-    QString token_;
-    QString trustedCertificateFingerprint_;
-
-    QSet<QString> seenPublicIds_;
-
-    bool firstPollDone_ = false;
+    QString shownId_;
+    QString lastError_;
+    int unread_ = -1;
     bool requestInProgress_ = false;
+    bool stopped_ = true;
 };
 
 #endif // NOTIFICATIONCENTER_H

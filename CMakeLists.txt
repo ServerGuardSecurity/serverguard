@@ -166,15 +166,6 @@ qt_add_executable(Server WIN32
     super_admin/access/administratormanager.h
 
     # --------------------------------------------------
-    # Administrator: messages
-    # --------------------------------------------------
-
-    super_admin/notifications/notificationcenter.cpp
-    super_admin/notifications/notificationcenter.h
-    super_admin/notifications/notificationsview.cpp
-    super_admin/notifications/notificationsview.h
-
-    # --------------------------------------------------
     # Viewer
     # --------------------------------------------------
 
@@ -223,6 +214,8 @@ qt_add_executable(Server WIN32
     # Shared by all windows
     # --------------------------------------------------
 
+    common/apiclient.cpp
+    common/apiclient.h
     common/certificatepinning.h
     common/consolewindow.cpp
     common/consolewindow.h
@@ -230,6 +223,15 @@ qt_add_executable(Server WIN32
     common/secureconfig.h
     common/serverdata.h
     common/uistrings.h
+
+    # Notification center
+    common/notifications/notificationcenter.cpp
+    common/notifications/notificationcenter.h
+    common/notifications/notificationsettings.cpp
+    common/notifications/notificationsettings.h
+    common/notifications/notificationsview.cpp
+    common/notifications/notificationsview.h
+    common/notifications/notificationtexts.h
 
 )
 

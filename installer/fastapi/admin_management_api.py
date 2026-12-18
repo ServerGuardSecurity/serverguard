@@ -20,6 +20,8 @@ from fastapi import FastAPI, Header
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from notifications import record_event
+
 logger = logging.getLogger("serverguard.admin_management")
 
 SUPER_ADMIN_ROLE_CODE = "super_admin"
@@ -42,9 +44,9 @@ def _parse_public_id(value: str) -> str | None:
 
 
 def _load_target_for_update(cur, public_id: str):
-    """Return (user_id, is_super_admin, role_code) or None if not found."""
+    """Return (user_id, is_super_admin, username, role_code) or None if not found."""
     cur.execute(
-        """SELECT u.id, u.is_super_admin,
+        """SELECT u.id, u.is_super_admin, u.username,
                   (SELECT r.code FROM user_roles ur
                    JOIN roles r ON r.id = ur.role_id
                    WHERE ur.user_id = u.id
@@ -102,7 +104,7 @@ def register_admin_management_routes(
                             content={"success": False, "message": "Administrator was not found."},
                         )
 
-                    target_id, is_super, _role_code = target
+                    target_id, is_super, target_name, _role_code = target
 
                     if target_id == creator["id"]:
                         return JSONResponse(
@@ -161,6 +163,11 @@ def register_admin_management_routes(
                         public_id,
                         {"target_user_id": target_id},
                     )
+                    record_event(
+                        cur, "administrator_deleted", "high", "Удалён администратор",
+                        user_id=creator["id"],
+                        details={"username": creator["username"], "administrator": target_name},
+                    )
 
             return {"success": True, "message": "Administrator deleted."}
 
@@ -193,7 +200,7 @@ def register_admin_management_routes(
                             content={"success": False, "message": "Administrator was not found."},
                         )
 
-                    target_id, is_super, role_code = target
+                    target_id, is_super, target_name, role_code = target
                     role_code = role_code or ""
 
                     if is_super or role_code == SUPER_ADMIN_ROLE_CODE:
@@ -242,6 +249,11 @@ def register_admin_management_routes(
                             "target_user_id": target_id,
                             "scopes": [scope for scope, _ in rows],
                         },
+                    )
+                    record_event(
+                        cur, "administrator_access_changed", "medium", "Изменены права администратора",
+                        user_id=creator["id"],
+                        details={"username": creator["username"], "administrator": target_name},
                     )
 
             return {
