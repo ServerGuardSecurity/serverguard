@@ -809,7 +809,7 @@ bool AdministratorWindow::preparePythonEnvironment(
         "set -e; "
         "export DEBIAN_FRONTEND=noninteractive; "
         "if [ -x " + venvPython + " ] && " + venvPython +
-        " -c 'import fastapi, uvicorn, psycopg, argon2, pydantic' "
+        " -c 'import fastapi, uvicorn, psycopg, argon2, pydantic, fido2.server' "
         ">/dev/null 2>&1; then exit 0; fi; "
         "if ! python3 -m venv " + venvDirectory + " >/dev/null 2>&1; then "
                           "apt-get update; "
@@ -819,7 +819,7 @@ bool AdministratorWindow::preparePythonEnvironment(
         venvPython + " -m pip install --upgrade pip; " +
         venvPython +
         " -m pip install fastapi==0.168.3 uvicorn==0.58.0 'psycopg[binary]==3.3.10' "
-        "argon2-cffi==25.1.0 pydantic==2.14.4";
+        "argon2-cffi==25.1.0 pydantic==2.14.4 fido2==2.3.0";
 
     if (!executeRemoteCommand(
             prepareCommand,

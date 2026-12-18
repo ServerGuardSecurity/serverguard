@@ -3,9 +3,9 @@
 
 * ``Idempotency-Key``: a request with the same key is carried out only once.
   The answer itself is not stored, because it may contain one-time secrets.
-* Critical actions need a recently entered password (POST /api/v1/auth/confirm)
-  and a key. Clients without refresh tokens know neither; they are let through
-  so that they keep working, and end with their one-hour session.
+* The actions in operation_policy.py need a recently entered password
+  (POST /api/v1/auth/confirm) and a key. Signing in does not count, and there is
+  no exception for old clients: anybody can pretend to be one.
 
 Agents and the authentication routes have their own protection.
 """
@@ -21,19 +21,16 @@ from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
+from operation_policy import route_action
+
 logger = logging.getLogger("serverguard.guard")
 
 KEY_PATTERN = re.compile(r"[A-Za-z0-9_-]{16,128}")
-CRITICAL = re.compile(
-    r"DELETE /api/v1/infrastructure/.+"
-    r"|POST /api/v1/infrastructure/servers/[^/]+/agent/revoke"
-    r"|POST /api/v1/admin/invitations"
-    r"|(POST|PUT|DELETE) /api/v1/admin/administrators/.+")
 UNGUARDED = ("/api/v1/agents/", "/api/v1/auth/")
 
 
 def is_critical(method: str, path: str) -> bool:
-    return CRITICAL.fullmatch(f"{method} {path.rstrip('/')}") is not None
+    return route_action(method, path) is not None
 
 
 def _refuse(status: int, code: str, message: str):
@@ -52,7 +49,7 @@ def register_request_guard(app: FastAPI, *, get_database_connection: Callable[[]
         payload = verify_token(authorization)
         if payload is None:
             return None, None  # the route answers 401
-        if payload["renewable"] and is_critical(method, path):
+        if is_critical(method, path):
             if key is None:
                 return _refuse(400, "idempotency_key_required", "The Idempotency-Key header is required."), None
             if not payload["confirmed"]:

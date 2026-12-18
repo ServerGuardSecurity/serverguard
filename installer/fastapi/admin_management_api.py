@@ -2,8 +2,8 @@
 """Administrator management for Super Administrators.
 
 Endpoints:
-  POST   /api/v1/admin/administrators/{public_id}/delete - delete an administrator
-  DELETE /api/v1/admin/administrators/{public_id}        - delete an administrator
+  POST   /api/v1/admin/administrators/{public_id}/delete - refused: protected operation
+  DELETE /api/v1/admin/administrators/{public_id}        - refused: protected operation
   POST   /api/v1/admin/administrators/{public_id}/access - replace access grants
   PUT    /api/v1/admin/administrators/{public_id}/access - replace access grants
   POST   /api/v1/admin/administrators/{public_id}/invitation - new link for an
@@ -25,7 +25,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from notifications import record_event
-from sessions import revoke_sessions
+from protected_operations import block
 
 logger = logging.getLogger("serverguard.admin_management")
 
@@ -124,9 +124,7 @@ def _load_target_for_update(cur, public_id: str):
 
 def _write_audit(cur, actor_id: int, action: str, target_public_id: str, details: dict) -> None:
     cur.execute(
-        """INSERT INTO audit_logs
-        (actor_user_id, action, resource_type, resource_id, result, details)
-        VALUES (%s, %s, 'user', %s, 'success', %s::jsonb)""",
+        "SELECT sg_audit(%s::bigint, %s, 'user', %s, 'success', %s::jsonb)",
         (
             actor_id,
             action,
@@ -152,89 +150,8 @@ def register_admin_management_routes(
         creator, error_response = require_super_admin(authorization)
         if error_response is not None:
             return error_response
-
-        public_id = _parse_public_id(admin_public_id)
-        if public_id is None:
-            return JSONResponse(
-                status_code=400,
-                content={"success": False, "message": "Invalid administrator id."},
-            )
-
-        try:
-            with get_database_connection() as conn:
-                with conn.cursor() as cur:
-                    target = _load_target_for_update(cur, public_id)
-                    if target is None:
-                        return JSONResponse(
-                            status_code=404,
-                            content={"success": False, "message": "Administrator was not found."},
-                        )
-
-                    target_id, is_super, target_name, _role_code = target
-
-                    if target_id == creator["id"]:
-                        return JSONResponse(
-                            status_code=409,
-                            content={"success": False, "message": "You cannot delete your own account."},
-                        )
-
-                    if is_super:
-                        cur.execute(
-                            """SELECT COUNT(*) FROM users
-                            WHERE is_super_admin = TRUE
-                              AND is_active = TRUE
-                              AND status = 'active'
-                              AND deleted_at IS NULL
-                              AND id <> %s""",
-                            (target_id,),
-                        )
-                        if cur.fetchone()[0] == 0:
-                            return JSONResponse(
-                                status_code=409,
-                                content={
-                                    "success": False,
-                                    "message": "The last Super Administrator cannot be deleted.",
-                                },
-                            )
-
-                    revoke_sessions(cur, target_id, creator["id"], "Administrator account deleted")
-
-                    cur.execute(
-                        "DELETE FROM admin_access_grants WHERE user_id = %s",
-                        (target_id,),
-                    )
-
-                    cur.execute(
-                        """UPDATE users
-                        SET deleted_at = NOW(),
-                            is_active = FALSE,
-                            status = 'disabled',
-                            updated_at = NOW()
-                        WHERE id = %s""",
-                        (target_id,),
-                    )
-
-                    _write_audit(
-                        cur,
-                        creator["id"],
-                        "administrator.delete",
-                        public_id,
-                        {"target_user_id": target_id},
-                    )
-                    record_event(
-                        cur, "administrator_deleted", "high", "Удалён администратор",
-                        user_id=creator["id"],
-                        details={"username": creator["username"], "administrator": target_name},
-                    )
-
-            return {"success": True, "message": "Administrator deleted."}
-
-        except (psycopg.Error, RuntimeError, OSError, ValueError):
-            logger.exception("Administrator delete failed")
-            return JSONResponse(
-                status_code=503,
-                content={"success": False, "message": "Could not delete administrator."},
-            )
+        return block(get_database_connection, creator["id"], creator["username"], "administrator.delete",
+                     "administrator", _parse_public_id(admin_public_id) or "")
 
     def _update_access(admin_public_id: str, data: AccessUpdateRequest, authorization: str | None):
         creator, error_response = require_super_admin(authorization)
@@ -284,6 +201,17 @@ def register_admin_management_routes(
                             status_code=400,
                             content={"success": False, "message": grant_error},
                         )
+
+                    if ("global", None) in rows:
+                        cur.execute(
+                            "SELECT 1 FROM admin_access_grants WHERE user_id = %s AND scope_type = 'global'",
+                            (target_id,),
+                        )
+                        if cur.fetchone() is None:
+                            return block(get_database_connection, creator["id"], creator["username"],
+                                         "administrator.grant_global", "administrator", public_id)
+                        return {"success": True, "message": "Access updated.",
+                                "access": {"global": True, "grants_count": 1}}
 
                     cur.execute(
                         "DELETE FROM admin_access_grants WHERE user_id = %s",

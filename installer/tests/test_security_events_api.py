@@ -1,6 +1,6 @@
 """Security event API tests against a real PostgreSQL database.
 
-Needs fastapi, httpx, psycopg and an EMPTY test database:
+Needs fastapi, httpx, psycopg and a server where new databases may be made:
 
     SERVERGUARD_TEST_DSN=postgresql://... python3 -m unittest discover -s tests -t .
 
@@ -9,7 +9,6 @@ Skipped when SERVERGUARD_TEST_DSN is not set.
 
 import hashlib
 import json
-import os
 import sys
 import tempfile
 import unittest
@@ -17,8 +16,8 @@ import uuid
 from pathlib import Path
 from unittest import mock
 
-DSN = os.environ.get("SERVERGUARD_TEST_DSN")
-INSTALLER = Path(__file__).resolve().parent.parent
+from tests.central import DSN, INSTALLER, SCHEMA, create_database
+
 TOKENS = {"one": "a" * 48, "two": "b" * 48}
 
 
@@ -38,9 +37,10 @@ class SecurityEventsApiTest(unittest.TestCase):
         sys.path.insert(0, str(INSTALLER / "fastapi"))
         from infrastructure_api import register_infrastructure_routes
 
-        cls.connect = staticmethod(lambda: psycopg.connect(DSN))
+        database = create_database(cls)
+        cls.connect = staticmethod(lambda: psycopg.connect(DSN, dbname=database))
         with cls.connect() as conn:
-            conn.execute((INSTALLER / "modules/postgresql/schema.sql").read_text(encoding="utf-8"))
+            conn.execute(SCHEMA.read_text(encoding="utf-8"))
             org = conn.execute("INSERT INTO organizations (name, slug) VALUES ('O','o') RETURNING id").fetchone()[0]
             dc = conn.execute("INSERT INTO data_centers (organization_id, name) VALUES (%s,'D') RETURNING id",
                               (org,)).fetchone()[0]
@@ -70,7 +70,7 @@ class SecurityEventsApiTest(unittest.TestCase):
 
         app = FastAPI()
         register_infrastructure_routes(
-            app, get_database_connection=cls.connect,
+            app, get_database_connection=lambda: psycopg.connect(DSN, dbname=database, user="serverguard_app"),
             verify_token=lambda header: {"sub": header} if header else None)
         cls.client = TestClient(app, client=("127.0.0.1", 50000))
 
@@ -114,6 +114,11 @@ class SecurityEventsApiTest(unittest.TestCase):
         self.assertEqual(response.json()["stored"], 1)
         shown = self.journal().json()["events"][0]
         self.assertEqual((shown["action"], shown["username"], shown["ip"]), ("new_module_event", "x?", None))
+
+    def test_agent_cannot_imitate_news_about_operations(self):
+        self.send(event("operation_executed"), event("protected_operation_bypass"))
+        self.assertEqual({e["action"] for e in self.journal().json()["events"]},
+                         {"agent.operation_executed", "agent.protected_operation_bypass"})
 
     def test_access(self):
         self.send(event())

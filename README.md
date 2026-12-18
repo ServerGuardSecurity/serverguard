@@ -13,9 +13,10 @@
 | `super_admin/assets/` | Страница Assets: серверы, сети, установка и управление агентом |
 | `super_admin/map/` | Страница Map: карта соединений |
 | `super_admin/access/` | Страница Access: управление администраторами |
+| `super_admin/operations/` | Страница Operations: защищённые операции и ключи безопасности |
 | `viewer/` | Окно роли Viewer |
 | `auth/` | Стартовое окно, вход, первая регистрация, приглашения |
-| `common/` | Код, общий для всех окон |
+| `common/` | Код, общий для всех окон: запросы к Central, сеанс, защищённая конфигурация, проверка сертификата и ключей SSH |
 | `common/notifications/` | Центр уведомлений: список, настройки, сообщения Windows |
 | `installer/fastapi/` | Центральный API и скрипт его установки |
 | `installer/modules/` | Настройка системы, PostgreSQL и WireGuard |
@@ -52,18 +53,90 @@ Central сам распределяет серверы по контроллер
 
 Центр уведомлений открывается кнопкой Messages у администраторов и у Viewer. Central сохраняет каждое событие, объединяет повторы и решает, кому его показать; программа показывает Push в Windows, пока она запущена. Личные настройки — кнопка «Настройки» в центре уведомлений, вкладка «Общие правила» видна только Super Administrator. Код: `installer/fastapi/notifications.py` и `common/notifications/`.
 
-### Обновление Central до базы 1.5.0
+## Безопасность соединений
 
-Скопируйте все файлы `*.py` и `*.sql` из `installer/fastapi/` в `/opt/serverguard/installer/fastapi/`. Затем на Central:
+Полный отчёт и схема: [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md). Коротко:
+
+- Desktop и агент говорят только с тем Central, отпечаток сертификата которого им известен. Отпечаток проверяется до отправки пароля или токена.
+- Токен доступа живёт 15 минут и продлевается сам, сеанс — не больше 12 часов. Токены есть только в памяти программы. Свои сеансы: страница Settings, у Viewer — кнопка Sessions. Сеансы другого администратора: Access, карточка администратора, Sessions.
+- Приглашения, изменение прав, настройка агента, настройки карты и общие правила уведомлений требуют пароля, введённого за последние 10 минут. Вход в программу подтверждением не считается.
+- Удаление объектов и администраторов, глобальный доступ и роль Super Administrator — только через защищённые операции (ниже). Их, как и отзыв агента, выполняет только Super Administrator.
+- При первом SSH-подключении программа показывает отпечаток ключа сервера. Если ключ изменился, пароль не отправляется.
+
+### Обновление до 1.6.0
+
+Порядок важен: **Central → Desktop → агенты**.
+
+1. **Central.** Скопируйте все `*.py` и `*.sql` из `installer/fastapi/` в отдельную папку `/opt/serverguard/installer/fastapi_src`, затем:
+
+   ```bash
+   cd /opt/serverguard/installer/fastapi_src
+   PY=/opt/serverguard/installer/fastapi/.venv/bin/python
+   sudo $PY migrate.py --check      # проверка на настоящей базе, ничего не сохраняет
+   sudo $PY migrate.py              # резервная копия и обновление
+   sudo python3 setup_https.py      # код API, лимиты nginx, запуск API не от root
+   ```
+
+   Если `--check` завершился с `FAILED`, не продолжайте: база не изменена. Резервные копии лежат в `/var/backups/serverguard`. Существующий сертификат сохраняется.
+
+   API работает от пользователя `serverguard`, которого создаёт `modules/user_setup.py`. Если его нет, установщик предупредит и оставит root.
+
+2. **Desktop.** Соберите и замените программу. Всем нужно войти заново: прежние токены не действуют. Старый Desktop продолжит работать, но без продления сеанса и без запроса пароля на критические действия.
+
+3. **Агенты.** Откройте сервер в Desktop и нажмите «Загрузить и запустить новый агент». До этого установленный агент работает по-старому, без проверки сертификата.
+
+### Защищённые операции (1.7.0)
+
+Central выполняет операцию сам, когда закончится период ожидания. Аварийная остановка всех операций, от root на Central:
+
+```bash
+sudo runuser -u postgres -- psql -d serverguard_central -c "UPDATE protected_settings SET execution_enabled=FALSE;"
+```
+
+Запросы при этом сохраняются, но не выполняются. Включить обратно: то же с `TRUE`, после чего сразу выполнятся операции, у которых ожидание уже закончилось.
+
+| Действие | Что нужно |
+| --- | --- |
+| Отзыв агента | Super Administrator, пароль; выполняется сразу |
+| HIGH: удаление объектов и администраторов, полный доступ | Super Administrator, пароль, ожидание 5 минут |
+| CRITICAL: больше 10 объектов, создание и удаление Super Administrator | то же от двух разных Super Administrator, ожидание 24 часа |
+
+Пароль вводится заново для каждого подтверждения. Если второго Super Administrator нет, операции CRITICAL заблокированы. Назначает его root на Central: `security_admin.py appoint ИМЯ`. Подтверждать он может через 24 часа после назначения.
+
+**Ключи FIDO2 сейчас не требуются** (`protected_settings.keys_required`). Пока это так, двух людей отличают только пароли: кто знает пароль второго Super Administrator, может подтвердить за него.
+
+Правила проверяют функции PostgreSQL из `migration_1.7.0_protected_operations.sql`. API работает от роли `serverguard_app`, которая ничем не владеет и не может удалять объекты или менять журнал. Код: `protected_operations.py`, `protected_operations_api.py`, `operation_policy.py`, ключи — `security_keys.py`, `security_keys_api.py`. Архитектура и ограничения: [docs/PROTECTED_OPERATIONS_PLAN.md](docs/PROTECTED_OPERATIONS_PLAN.md).
+
+В Desktop 1.2.0 удаление, полный доступ и роль Super Administrator запрашиваются из прежних мест, а подтверждаются и отменяются на странице Operations. Прежний Desktop с Central 1.7.0 работает, но удалять не может.
+
+Чтобы позже перейти на ключи, root разрешает модель, после этого в Desktop появляется вкладка «Ключи безопасности». Когда ключи зарегистрированы и подтверждены, root включает требование. Код менять не нужно, а открытые операции, подтверждённые паролем, после этого не выполнятся. PIN спрашивает сама Windows (10 1903 или новее), программа его не видит.
 
 ```bash
 cd /opt/serverguard/installer/fastapi
-sudo .venv/bin/python migrate.py --check   # проверка на настоящей базе, ничего не сохраняет
-sudo .venv/bin/python migrate.py           # резервная копия и обновление
-sudo systemctl restart serverguard-auth-api
+PY=.venv/bin/python
+# blob.jwt — подписанный список FIDO Alliance: https://mds3.fidoalliance.org/
+sudo $PY security_admin.py find-model --mds blob.jwt yubikey   # найти модель
+sudo $PY security_admin.py allow-model --mds blob.jwt AAGUID   # разрешить её
+sudo $PY security_admin.py keys                                # ключи и их отпечатки
+sudo $PY security_admin.py confirm-key ID                      # первый ключ, восстановление, второй администратор
+sudo $PY security_admin.py require-keys on                     # одного пароля больше недостаточно
+sudo $PY security_admin.py verify                              # перепроверить все сохранённые подписи
 ```
 
-Если `--check` завершился с `FAILED`, не продолжайте: база не изменена. Резервные копии лежат в `/var/backups/serverguard`.
+Перед `confirm-key` сверьте отпечаток с владельцем лично или по телефону. Нового пакета `fido2` нет в прежнем окружении, поэтому до `migrate.py` выполните `sudo $PY -m pip install fido2==2.3.0`.
+
+`migrate.py` теперь подключается к базе как `postgres` через локальный сокет. Откат: `migrate.py --rollback`, затем установка API 1.6.0. История операций сохраняется в `/var/backups/serverguard`. Зарегистрированные ключи при откате теряются: имя Central (`rp_id`), к которому они привязаны, будет создано заново.
+
+### Плановая замена сертификата Central
+
+```bash
+cd /opt/serverguard/installer/fastapi
+sudo .venv/bin/python certificate.py status
+sudo .venv/bin/python certificate.py prepare    # создать и объявить новый, работает ещё старый
+sudo .venv/bin/python certificate.py activate   # перейти на новый
+```
+
+Между `prepare` и `activate` все пользователи должны хотя бы раз войти, а агенты — выйти на связь. Кто пропустил объявление, после замены не подключится: пользователю понадобится новый `central_config.dat` или приглашение, агенту — переустановка. `certificate.py cancel` отменяет подготовку.
 
 ## Модули агента
 
@@ -90,4 +163,8 @@ sudo python3 /usr/local/lib/serverguard_agent.py enable security.ssh_logins.succ
 
 Перезапуск не нужен. Состояние хранится в `/etc/serverguard-agent/modules.json` и сохраняется при переустановке агента. То, что изменилось, пока модуль был выключен, в события не попадает.
 
-Тесты (Linux): `cd installer && python3 -m unittest discover -s tests -t .`
+Тесты (Linux, нужна команда `openssl`): `cd installer && python3 -m unittest discover -s tests -t .`
+
+Тесты API запускаются, только если задан `SERVERGUARD_TEST_DSN` — адрес **тестового** PostgreSQL, где можно создавать базы.
+
+Тесты окон Desktop: соберите с `-DSERVERGUARD_TESTS=ON`, запустите в Linux `python3 -m tests.desktop_central` (нужен тот же `SERVERGUARD_TEST_DSN`), затем в Windows `operations_test <адрес> <отпечаток>`. С параметрами `58443 keys` тестовый Central требует ключи, и вместо физического отвечает программный.

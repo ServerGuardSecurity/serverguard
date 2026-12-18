@@ -34,6 +34,9 @@ from infrastructure_api import register_infrastructure_routes
 from viewer_api import register_viewer_routes
 from admin_management_api import load_registrations, register_admin_management_routes
 from notifications import record_event, record_login, register_notification_routes
+from protected_operations import block, install_refusal_handler
+from protected_operations_api import register_protected_operation_routes
+from security_keys_api import register_security_key_routes
 
 CONFIG_FILE = Path("/etc/serverguard/database.env")
 MAX_FAILED_ATTEMPTS = 5
@@ -49,7 +52,7 @@ logger = logging.getLogger("serverguard.auth")
 
 app = FastAPI(
     title="ServerGuard Central Authentication API",
-    version="1.6.0",
+    version="1.7.0",
     # The description of all routes is of no use to clients, only to attackers.
     docs_url=None,
     redoc_url=None,
@@ -62,6 +65,8 @@ request_guard.register_request_guard(
     get_database_connection=lambda: get_database_connection(),
     verify_token=lambda header: verify_token(header),
 )
+
+install_refusal_handler(app)
 
 password_hasher = PasswordHasher()
 DUMMY_PASSWORD_HASH = password_hasher.hash(
@@ -203,34 +208,7 @@ def ensure_default_organization() -> None:
     try:
         with get_database_connection() as conn:
             with conn.cursor() as cur:
-                cur.execute(
-                    """INSERT INTO organizations
-                    (name, slug, legal_name, description, timezone, status)
-                    SELECT 'ServerGuard Organization', 'serverguard',
-                           'ServerGuard Organization',
-                           'Primary organization managed by ServerGuard Central.',
-                           'UTC', 'active'
-                    WHERE NOT EXISTS (
-                        SELECT 1 FROM organizations
-                        WHERE LOWER(slug)=LOWER('serverguard')
-                          AND deleted_at IS NULL
-                    )"""
-                )
-                cur.execute(
-                    """INSERT INTO organization_members
-                    (organization_id, user_id, membership_status, is_owner, joined_at)
-                    SELECT o.id, u.id, 'active', TRUE, NOW()
-                    FROM organizations o
-                    CROSS JOIN users u
-                    WHERE LOWER(o.slug)=LOWER('serverguard')
-                      AND o.deleted_at IS NULL
-                      AND o.status='active'
-                      AND u.is_super_admin=TRUE
-                      AND u.is_active=TRUE
-                      AND u.status='active'
-                      AND u.deleted_at IS NULL
-                    ON CONFLICT (organization_id, user_id) DO NOTHING"""
-                )
+                cur.execute("SELECT sg_ensure_organization()")
         logger.info("Default ServerGuard organization verified.")
     except (psycopg.Error, RuntimeError, OSError, ValueError):
         logger.exception("Could not ensure the default ServerGuard organization.")
@@ -370,7 +348,7 @@ def verify_token(authorization: str | None, allow_password_change: bool = False)
                 cur.execute(
                     """SELECT u.must_change_password,
                         EXISTS (SELECT 1 FROM session_refresh_tokens t WHERE t.session_id=s.id),
-                        s.authenticated_at > NOW() - make_interval(mins => %s),
+                        COALESCE(s.confirmed_at > NOW() - make_interval(mins => %s), FALSE),
                         s.last_activity_at < NOW() - INTERVAL '1 minute'
                     FROM sessions s JOIN users u ON u.id=s.user_id
                     WHERE s.public_id=%s AND u.id=%s
@@ -1347,14 +1325,21 @@ def create_admin_invitation(
                         content={"success": False, "message": grant_error},
                     )
 
+                # Full power only by a protected operation, for somebody who has registered.
+                if role_is_super_admin or ("global", None) in grant_rows:
+                    return block(
+                        get_database_connection, creator["id"], creator_name,
+                        "administrator.promote_super" if role_is_super_admin else "administrator.grant_global",
+                        "administrator", username,
+                    )
+
                 password_hash = password_hasher.hash(temporary_password)
 
                 cur.execute(
                     """INSERT INTO users (
                         username, email, display_name, first_name, last_name,
-                        password_hash, status, is_active, is_super_admin,
-                        must_change_password
-                    ) VALUES (%s, %s, %s, %s, %s, %s, 'active', true, %s, true)
+                        password_hash, status, is_active, must_change_password
+                    ) VALUES (%s, %s, %s, %s, %s, %s, 'active', true, true)
                     RETURNING id, public_id""",
                     (
                         username,
@@ -1363,7 +1348,6 @@ def create_admin_invitation(
                         first_name,
                         last_name,
                         password_hash,
-                        role_is_super_admin,
                     ),
                 )
                 new_user_id, public_id = cur.fetchone()
@@ -1385,7 +1369,7 @@ def create_admin_invitation(
                     )
 
                 record_event(
-                    cur, "administrator_created", "high" if role_is_super_admin else "medium",
+                    cur, "administrator_created", "medium",
                     "Создан администратор", user_id=creator["id"], ip=ip,
                     details={"username": creator_name, "administrator": username, "role": role[2]},
                 )
@@ -1928,6 +1912,18 @@ sessions.register_session_routes(
     issue_token=issue_token,
     check_password=check_password,
     client_ip=audit.client_ip,
+)
+
+register_protected_operation_routes(
+    app,
+    get_database_connection=get_database_connection,
+    verify_token=verify_token,
+)
+
+register_security_key_routes(
+    app,
+    get_database_connection=get_database_connection,
+    verify_token=verify_token,
 )
 
 register_viewer_routes(

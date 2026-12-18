@@ -233,7 +233,7 @@ def register_session_routes(
         with get_database_connection() as conn, conn.cursor() as cur:
             correct = check_password(cur, int(payload["sub"]), data.password)
             if correct:
-                cur.execute("UPDATE sessions SET authenticated_at=NOW() WHERE public_id=%s AND status='active'",
+                cur.execute("UPDATE sessions SET confirmed_at=NOW() WHERE public_id=%s AND status='active'",
                             (payload["sid"],))
         if correct is None:
             return refuse(429, "Too many attempts. Try again later.")

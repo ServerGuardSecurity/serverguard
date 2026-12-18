@@ -62,6 +62,7 @@ EVENT_CATEGORIES: dict[str, str] = {
     "administrator_access_changed": "administration", "administrator_registered": "administration",
     "invitation_recreated": "administration", "agent_settings_changed": "administration",
     "agent_revoked": "administration", "sessions_revoked": "administration",
+    "protected_operation_bypass": "administration", "super_admin_appointed": "administration",
     "map_settings_changed": "administration", "notification_policy_changed": "administration",
     "central_started": "system", "agent_module_failed": "system", "agent_module_ok": "system",
 }
@@ -143,7 +144,15 @@ class Event:
 # ==========================================================================
 
 def category_of(event_type: str) -> str:
+    if event_type.startswith(("operation_", "security_key_")):
+        return "administration"
     return EVENT_CATEGORIES.get(event_type, "security")
+
+
+def is_about_operation(event: Event) -> bool:
+    """News about protected operations and security keys. Nobody can switch them off."""
+    return event.source == "central" and event.type.startswith(
+        ("operation_", "protected_operation_", "security_key_"))
 
 
 def level_of(severity: str, event_type: str, criticality: str | None) -> str:
@@ -167,6 +176,9 @@ def group_keys(event: Event) -> list[str]:
         return [f"controller_lost:{event.controller}", f"connection_warning:{event.controller}"]
     if event.server_id is not None:
         return [f"{event.type}:{event.server_id}"]
+    subject = event.details.get("operation_id") or event.details.get("key_id")
+    if subject and is_about_operation(event):
+        return [f"{event.type}:{subject}"]  # every operation and every key counts
     # Without a server: repeated actions of, or attempts on, the same account.
     return [f"{event.type}:{str(event.details.get('username') or '')[:128]}"]
 
@@ -177,6 +189,8 @@ def is_allowed(recipient: Recipient, event: Event) -> bool:
         return False
     if event.server_id is not None:
         return recipient.access.server_ok(event.server_id)
+    if is_about_operation(event) and event.details.get("initiator_id") == recipient.id:
+        return True
     return recipient.access.full
 
 
@@ -203,7 +217,7 @@ def decide(recipient: Recipient, event: Event, policy: Policy, now: datetime) ->
     """(show in the notification center, push: "pending", "suppressed" or None)."""
     if not is_allowed(recipient, event):
         return False, None
-    if is_mandatory(policy, event.level, event.category):
+    if is_mandatory(policy, event.level, event.category) or is_about_operation(event):
         return True, "pending"
 
     wanted = recipient.preferences
@@ -568,11 +582,12 @@ class Worker:
 
 # Rights may have been taken away since the notification was sent.
 VISIBLE = """(r.user_id=%(user)s AND n.category = ANY(%(categories)s) AND (
-    n.event_type='digest' OR %(full)s OR EXISTS (
+    n.event_type='digest' OR %(full)s OR n.event_type ~ '^(operation|security_key)_' OR EXISTS (
         SELECT 1 FROM notification_servers ns
         WHERE ns.notification_id=n.id AND ns.server_id = ANY(%(servers)s::bigint[]))))"""
 # Other people's servers in the same notification stay hidden.
-EVENT_VISIBLE = "(%(full)s OR e.server_id = ANY(%(servers)s::bigint[]))"
+EVENT_VISIBLE = """(%(full)s OR e.event_type ~ '^(operation|security_key)_'
+    OR e.server_id = ANY(%(servers)s::bigint[]))"""
 
 
 def scope(user: Recipient) -> dict[str, Any]:
@@ -801,6 +816,9 @@ def register_notification_routes(app: FastAPI, *, get_database_connection: Calla
                              "Изменены общие правила уведомлений", user_id=user.id,
                              details={"username": user.username, "old": old.model_dump(mode="json"),
                                       "new": data.model_dump(mode="json")})
+                cur.execute("SELECT sg_audit(%s::bigint,'notifications.configure','settings',%s,'success',%s)",
+                            (user.id, POLICY_KEY, Jsonb({"old": old.model_dump(mode="json"),
+                                                         "new": data.model_dump(mode="json")})))
             return {"policy": data.model_dump(mode="json")}
         return answer(authorization, action)
 
@@ -839,7 +857,7 @@ def register_notification_routes(app: FastAPI, *, get_database_connection: Calla
                             ORDER BY e.occurred_at DESC, e.id DESC LIMIT 100""", values)
             events = []
             for public_id, event_type, title, source, address, details, occurred_at, server in cur.fetchall():
-                details = {k: v for k, v in (details or {}).items() if k != "affected_server_ids"}
+                details = {k: v for k, v in (details or {}).items() if k not in ("affected_server_ids", "initiator_id")}
                 events.append({"id": str(public_id), "event_type": event_type, "title": title, "source": source,
                                "ip": address, "details": details, "occurred_at": occurred_at.timestamp(),
                                "server": server})

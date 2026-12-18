@@ -542,6 +542,8 @@ def register_connection_map_routes(
                                        'Изменены настройки карты соединений',%s)""",
                             (access.user_id, Jsonb({"username": access.username,
                                                     "old": old.model_dump(), "new": new.model_dump()})))
+                cur.execute("SELECT sg_audit(%s::bigint,'map.configure','settings','connection_map','success',%s)",
+                            (access.user_id, Jsonb({"old": old.model_dump(), "new": new.model_dump()})))
         return {"success": True, "settings": new.model_dump()}
 
     @app.post("/api/v1/agents/connections")

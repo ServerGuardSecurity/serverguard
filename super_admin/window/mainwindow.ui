@@ -634,6 +634,16 @@ QMenu::item:selected {
        </item>
 
        <item>
+        <widget class="QPushButton" name="operationsButton">
+         <property name="minimumSize"><size><width>100</width><height>39</height></size></property>
+         <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+         <property name="text"><string>Operations</string></property>
+         <property name="checkable"><bool>true</bool></property>
+         <property name="autoExclusive"><bool>true</bool></property>
+        </widget>
+       </item>
+
+       <item>
         <widget class="QPushButton" name="settingsButton">
          <property name="minimumSize"><size><width>85</width><height>39</height></size></property>
          <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
@@ -738,6 +748,10 @@ QMenu::item:selected {
 
       <widget class="QWidget" name="accessPage">
        <layout class="QVBoxLayout" name="accessPageLayout"/>
+      </widget>
+
+      <widget class="QWidget" name="operationsPage">
+       <layout class="QVBoxLayout" name="operationsPageLayout"/>
       </widget>
 
       <widget class="QWidget" name="settingsPage">

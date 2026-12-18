@@ -1,5 +1,8 @@
 #include "agentcontrolpanel.h"
 
+#include "common/securitykey.h"
+#include "super_admin/operations/operationtexts.h"
+
 #include <QAbstractButton>
 #include <QDateTime>
 #include <QFrame>
@@ -221,18 +224,22 @@ void AgentControlPanel::revoke()
         || QMessageBox::warning(
                this, QStringLiteral("Отзыв агента"),
                QStringLiteral("Central сразу перестанет принимать этого агента, сервер станет «не на связи».\n"
-                              "Чтобы вернуть его, агент нужно установить заново.\n\nОтозвать доступ?"),
+                              "Чтобы вернуть его, агент нужно установить заново.\n"
+                              "Понадобится ваш пароль.\n\nОтозвать доступ?"),
                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
         return;
 
     m_sending = true;
     ++m_change;
     updateControls();
-    m_api->request("POST", m_path + QStringLiteral("/revoke"), [this](const ApiClient::Response& response) {
+    showMessage(QStringLiteral("Введите свой пароль, чтобы отозвать доступ."), false);
+    const QString path = m_path + QStringLiteral("/revoke");
+    SecurityKey::confirm(m_api, path + QStringLiteral("/begin"), path, this,
+                     [this](const ApiClient::Response& response) {
         m_sending = false;
         updateControls();
         showMessage(response.ok ? QStringLiteral("Доступ агента отозван.")
-                                : QStringLiteral("Доступ не отозван: ") + response.error, !response.ok);
+                                : QStringLiteral("Доступ не отозван: ") + OperationTexts::error(response), !response.ok);
     });
 }
 
@@ -341,7 +348,7 @@ void AgentControlPanel::applyAgent(const QJsonObject& agent)
     }
 
     m_canChange = controllable && canManage;
-    m_canRevoke = canManage;
+    m_canRevoke = agent.value(QStringLiteral("can_revoke")).toBool(canManage);  // not known before 1.7.0
     updateControls();
 
     if (!controllable)
