@@ -1,5 +1,5 @@
 #include "viewerwindow.h"
-#include "secureconfig.h"
+#include "common/secureconfig.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>

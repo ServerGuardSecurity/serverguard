@@ -1,4 +1,4 @@
-#include "startup/startwindow.h"
+#include "auth/startup/startwindow.h"
 
 #include <QApplication>
 #include <QCoreApplication>
