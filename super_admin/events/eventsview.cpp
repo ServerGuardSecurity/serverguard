@@ -449,6 +449,10 @@ QString actionTitle(const QString& action)
         return QStringLiteral("Учётная запись заблокирована");
     if (value == QStringLiteral("administrator_created"))
         return QStringLiteral("Создан администратор");
+    if (value == QStringLiteral("administrator_registered"))
+        return QStringLiteral("Администратор завершил регистрацию");
+    if (value == QStringLiteral("invitation_recreated"))
+        return QStringLiteral("Создана новая ссылка приглашения");
     if (value == QStringLiteral("administrator_deleted"))
         return QStringLiteral("Удалён администратор");
     if (value == QStringLiteral("administrator_access_changed"))

@@ -5,9 +5,8 @@
 #include <QObject>
 #include <QPointer>
 
-class QLabel;
-class QVBoxLayout;
 class QWidget;
+class AdministratorsView;
 class InfrastructureManager;
 
 class AdministratorManager : public QObject
@@ -20,8 +19,8 @@ public:
         QWidget* dialogParent,
         QObject* parent = nullptr);
 
-    // Панель со списком администраторов (карточки). Родитель — страница Access.
-    QWidget* createListPanel(QWidget* parent);
+    // Содержимое страницы Access: схема администраторов.
+    QWidget* createView(QWidget* parent);
 
 public slots:
     // Загружает дерево инфраструктуры и открывает форму создания.
@@ -30,17 +29,20 @@ public slots:
     // Перезагружает список администраторов.
     void refreshAdministrators();
 
+    // Новая ссылка для администратора, который ещё не зарегистрировался.
+    void recreateInvitation(const QString& publicId);
+
 private:
     void showCreateDialog(
         const QJsonArray& dataCenters,
         const QJsonArray& unassignedZones);
 
     void showCredentialsDialog(
+        const QString& heading,
         const QJsonObject& credentials,
         const QString& temporaryPassword,
         const QString& link);
 
-    void populateList(const QJsonArray& administrators);
     void showDetails(const QString& publicId);
 
     void showDetailDialog(
@@ -57,6 +59,5 @@ private:
 
     InfrastructureManager* infrastructure_ = nullptr;
     QPointer<QWidget> dialogParent_;
-    QPointer<QVBoxLayout> listLayout_;
-    QPointer<QLabel> listStatus_;
+    QPointer<AdministratorsView> view_;
 };

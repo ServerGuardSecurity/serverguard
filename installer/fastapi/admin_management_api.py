@@ -6,12 +6,16 @@ Endpoints:
   DELETE /api/v1/admin/administrators/{public_id}        - delete an administrator
   POST   /api/v1/admin/administrators/{public_id}/access - replace access grants
   PUT    /api/v1/admin/administrators/{public_id}/access - replace access grants
+  POST   /api/v1/admin/administrators/{public_id}/invitation - new link for an
+         administrator who has not registered yet; the old one stops working
 
 POST variants exist because the client transport only supports GET and POST.
 """
 
+import hashlib
 import json
 import logging
+import secrets
 import uuid
 from typing import Literal
 
@@ -34,6 +38,64 @@ class AccessGrant(BaseModel):
 
 class AccessUpdateRequest(BaseModel):
     access_grants: list[AccessGrant] = Field(default_factory=list, max_length=500)
+
+
+class InvitationRecreateRequest(BaseModel):
+    expires_in_minutes: int | None = Field(default=15)  # None: no expiration
+
+
+def describe_registration(must_change_password, created_at, invited_at, expires_at, expired, used_at) -> dict:
+    """Whether the administrator has already registered, and if not, why.
+
+    Choosing an own password is the last step of the registration.
+    """
+    if not must_change_password:
+        state = "registered"
+    elif invited_at is None:
+        state = "no_link"
+    else:
+        state = "expired" if expired else "waiting"
+    times = {"created_at": created_at, "invited_at": invited_at, "expires_at": expires_at, "registered_at": used_at}
+    return {"state": state, **{key: value.timestamp() if value else None for key, value in times.items()}}
+
+
+def load_registrations(cur, user_id: int | None = None) -> dict[int, dict]:
+    """Registration of all administrators or of one, by the internal user id."""
+    cur.execute(
+        """SELECT u.id, u.must_change_password, u.created_at,
+                  i.created_at, i.expires_at, i.expires_at <= NOW(), i.used_at
+        FROM users u
+        LEFT JOIN LATERAL (
+            SELECT created_at, expires_at, used_at FROM admin_invitations
+            WHERE user_id = u.id AND revoked_at IS NULL
+            ORDER BY id DESC LIMIT 1
+        ) i ON TRUE
+        WHERE u.deleted_at IS NULL
+          AND (%(user)s::bigint IS NULL OR u.id = %(user)s::bigint)""",
+        {"user": user_id},
+    )
+    return {row[0]: describe_registration(*row[1:]) for row in cur.fetchall()}
+
+
+def replace_invitation(cur, user_id: int, creator_id: int, token_hash: str, password_hash: str,
+                       expires_in_minutes: int | None) -> None:
+    """Make the old links and the old temporary password useless and store new ones."""
+    cur.execute(
+        """UPDATE admin_invitations SET revoked_at = NOW()
+        WHERE user_id = %s AND used_at IS NULL AND revoked_at IS NULL""",
+        (user_id,),
+    )
+    cur.execute(
+        """UPDATE users
+        SET password_hash = %s, failed_login_count = 0, locked_until = NULL, updated_at = NOW()
+        WHERE id = %s""",
+        (password_hash, user_id),
+    )
+    cur.execute(
+        """INSERT INTO admin_invitations (user_id, created_by, token_hash, expires_at)
+        VALUES (%s, %s, %s, NOW() + make_interval(mins => %s::int))""",
+        (user_id, creator_id, token_hash, expires_in_minutes),
+    )
 
 
 def _parse_public_id(value: str) -> str | None:
@@ -79,6 +141,9 @@ def register_admin_management_routes(
     get_database_connection,
     require_super_admin,
     resolve_access_grants,
+    hash_password,
+    invitation_expiry_options,
+    create_invitation_link,
 ):
     """Register administrator management endpoints. Called from main.py."""
 
@@ -271,6 +336,80 @@ def register_admin_management_routes(
                 status_code=503,
                 content={"success": False, "message": "Could not update access."},
             )
+
+    @app.post("/api/v1/admin/administrators/{admin_public_id}/invitation")
+    def recreate_invitation(
+        admin_public_id: str,
+        data: InvitationRecreateRequest,
+        authorization: str | None = Header(default=None),
+    ):
+        creator, error_response = require_super_admin(authorization)
+        if error_response is not None:
+            return error_response
+
+        def refuse(status: int, message: str):
+            return JSONResponse(status_code=status, content={"success": False, "message": message})
+
+        public_id = _parse_public_id(admin_public_id)
+        if public_id is None:
+            return refuse(400, "Invalid administrator id.")
+        if data.expires_in_minutes is not None and data.expires_in_minutes not in invitation_expiry_options:
+            return refuse(422, "Unsupported invitation expiration value.")
+
+        token = secrets.token_urlsafe(32)
+        temporary_password = secrets.token_urlsafe(15)
+        try:
+            link = create_invitation_link(token)
+            with get_database_connection() as conn:
+                with conn.cursor() as cur:
+                    if _load_target_for_update(cur, public_id) is None:
+                        return refuse(404, "Administrator was not found.")
+                    cur.execute(
+                        """SELECT u.id, u.username, u.first_name, u.last_name, u.email,
+                                  u.must_change_password, u.is_active AND u.status = 'active',
+                                  (SELECT r.name FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+                                   WHERE ur.user_id = u.id ORDER BY r.code LIMIT 1)
+                        FROM users u WHERE u.public_id = %s AND u.deleted_at IS NULL""",
+                        (public_id,),
+                    )
+                    user_id, username, first, last, email, not_registered, active, role_name = cur.fetchone()
+                    if not not_registered:
+                        return refuse(409, "The administrator has already registered. A new link is not needed.")
+                    if not active:
+                        return refuse(409, "The account is disabled.")
+
+                    replace_invitation(
+                        cur, user_id, creator["id"], hashlib.sha256(token.encode("utf-8")).hexdigest(),
+                        hash_password(temporary_password), data.expires_in_minutes,
+                    )
+                    _write_audit(
+                        cur, creator["id"], "administrator.invitation_recreate", public_id,
+                        {"target_user_id": user_id, "expires_in_minutes": data.expires_in_minutes},
+                    )
+                    record_event(
+                        cur, "invitation_recreated", "medium", "Создана новая ссылка приглашения",
+                        user_id=creator["id"],
+                        details={"username": creator["username"], "administrator": username},
+                    )
+
+            return {
+                "success": True,
+                "message": "A new invitation was created. The previous link no longer works.",
+                "administrator": {
+                    "public_id": public_id,
+                    "username": username,
+                    "first_name": first or "",
+                    "last_name": last or "",
+                    "email": email or "",
+                    "role_name": role_name or "",
+                },
+                "temporary_password": temporary_password,
+                "invitation": {"link": link, "expires_in_minutes": data.expires_in_minutes, "single_use": True},
+            }
+
+        except (psycopg.Error, RuntimeError, OSError, ValueError):
+            logger.exception("Invitation could not be recreated")
+            return refuse(503, "Could not create a new invitation.")
 
     @app.post("/api/v1/admin/administrators/{admin_public_id}/delete")
     def delete_administrator_post(

@@ -19,6 +19,7 @@
 #include <QEvent>
 #include <QHash>
 #include <QHostAddress>
+#include <QIcon>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -27,11 +28,14 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QPainter>
+#include <QPixmap>
 #include <QSslCertificate>
 #include <QSslConfiguration>
 #include <QSslError>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
+#include <QTreeWidgetItemIterator>
 #include <QUrl>
 #include <functional>
 static inline QString operator""_s(const char *str,size_t size){return QString::fromUtf8(str,static_cast<qsizetype>(size));}
@@ -80,7 +84,6 @@ void showApiError(QWidget *parent,const QString& title,const ApiResult& r)
 }
 struct KindInfo
 {
-    const char *treeType;
     const char *deletePath;
     const char *childrenPath;
     const char *childrenKey;
@@ -89,16 +92,12 @@ struct KindInfo
 const KindInfo& kindInfo(Kind kind)
 {
     static const KindInfo table[]={
-        {"Data center","/api/v1/infrastructure/data-centers/%1","/api/v1/infrastructure/data-centers/%1/networks","networks",Kind::Network},
-        {"Network","/api/v1/infrastructure/networks/%1","/api/v1/infrastructure/networks/%1/server-groups","server_groups",Kind::Group},
-        {"Server group","/api/v1/infrastructure/server-groups/%1","/api/v1/infrastructure/server-groups/%1/servers","servers",Kind::Server},
-        {"Server","/api/v1/infrastructure/servers/%1",nullptr,nullptr,Kind::Server}
+        {"/api/v1/infrastructure/data-centers/%1","/api/v1/infrastructure/data-centers/%1/networks","networks",Kind::Network},
+        {"/api/v1/infrastructure/networks/%1","/api/v1/infrastructure/networks/%1/server-groups","server_groups",Kind::Group},
+        {"/api/v1/infrastructure/server-groups/%1","/api/v1/infrastructure/server-groups/%1/servers","servers",Kind::Server},
+        {"/api/v1/infrastructure/servers/%1",nullptr,nullptr,Kind::Server}
     };
     return table[static_cast<int>(kind)];
-}
-bool isKind(const QString& treeType,Kind kind)
-{
-    return treeType==QLatin1String(kindInfo(kind).treeType)||(kind==Kind::DataCenter&&treeType==QLatin1String("Local network"));
 }
 QString ruName(Kind kind)
 {
@@ -284,22 +283,52 @@ QString profileDescription(const QString& profile)
 }
 QColor statusColor(const QString& status)
 {
-    const QString s=status.trimmed().toLower();
-    if(s=="online"||s=="active"||s=="ready")return QColor("#49D2B5");
-    if(s=="pending")return QColor("#F0B35A");
-    if(s=="offline")return QColor("#E06C75");
-    return QColor("#A9B8CC");
+    if(status=="online"||status=="active")return QColor("#2E9E5B");
+    if(status=="pending")return QColor("#B97A00");
+    if(status=="offline")return QColor("#D33F3F");
+    return QColor("#77766E");
 }
-QTreeWidgetItem *makeItem(QTreeWidget *tree,QTreeWidgetItem *parent,const QString& type,const QString& name,const QString& details,const QString& status,const QString& publicId,const QColor& typeColor)
+QString statusText(const QString& status)
 {
+    if(status=="online")return "Online"_s;
+    if(status=="offline")return "Offline"_s;
+    if(status=="active")return "Активен"_s;
+    if(status=="inactive"||status=="disabled")return "Отключён"_s;
+    if(status=="maintenance")return "Обслуживание"_s;
+    if(status=="pending")return "Ожидает агента"_s;
+    return status;
+}
+QIcon colorIcon(const QColor& color)
+{
+    QPixmap pixmap(48,48);
+    pixmap.setDevicePixelRatio(4); // sharp on scaled screens
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(color);
+    painter.drawRoundedRect(QRectF(1,1,10,10),3,3);
+    return QIcon(pixmap);
+}
+QTreeWidgetItem *makeItem(QTreeWidget *tree,QTreeWidgetItem *parent,Kind kind,const QString& type,const QString& name,const QString& details,const QString& status,const QString& publicId)
+{
+    static const QIcon icons[]={colorIcon(QColor("#3D6FB0")),colorIcon(QColor("#7A62C9")),colorIcon(QColor("#C98A2B")),colorIcon(QColor("#D66C35"))};
+    const QString state=status.trimmed().toLower();
     auto *item=parent?new QTreeWidgetItem(parent):new QTreeWidgetItem(tree);
-    item->setText(0,type);
-    item->setText(1,name);
+    item->setText(0,name);
+    item->setText(1,type);
     item->setText(2,details);
-    item->setText(3,status);
-    item->setData(0,Qt::UserRole+5,publicId);
-    item->setForeground(0,QBrush(typeColor));
-    item->setForeground(3,QBrush(statusColor(status)));
+    item->setText(3,statusText(state));
+    item->setIcon(0,icons[static_cast<int>(kind)]);
+    item->setData(0,InfrastructureManager::PublicIdRole,publicId);
+    item->setData(0,InfrastructureManager::KindRole,static_cast<int>(kind));
+    item->setData(0,InfrastructureManager::StatusRole,state);
+    item->setForeground(1,QBrush(QColor("#77766E")));
+    item->setForeground(2,QBrush(QColor("#77766E")));
+    item->setForeground(3,QBrush(statusColor(state)));
+    QFont font=item->font(0);
+    font.setBold(kind!=Kind::Server);
+    item->setFont(0,font);
     return item;
 }
 using Filter=std::function<bool(const QJsonObject&)>;
@@ -429,13 +458,14 @@ void InfrastructureManager::refreshInfrastructureView()
                     if(!m_window||!m_window->infrastructureTree)return;
                     QTreeWidget *tree=m_window->infrastructureTree;
                     const int generation=++m_generation;
-                    m_window->lastSelectedInfrastructureItem=nullptr;
+                    const QList<QTreeWidgetItem*> before=tree->selectedItems();
+                    const QString selectedId=before.isEmpty()?QString():before.first()->data(0,PublicIdRole).toString();
                     tree->clear();
                     QHash<int,QTreeWidgetItem*> none;
                     QHash<int,QTreeWidgetItem*> centers;
                     QHash<int,QTreeWidgetItem*> networks;
                     QHash<int,QTreeWidgetItem*> groups;
-                    auto addLevel=[&](const char *arrayKey,const char *parentKey,const QHash<int,QTreeWidgetItem*>& parents,QHash<int,QTreeWidgetItem*>& out,const char *type,const char *detailsKey,bool hasStatus,const char *color)
+                    auto addLevel=[&](const char *arrayKey,const char *parentKey,const QHash<int,QTreeWidgetItem*>& parents,QHash<int,QTreeWidgetItem*>& out,Kind kind,const QString& type,const char *detailsKey,bool hasStatus)
                     {
                         for(const QJsonValue& v:catalog[QString::fromLatin1(arrayKey)].toArray())
                         {
@@ -447,20 +477,15 @@ void InfrastructureManager::refreshInfrastructureView()
                                 if(!parent)continue;
                             }
                             const int id=o["id"_s].toInt();
-                            auto *item=makeItem(tree,parent,QString::fromLatin1(type),o["name"_s].toString(),o[QString::fromLatin1(detailsKey)].toString(),hasStatus?o["status"_s].toString("active"_s):"ready"_s,publicIdOf(o),QColor(QString::fromLatin1(color)));
-                            item->setData(0,Qt::UserRole,id);
-                            if(!parentKey&&isLocalCenter(o))
-                            {
-                                item->setText(0,"Local network"_s);
-                                item->setForeground(0,QBrush(QColor("#49D2B5")));
-                            }
+                            const bool local=!parentKey&&isLocalCenter(o);
+                            auto *item=makeItem(tree,parent,kind,local?"Локальная сеть"_s:type,o["name"_s].toString(),o[QString::fromLatin1(detailsKey)].toString(),hasStatus?o["status"_s].toString("active"_s):QString(),publicIdOf(o));
                             out.insert(id,item);
                         }
                     };
-                    addLevel("data_centers",nullptr,none,centers,"Data center","location",true,"#7DB7FF");
-                    addLevel("networks","data_center_id",centers,networks,"Network","network_scope",true,"#9D8CFF");
-                    addLevel("server_groups","network_zone_id",networks,groups,"Server group","code",false,"#D4A85B");
-                    apiRequest("GET"_s,"/api/v1/infrastructure/servers"_s,[this,groups,generation](const ApiResult& r)
+                    addLevel("data_centers",nullptr,none,centers,Kind::DataCenter,"Дата-центр"_s,"location",true);
+                    addLevel("networks","data_center_id",centers,networks,Kind::Network,"Сеть"_s,"network_scope",true);
+                    addLevel("server_groups","network_zone_id",networks,groups,Kind::Group,"Группа"_s,"code",false);
+                    apiRequest("GET"_s,"/api/v1/infrastructure/servers"_s,[this,groups,generation,selectedId](const ApiResult& r)
                                {
                                    if(!m_window||!m_window->infrastructureTree||generation!=m_generation)return;
                                    QTreeWidget *tree=m_window->infrastructureTree;
@@ -468,6 +493,7 @@ void InfrastructureManager::refreshInfrastructureView()
                                    {
                                        showApiError(m_window,"Servers"_s,r);
                                        tree->expandAll();
+                                       if(onTreeLoaded)onTreeLoaded();
                                        return;
                                    }
                                    for(const QJsonValue& v:r.object["servers"_s].toArray())
@@ -475,15 +501,23 @@ void InfrastructureManager::refreshInfrastructureView()
                                        const QJsonObject o=v.toObject();
                                        QTreeWidgetItem *parent=groups.value(o["server_group_id"_s].toInt());
                                        if(!parent)continue;
-                                       const QString id=publicIdOf(o);
-                                       auto *item=makeItem(tree,parent,"Server"_s,o["name"_s].toString(),o["hostname"_s].toString(),o["status"_s].toString("pending"_s),id,QColor("#F28B82"));
-                                       item->setData(0,Qt::UserRole,id);
-                                       item->setData(0,Qt::UserRole+1,o["management_ip"_s].toString());
-                                       item->setData(0,Qt::UserRole+2,o["management_username"_s].toString());
-                                       item->setData(0,Qt::UserRole+3,o["management_port"_s].toInt(22));
-                                       item->setData(0,Qt::UserRole+4,o["public_ip"_s].toString());
+                                       const QString hostname=o["hostname"_s].toString();
+                                       const QString managementIp=o["management_ip"_s].toString();
+                                       const QString publicIp=o["public_ip"_s].toString();
+                                       QStringList address{hostname,managementIp.isEmpty()?publicIp:managementIp};
+                                       address.removeAll(QString());
+                                       address.removeDuplicates();
+                                       auto *item=makeItem(tree,parent,Kind::Server,"Сервер"_s,o["name"_s].toString(),address.join(" · "_s),o["status"_s].toString("pending"_s),publicIdOf(o));
+                                       item->setData(0,HostnameRole,hostname);
+                                       item->setData(0,ManagementIpRole,managementIp);
+                                       item->setData(0,UserNameRole,o["management_username"_s].toString());
+                                       item->setData(0,PortRole,o["management_port"_s].toInt(22));
+                                       item->setData(0,PublicIpRole,publicIp);
                                    }
                                    tree->expandAll();
+                                   for(QTreeWidgetItemIterator it(tree);*it&&!selectedId.isEmpty();++it)
+                                       if((*it)->data(0,PublicIdRole).toString()==selectedId)tree->setCurrentItem(*it);
+                                   if(onTreeLoaded)onTreeLoaded();
                                });
                 });
 }
@@ -495,22 +529,10 @@ bool InfrastructureManager::handleEventFilter(QObject *watched,QEvent *event)
     auto *ctx=static_cast<QContextMenuEvent*>(event);
     QTreeWidgetItem *item=tree->itemAt(ctx->pos());
     if(!item)return true;
-    const QString type=item->text(0);
-    const QString id=item->data(0,Qt::UserRole+5).toString();
-    const QString name=item->text(1);
+    const QString id=item->data(0,PublicIdRole).toString();
+    const QString name=item->text(0);
     if(id.isEmpty())return true;
-    Kind kind=Kind::Server;
-    bool found=false;
-    for(int i=0;i<4;++i)
-    {
-        if(isKind(type,static_cast<Kind>(i)))
-        {
-            kind=static_cast<Kind>(i);
-            found=true;
-            break;
-        }
-    }
-    if(!found)return true;
+    const Kind kind=static_cast<Kind>(item->data(0,KindRole).toInt());
     QMenu menu(m_window);
     QAction *del=menu.addAction("Удалить "+ruName(kind));
     connect(del,&QAction::triggered,this,[this,kind,id,name](){deleteDirect(kind,id,name,true);});
@@ -518,7 +540,7 @@ bool InfrastructureManager::handleEventFilter(QObject *watched,QEvent *event)
     {
         menu.addSeparator();
         QAction *open=menu.addAction("Открыть"_s);
-        connect(open,&QAction::triggered,this,[this,item](){m_window->onServerDoubleClicked(item,0);});
+        connect(open,&QAction::triggered,this,[this,item](){m_window->openServerItem(item);});
     }
     menu.exec(ctx->globalPos());
     return true;
@@ -591,17 +613,15 @@ void InfrastructureManager::deleteEach(Kind childKind,const QJsonArray& items,in
                         deleteEach(childKind,items,index+1,done);
                     });
 }
-void InfrastructureManager::cascadeDelete(Kind kind)
+void InfrastructureManager::deleteSelected()
 {
-    if(!m_window)return;
-    QTreeWidgetItem *item=m_window->lastSelectedInfrastructureItem;
-    if(!item||!isKind(item->text(0),kind))
-    {
-        QMessageBox::information(m_window,"Выбор"_s,"Сначала выберите %1 в дереве."_s.arg(ruName(kind)));
-        return;
-    }
-    const QString id=item->data(0,Qt::UserRole+5).toString();
-    const QString name=item->text(1);
+    if(!m_window||!m_window->infrastructureTree)return;
+    const QList<QTreeWidgetItem*> selected=m_window->infrastructureTree->selectedItems();
+    if(selected.isEmpty())return;
+    const QTreeWidgetItem *item=selected.first();
+    const Kind kind=static_cast<Kind>(item->data(0,KindRole).toInt());
+    const QString id=item->data(0,PublicIdRole).toString();
+    const QString name=item->text(0);
     if(id.isEmpty())return;
     if(QMessageBox::question(m_window,"Каскадное удаление"_s,cascadeQuestion(kind,name),QMessageBox::Yes|QMessageBox::No)!=QMessageBox::Yes)return;
     deleteRecursive(kind,id,[this,name](bool ok,const QString& error)
@@ -713,7 +733,7 @@ QJsonObject InfrastructureManager::askServer(const QString& title,const std::fun
     }
     if(local&&!isLocalAddress(txt(ui.publicIpEdit)))
     {
-        QMessageBox::warning(m_window,title,"\"%1\" — не адрес локальной сети.\n\nНужен адрес вида 192.168.x.x, 10.x.x.x или 172.16–31.x.x. Сервер из интернета добавляйте кнопкой \"Add managed server\"."_s.arg(txt(ui.publicIpEdit)));
+        QMessageBox::warning(m_window,title,"\"%1\" — не адрес локальной сети.\n\nНужен адрес вида 192.168.x.x, 10.x.x.x или 172.16–31.x.x. Сервер из интернета добавляйте через \"Добавить\" → \"Сервер\"."_s.arg(txt(ui.publicIpEdit)));
         return {};
     }
     const QString selectedType=ui.typeBox->currentData().toString();

@@ -85,6 +85,7 @@ class SharedConnection:
 
 def self_check(connection) -> None:
     """Run the new code once against the real tables and settings."""
+    import admin_management_api
     import connection_map
     import notifications
     from fastapi import FastAPI
@@ -100,6 +101,15 @@ def self_check(connection) -> None:
 
     connection_map.ConnectionMap(connect_here).sweep()
     print("  connection map: ok")
+
+    with connection.cursor() as cur:
+        if int(user) not in admin_management_api.load_registrations(cur):
+            raise RuntimeError("The registration of the Super Administrator was not found.")
+        for number, minutes in enumerate((15, None)):
+            admin_management_api.replace_invitation(cur, int(user), int(user), f"check-{number}", "check", minutes)
+        if admin_management_api.load_registrations(cur, int(user))[int(user)]["invited_at"] is None:
+            raise RuntimeError("The new invitation was not found.")
+    print("  invitations: ok")
 
     app = FastAPI()
     worker = notifications.register_notification_routes(

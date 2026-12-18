@@ -1,5 +1,7 @@
 #include "connectionmapview.h"
 
+#include "mapcanvas.h"
+
 #include <QDateTime>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -8,20 +10,17 @@
 #include <QGraphicsItem>
 #include <QGraphicsPathItem>
 #include <QGraphicsScene>
-#include <QGraphicsView>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPainter>
 #include <QPointer>
 #include <QPushButton>
-#include <QScrollBar>
 #include <QSpinBox>
 #include <QStyleOptionGraphicsItem>
 #include <QTime>
 #include <QTimer>
 #include <QVBoxLayout>
-#include <QWheelEvent>
 
 #include <utility>
 
@@ -188,67 +187,6 @@ private:
     QJsonObject node_;
 };
 
-// ==================================================================== canvas
-
-// Wheel zooms, dragging moves the map.
-class ConnectionMapCanvas final : public QGraphicsView
-{
-public:
-    using QGraphicsView::QGraphicsView;
-
-    void zoom(qreal factor)
-    {
-        const qreal scale = transform().m11() * factor;
-        if (scale < 0.1 || scale > 3.0)
-            return;
-        touched_ = true;
-        this->scale(factor, factor);
-    }
-
-    void fitAll()
-    {
-        touched_ = false;
-        const QRectF content = sceneRect();
-        if (content.isEmpty() || viewport()->width() < 50)
-            return;
-        fitInView(content, Qt::KeepAspectRatio);
-        if (transform().m11() > 1.0)  // a few servers should not become huge
-        {
-            resetTransform();
-            centerOn(content.center());
-        }
-    }
-
-    // Until the user zooms or moves the map it always shows everything.
-    bool touched() const { return touched_; }
-
-protected:
-    void wheelEvent(QWheelEvent *event) override
-    {
-        if (event->angleDelta().y() != 0)
-            zoom(event->angleDelta().y() > 0 ? 1.15 : 1 / 1.15);
-        event->accept();
-    }
-
-    void mouseMoveEvent(QMouseEvent *event) override
-    {
-        const QPoint before(horizontalScrollBar()->value(), verticalScrollBar()->value());
-        QGraphicsView::mouseMoveEvent(event);
-        if (before != QPoint(horizontalScrollBar()->value(), verticalScrollBar()->value()))
-            touched_ = true;
-    }
-
-    void resizeEvent(QResizeEvent *event) override
-    {
-        QGraphicsView::resizeEvent(event);
-        if (!touched_)
-            fitAll();
-    }
-
-private:
-    bool touched_ = false;
-};
-
 // ==================================================================== layout
 
 namespace
@@ -392,13 +330,7 @@ ConnectionMapView::ConnectionMapView(Request request, const QString& centralAddr
     auto *body = new QHBoxLayout;
     body->setSpacing(12);
     scene_ = new QGraphicsScene(this);
-    canvas_ = new ConnectionMapCanvas(scene_, this);
-    canvas_->setDragMode(QGraphicsView::ScrollHandDrag);
-    canvas_->setTransformationAnchor(QGraphicsView::AnchorUnderMouse);
-    canvas_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    canvas_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    canvas_->setStyleSheet(QStringLiteral(
-        "QGraphicsView { background: #FAF9F5; border: 1px solid #E2E0D8; border-radius: 10px; }"));
+    canvas_ = new MapCanvas(scene_, this);
     body->addWidget(canvas_, 1);
 
     detailsPanel_ = new QFrame(this);

@@ -1,6 +1,7 @@
 
 #include "administratormanager.h"
 
+#include "administratorsview.h"
 #include "common/uistrings.h"
 #include "super_admin/assets/InfrastructureManager.h"
 
@@ -275,20 +276,6 @@ QString administratorStyleSheet()
 
         QPushButton#dangerButton:hover {
             background-color: #98392F;
-        }
-
-        QPushButton#adminCard {
-            background-color: #FFFFFF;
-            color: #252421;
-            border: 1px solid #E5E1D8;
-            border-radius: 9px;
-            text-align: left;
-            padding: 8px;
-        }
-
-        QPushButton#adminCard:hover {
-            background-color: #FAF7F2;
-            border-color: #D66C35;
         }
 
         QDialogButtonBox {
@@ -570,6 +557,22 @@ void makeReadOnly(QTreeWidget* tree)
     }
 }
 
+void fillExpiryBox(QComboBox* box)
+{
+    // Те же значения, что INVITATION_EXPIRY_OPTIONS в auth_api.py.
+    for (const int minutes : {5, 10, 15, 20, 25, 30})
+        box->addItem(QStringLiteral("%1 минут").arg(minutes), minutes);
+    box->addItem(QStringLiteral("1 час"), 60);
+    box->addItem(QStringLiteral("Без срока"), QVariant());
+    box->setCurrentIndex(2);
+}
+
+QJsonValue expiryValue(const QComboBox* box)
+{
+    const QVariant minutes = box->currentData();
+    return minutes.isValid() ? QJsonValue(minutes.toInt()) : QJsonValue(QJsonValue::Null);
+}
+
 QString statusColor(const QString& status)
 {
     const QString s = status.toLower();
@@ -792,30 +795,7 @@ void AdministratorManager::showCreateDialog(
             QString::fromLatin1(role[1]));
     }
 
-    const struct
-    {
-        const char* label;
-        int minutes;
-    } expiries[] =
-        {
-            {"5 minutes", 5},
-            {"10 minutes", 10},
-            {"15 minutes", 15},
-            {"20 minutes", 20},
-            {"25 minutes", 25},
-            {"30 minutes", 30},
-            {"1 hour", 60}
-        };
-
-    for (const auto& expiry : expiries)
-    {
-        expiryBox->addItem(
-            QString::fromLatin1(expiry.label),
-            expiry.minutes);
-    }
-
-    expiryBox->addItem("No expiration", QVariant());
-    expiryBox->setCurrentIndex(2);
+    fillExpiryBox(expiryBox);
 
     configureField(roleForm, "Administrator role", roleBox);
     configureField(roleForm, "Invitation validity", expiryBox);
@@ -1050,9 +1030,6 @@ void AdministratorManager::showCreateDialog(
         }
     }
 
-    const QVariant expiry =
-        expiryBox->currentData();
-
     const QJsonObject payload
         {
             {"first_name"_s, firstName},
@@ -1060,12 +1037,7 @@ void AdministratorManager::showCreateDialog(
             {"username"_s, username},
             {"email"_s, email},
             {"role_code"_s, roleBox->currentData().toString()},
-            {
-                "expires_in_minutes"_s,
-                expiry.isValid()
-                    ? QJsonValue(expiry.toInt())
-                    : QJsonValue(QJsonValue::Null)
-            },
+            {"expires_in_minutes"_s, expiryValue(expiryBox)},
             {"access_grants"_s, grants}
         };
 
@@ -1131,6 +1103,7 @@ void AdministratorManager::showCreateDialog(
                 self->refreshAdministrators();
 
                 self->showCredentialsDialog(
+                    QStringLiteral("Администратор создан"),
                     credentials,
                     password,
                     link);
@@ -1144,13 +1117,14 @@ void AdministratorManager::showCreateDialog(
 // ====================================================================
 
 void AdministratorManager::showCredentialsDialog(
+    const QString& heading,
     const QJsonObject& credentials,
     const QString& temporaryPassword,
     const QString& link)
 {
     QDialog dialog(dialogParent_);
 
-    dialog.setWindowTitle("Administrator created");
+    dialog.setWindowTitle(heading);
     dialog.setMinimumSize(580, 500);
     dialog.resize(640, 560);
 
@@ -1161,14 +1135,14 @@ void AdministratorManager::showCredentialsDialog(
     layout->setSpacing(15);
 
     auto* title = new QLabel(
-        "Administrator created",
+        heading,
         &dialog);
 
     title->setObjectName("dialogTitle");
 
     auto* info = new QLabel(
-        "The administrator account was created successfully. "
-        "Save the temporary password and invitation link.",
+        QStringLiteral("Передайте администратору ссылку и временный пароль. "
+                       "Они показаны один раз: потом их можно только создать заново."),
         &dialog);
 
     info->setWordWrap(true);
@@ -1181,11 +1155,11 @@ void AdministratorManager::showCredentialsDialog(
     detailsLayout->setContentsMargins(18, 16, 18, 16);
 
     auto* details = new QLabel(
-        QString(
-            "Name: %1\n"
-            "Login: %2\n"
-            "Temporary password: %3\n"
-            "Role: %4")
+        QStringLiteral(
+            "Имя: %1\n"
+            "Логин: %2\n"
+            "Временный пароль: %3\n"
+            "Роль: %4")
             .arg(
                 credentials.value("full_name"_s).toString(),
                 credentials.value("login"_s).toString(),
@@ -1201,13 +1175,13 @@ void AdministratorManager::showCredentialsDialog(
     detailsLayout->addWidget(details);
 
     auto* linkCaption = new QLabel(
-        "Invitation link",
+        QStringLiteral("Ссылка приглашения"),
         &dialog);
 
     linkCaption->setObjectName("sectionTitle");
 
     auto* linkHint = new QLabel(
-        "Single-use link. It is valid until its expiration time.",
+        QStringLiteral("Одноразовая: работает до регистрации или до конца срока. Уже скопирована в буфер обмена."),
         &dialog);
 
     linkHint->setObjectName("hintLabel");
@@ -1218,13 +1192,13 @@ void AdministratorManager::showCredentialsDialog(
     linkEdit->setMinimumHeight(100);
 
     auto* copyButton = new QPushButton(
-        "Copy invitation link",
+        QStringLiteral("Скопировать ссылку"),
         &dialog);
 
     copyButton->setObjectName("primaryButton");
 
     auto* closeButton = new QPushButton(
-        "Close",
+        QStringLiteral("Закрыть"),
         &dialog);
 
     auto* footer = new QHBoxLayout;
@@ -1263,73 +1237,26 @@ void AdministratorManager::showCredentialsDialog(
 // Administrator list
 // ====================================================================
 
-QWidget* AdministratorManager::createListPanel(QWidget* parent)
+QWidget* AdministratorManager::createView(QWidget* parent)
 {
-    auto* panel = new QWidget(parent);
+    view_ = new AdministratorsView(parent);
 
-    applyAdministratorStyle(panel);
+    connect(view_, &AdministratorsView::createRequested,
+            this, &AdministratorManager::createAdministrator);
+    connect(view_, &AdministratorsView::refreshRequested,
+            this, &AdministratorManager::refreshAdministrators);
+    connect(view_, &AdministratorsView::detailsRequested,
+            this, &AdministratorManager::showDetails);
+    connect(view_, &AdministratorsView::invitationRequested,
+            this, &AdministratorManager::recreateInvitation);
 
-    auto* layout = new QVBoxLayout(panel);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(14);
-
-    auto* header = new QHBoxLayout;
-
-    auto* title = new QLabel(
-        "Administrators",
-        panel);
-
-    title->setObjectName("dialogTitle");
-
-    auto* refresh = new QPushButton(
-        "Refresh",
-        panel);
-
-    header->addWidget(title);
-    header->addStretch(1);
-    header->addWidget(refresh);
-
-    layout->addLayout(header);
-
-    listStatus_ = new QLabel(panel);
-    listStatus_->setObjectName("dialogSubtitle");
-
-    layout->addWidget(listStatus_);
-
-    auto* scroll = new QScrollArea(panel);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setMinimumHeight(300);
-
-    auto* content = new QWidget(scroll);
-
-    listLayout_ = new QVBoxLayout(content);
-    listLayout_->setContentsMargins(2, 2, 9, 2);
-    listLayout_->setSpacing(9);
-    listLayout_->addStretch(1);
-
-    scroll->setWidget(content);
-
-    layout->addWidget(scroll, 1);
-
-    connect(
-        refresh,
-        &QPushButton::clicked,
-        this,
-        &AdministratorManager::refreshAdministrators);
-
-    QTimer::singleShot(
-        0,
-        this,
-        &AdministratorManager::refreshAdministrators);
-
-    return panel;
+    return view_;  // it asks for the list when it is shown
 }
 
 void AdministratorManager::refreshAdministrators()
 {
-    if (listStatus_)
-        listStatus_->setText("Loading administrators...");
+    if (view_ && !view_->isLoaded())
+        view_->showStatus(QStringLiteral("Загрузка администраторов..."));
 
     QPointer<AdministratorManager> self(this);
 
@@ -1338,145 +1265,103 @@ void AdministratorManager::refreshAdministrators()
         "/api/v1/admin/administrators"_s,
         [self](const InfrastructureManager::ApiResult& result)
         {
-            if (!self || !self->listStatus_)
+            if (!self || !self->view_)
                 return;
 
-            if (!result.ok)
-            {
-                self->listStatus_->setText(
-                    "Could not load administrators: "
-                    + result.error);
-
-                return;
-            }
-
-            self->populateList(
-                result.object.value("administrators"_s).toArray());
+            if (result.ok)
+                self->view_->showAdministrators(
+                    result.object.value("administrators"_s).toArray());
+            else if (result.statusCode == 403)
+                self->view_->showDenied(
+                    QStringLiteral("Эта страница доступна только главному администратору (Super Administrator)."));
+            else
+                self->view_->showStatus(
+                    QStringLiteral("Не удалось загрузить администраторов: ") + result.error, true);
         },
         QJsonObject());
 }
 
-void AdministratorManager::populateList(
-    const QJsonArray& administrators)
+// ====================================================================
+// New invitation link
+// ====================================================================
+
+void AdministratorManager::recreateInvitation(const QString& publicId)
 {
-    if (!listLayout_)
+    QDialog dialog(dialogParent_);
+    dialog.setWindowTitle(QStringLiteral("Пересоздать ссылку"));
+    dialog.setMinimumWidth(460);
+
+    auto* layout = new QVBoxLayout(&dialog);
+    layout->setContentsMargins(24, 22, 24, 20);
+    layout->setSpacing(14);
+
+    auto* info = new QLabel(
+        QStringLiteral("Будут созданы новая ссылка и новый временный пароль. "
+                       "Прежние ссылка и пароль сразу перестанут работать."),
+        &dialog);
+    info->setWordWrap(true);
+    layout->addWidget(info);
+
+    auto* form = new QFormLayout;
+    auto* expiryBox = new QComboBox(&dialog);
+    fillExpiryBox(expiryBox);
+    form->addRow(QStringLiteral("Срок действия"), expiryBox);
+    layout->addLayout(form);
+
+    auto* buttons = new QDialogButtonBox(&dialog);
+    auto* create = buttons->addButton(QStringLiteral("Создать ссылку"), QDialogButtonBox::AcceptRole);
+    create->setObjectName("primaryButton");
+    buttons->addButton(QStringLiteral("Отмена"), QDialogButtonBox::RejectRole);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    applyAdministratorStyle(&dialog);
+
+    if (dialog.exec() != QDialog::Accepted)
         return;
 
-    // Удаляем старые карточки, сохраняя последний stretch.
-    while (listLayout_->count() > 1)
-    {
-        QLayoutItem* item =
-            listLayout_->takeAt(0);
+    QPointer<AdministratorManager> self(this);
+    infrastructure_->apiRequest(
+        "POST"_s,
+        "/api/v1/admin/administrators/"_s + publicId + "/invitation"_s,
+        [self](const InfrastructureManager::ApiResult& result)
+        {
+            if (!self)
+                return;
+            self->refreshAdministrators();
 
-        if (QWidget* widget = item->widget())
-            widget->deleteLater();
-
-        delete item;
-    }
-
-    if (listStatus_)
-    {
-        listStatus_->setText(
-            administrators.isEmpty()
-                ? "No administrators yet."
-                : QString("Total administrators: %1")
-                      .arg(administrators.size()));
-    }
-
-    QWidget* content =
-        listLayout_->parentWidget();
-
-    for (const QJsonValue& value : administrators)
-    {
-        const QJsonObject admin =
-            value.toObject();
-
-        const QString publicId =
-            admin.value("public_id"_s).toString();
-
-        const QString fullName =
-            (admin.value("first_name"_s).toString()
-             + " "
-             + admin.value("last_name"_s).toString()).trimmed();
-
-        const QString status =
-            admin.value("status"_s).toString();
-
-        auto* card = new QPushButton(content);
-
-        card->setObjectName("adminCard");
-        card->setCursor(Qt::PointingHandCursor);
-        card->setMinimumHeight(78);
-        card->setSizePolicy(
-            QSizePolicy::Expanding,
-            QSizePolicy::Fixed);
-
-        auto* row = new QHBoxLayout(card);
-        row->setContentsMargins(16, 10, 16, 10);
-        row->setSpacing(14);
-
-        auto* left = new QVBoxLayout;
-        left->setSpacing(4);
-
-        auto* nameLabel = new QLabel(
-            fullName,
-            card);
-
-        nameLabel->setStyleSheet(
-            "background: transparent;"
-            "color: #252421;"
-            "font-size: 14px;"
-            "font-weight: 700;");
-
-        auto* idLabel = new QLabel(
-            "ID: " + publicId,
-            card);
-
-        idLabel->setStyleSheet(
-            "background: transparent;"
-            "color: #77736C;"
-            "font-size: 11px;");
-
-        left->addWidget(nameLabel);
-        left->addWidget(idLabel);
-
-        auto* statusLabel = new QLabel(
-            status.toUpper(),
-            card);
-
-        statusLabel->setObjectName("statusLabel");
-
-        statusLabel->setStyleSheet(
-            "background: transparent;"
-            "font-weight: 700;"
-            "font-size: 11px;"
-            "color: " + statusColor(status) + ";");
-
-        row->addLayout(left, 1);
-        row->addWidget(statusLabel);
-
-        nameLabel->setAttribute(
-            Qt::WA_TransparentForMouseEvents);
-
-        idLabel->setAttribute(
-            Qt::WA_TransparentForMouseEvents);
-
-        statusLabel->setAttribute(
-            Qt::WA_TransparentForMouseEvents);
-
-        connect(
-            card,
-            &QPushButton::clicked,
-            this,
-            [this, publicId]()
+            if (!result.ok)
             {
-                showDetails(publicId);
-            });
+                const QString reason =
+                    result.statusCode == 409
+                        ? QStringLiteral("Администратор уже зарегистрировался или его учётная запись отключена.")
+                        : result.error;
+                QMessageBox::warning(
+                    self->dialogParent_,
+                    QStringLiteral("Пересоздать ссылку"),
+                    QStringLiteral("Не удалось создать новую ссылку.\n\n") + reason);
+                return;
+            }
 
-        listLayout_->insertWidget(
-            listLayout_->count() - 1,
-            card);
-    }
+            const QJsonObject administrator = result.object.value("administrator"_s).toObject();
+            const QString link =
+                result.object.value("invitation"_s).toObject().value("link"_s).toString();
+            const QString name =
+                administrator.value("first_name"_s).toString() + " "
+                + administrator.value("last_name"_s).toString();
+
+            QApplication::clipboard()->setText(link);
+            self->showCredentialsDialog(
+                QStringLiteral("Новая ссылка создана"),
+                {
+                    {"full_name"_s, name.trimmed()},
+                    {"login"_s, administrator.value("username"_s)},
+                    {"role_name"_s, administrator.value("role_name"_s)}
+                },
+                result.object.value("temporary_password"_s).toString(),
+                link);
+        },
+        QJsonObject{{"expires_in_minutes"_s, expiryValue(expiryBox)}});
 }
 
 // ====================================================================
@@ -1649,6 +1534,14 @@ void AdministratorManager::showDetailDialog(
         + ";");
 
     configureField(form, "Status", statusLabel);
+
+    const QString registration = AdministratorsView::registrationText(administrator);
+    if (!registration.isEmpty())
+    {
+        auto* registrationLabel = new QLabel(registration, accountCard);
+        registrationLabel->setWordWrap(true);
+        configureField(form, "Registration", registrationLabel);
+    }
 
     accountLayout->addLayout(form);
     contentLayout->addWidget(accountCard);
