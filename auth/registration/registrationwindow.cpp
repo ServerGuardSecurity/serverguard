@@ -1,0 +1,1991 @@
+#include "registrationwindow.h"
+#include "ui_registrationwindow.h"
+#include "common/consolewindow.h"
+#include "administratorwindow.h"
+
+#include <libssh/libssh.h>
+#include <libssh/sftp.h>
+
+#include <fcntl.h>
+
+#include <algorithm>
+
+#include <QApplication>
+#include <QCoreApplication>
+#include <QDebug>
+#include <QDir>
+#include <QDirIterator>
+#include <QFile>
+#include <QFileInfo>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QThread>
+#include <QElapsedTimer>
+#include <QStringList>
+#include <QList>
+#include <QPair>
+
+#include <memory>
+
+namespace
+{
+
+// ============================================================
+// REMOTE LAYOUT
+// ============================================================
+//
+// FastAPI files are uploaded to a STAGING directory (fastapi_src).
+// setup_https.py copies the .py files from the directory
+// it is started from into /opt/serverguard/installer/fastapi.
+// If it were started from that same directory, shutil.copy2() would
+// fail with SameFileError, so source and target must be different.
+
+const QString REMOTE_INSTALLER_ROOT =
+    "/opt/serverguard/installer";
+
+const QString REMOTE_MODULES_DIRECTORY =
+    REMOTE_INSTALLER_ROOT + "/modules";
+
+const QString REMOTE_POSTGRESQL_DIRECTORY =
+    REMOTE_MODULES_DIRECTORY + "/postgresql";
+
+// Staging directory: files are uploaded here and setup_https.py is run from here.
+const QString REMOTE_FASTAPI_SOURCE_DIRECTORY =
+    REMOTE_INSTALLER_ROOT + "/fastapi_src";
+
+const QString REMOTE_SETUP_HTTPS_STAGING_PATH =
+    REMOTE_FASTAPI_SOURCE_DIRECTORY + "/setup_https.py";
+
+// Final deployment directory (created by setup_https.py).
+// AdministratorWindow runs server.py from here.
+const QString REMOTE_FASTAPI_DIRECTORY =
+    REMOTE_INSTALLER_ROOT + "/fastapi";
+
+const QString REMOTE_FASTAPI_PYTHON =
+    REMOTE_FASTAPI_DIRECTORY + "/.venv/bin/python";
+
+
+// ============================================================
+// FILES RELATIVE TO THE LOCAL "installer" DIRECTORY
+// ============================================================
+
+const QString REL_SYSTEM_CHECK     = "modules/system_check.py";
+const QString REL_UPDATES_SETUP    = "modules/updates_setup.py";
+const QString REL_TIME_SETUP       = "modules/time_setup.py";
+const QString REL_USER_SETUP       = "modules/user_setup.py";
+
+const QString REL_PG_SETUP         = "modules/postgresql/01_postgresql_setup.py";
+const QString REL_PG_SERVICE       = "modules/postgresql/02_postgresql_service.py";
+const QString REL_PG_SECURITY      = "modules/postgresql/03_postgresql_security.py";
+const QString REL_PG_DATABASE      = "modules/postgresql/04_postgresql_database.py";
+const QString REL_PG_SCHEMA        = "modules/postgresql/schema.sql";
+
+const QString REL_AUTH_API         = "fastapi/auth_api.py";
+const QString REL_NETWORK_MONITOR  = "fastapi/network_monitor.py";
+const QString REL_SETUP_HTTPS      = "fastapi/setup_https.py";
+const QString REL_SERVER           = "fastapi/server.py";
+
+
+// ============================================================
+// REMOTE FILE PATHS
+// ============================================================
+
+const QString REMOTE_SYSTEM_CHECK_PATH =
+    REMOTE_MODULES_DIRECTORY + "/system_check.py";
+
+const QString REMOTE_UPDATES_SETUP_PATH =
+    REMOTE_MODULES_DIRECTORY + "/updates_setup.py";
+
+const QString REMOTE_TIME_SETUP_PATH =
+    REMOTE_MODULES_DIRECTORY + "/time_setup.py";
+
+const QString REMOTE_USER_SETUP_PATH =
+    REMOTE_MODULES_DIRECTORY + "/user_setup.py";
+
+const QString REMOTE_POSTGRESQL_SETUP_PATH =
+    REMOTE_POSTGRESQL_DIRECTORY + "/01_postgresql_setup.py";
+
+const QString REMOTE_POSTGRESQL_SERVICE_PATH =
+    REMOTE_POSTGRESQL_DIRECTORY + "/02_postgresql_service.py";
+
+const QString REMOTE_POSTGRESQL_SECURITY_PATH =
+    REMOTE_POSTGRESQL_DIRECTORY + "/03_postgresql_security.py";
+
+// 04_postgresql_database.py reads schema.sql from its own directory.
+const QString REMOTE_POSTGRESQL_DATABASE_PATH =
+    REMOTE_POSTGRESQL_DIRECTORY + "/04_postgresql_database.py";
+
+const QString REMOTE_POSTGRESQL_SCHEMA_PATH =
+    REMOTE_POSTGRESQL_DIRECTORY + "/schema.sql";
+
+const QString REMOTE_AUTH_API_DEPLOYED_PATH =
+    REMOTE_FASTAPI_DIRECTORY + "/auth_api.py";
+
+const QString REMOTE_SERVER_DEPLOYED_PATH =
+    REMOTE_FASTAPI_DIRECTORY + "/server.py";
+
+
+// ============================================================
+// LOCATING THE LOCAL "installer" DIRECTORY
+// ============================================================
+//
+// The installer files are shipped TOGETHER with the program:
+//
+//   ServerGuardCentral/
+//   |-- Server.exe
+//   `-- installer/
+//       |-- modules/
+//       `-- fastapi/
+//
+// Search order:
+//   1. environment variable SERVERGUARD_INSTALLER_DIR (for development)
+//   2. <application directory>/installer          (normal case)
+//   3. "installer" in any parent of the application directory
+//      (e.g. build/Desktop-Debug/ -> project folder)
+//   4. <current working directory>/installer
+//
+// If nothing is found, <application directory>/installer is returned,
+// so the error message shows the folder where the files must be placed.
+
+bool isInstallerRoot(const QString& path)
+{
+    return QFileInfo::exists(path + "/" + REL_SYSTEM_CHECK)
+    && QFileInfo::exists(path + "/" + REL_SERVER);
+}
+
+QString findInstallerRoot()
+{
+    const QString fromEnvironment =
+        qEnvironmentVariable("SERVERGUARD_INSTALLER_DIR").trimmed();
+
+    if (!fromEnvironment.isEmpty()
+        && isInstallerRoot(fromEnvironment))
+    {
+        return QDir::cleanPath(fromEnvironment);
+    }
+
+    QDir directory(QCoreApplication::applicationDirPath());
+
+    for (int level = 0; level < 8; ++level)
+    {
+        const QString candidate =
+            directory.filePath("installer");
+
+        if (isInstallerRoot(candidate))
+            return QDir::cleanPath(candidate);
+
+        if (!directory.cdUp())
+            break;
+    }
+
+    const QString fromWorkingDirectory =
+        QDir::current().filePath("installer");
+
+    if (isInstallerRoot(fromWorkingDirectory))
+        return QDir::cleanPath(fromWorkingDirectory);
+
+    // Nothing found: point to the expected place next to the executable.
+    return QDir::cleanPath(
+        QCoreApplication::applicationDirPath() + "/installer");
+}
+
+
+// ============================================================
+// SSH RESOURCE MANAGEMENT
+// ============================================================
+
+struct SshSessionDeleter
+{
+    void operator()(ssh_session session) const
+    {
+        if (session)
+        {
+            ssh_disconnect(session);
+            ssh_free(session);
+        }
+    }
+};
+
+struct SftpSessionDeleter
+{
+    void operator()(sftp_session sftp) const
+    {
+        if (sftp)
+            sftp_free(sftp);
+    }
+};
+
+struct SftpFileDeleter
+{
+    void operator()(sftp_file file) const
+    {
+        if (file)
+            sftp_close(file);
+    }
+};
+
+struct SshChannelDeleter
+{
+    void operator()(ssh_channel channel) const
+    {
+        if (channel)
+        {
+            ssh_channel_close(channel);
+            ssh_channel_free(channel);
+        }
+    }
+};
+
+using SshSessionPtr =
+    std::unique_ptr<ssh_session_struct, SshSessionDeleter>;
+
+using SftpSessionPtr =
+    std::unique_ptr<sftp_session_struct, SftpSessionDeleter>;
+
+using SftpFilePtr =
+    std::unique_ptr<sftp_file_struct, SftpFileDeleter>;
+
+using SshChannelPtr =
+    std::unique_ptr<ssh_channel_struct, SshChannelDeleter>;
+
+
+// ============================================================
+// SHELL QUOTING
+// ============================================================
+
+QString shellQuote(const QString& value)
+{
+    QString escaped = value;
+    escaped.replace("'", "'\\''");
+
+    return "'" + escaped + "'";
+}
+
+
+// ============================================================
+// UTF-8 STREAM DECODING
+// ============================================================
+//
+// SSH delivers data in arbitrary chunks, so a multi-byte UTF-8
+// character can be split between two reads. Incomplete trailing
+// bytes are kept in "pending" until the rest arrives.
+
+QString takeCompleteUtf8(QByteArray& pending)
+{
+    const int size = pending.size();
+    int incompleteTail = 0;
+
+    for (int back = 1; back <= qMin(3, size); ++back)
+    {
+        const uchar c =
+            static_cast<uchar>(pending.at(size - back));
+
+        if ((c & 0xC0) == 0x80)
+            continue; // continuation byte, look further back
+
+        int needed = 1;
+
+        if (c >= 0xF0)
+            needed = 4;
+        else if (c >= 0xE0)
+            needed = 3;
+        else if (c >= 0xC0)
+            needed = 2;
+
+        if (needed > back)
+            incompleteTail = back;
+
+        break;
+    }
+
+    const QString text =
+        QString::fromUtf8(pending.constData(), size - incompleteTail);
+
+    pending = pending.right(incompleteTail);
+
+    return text;
+}
+
+
+// ============================================================
+// REMOTE DIRECTORY CREATION
+// ============================================================
+
+bool isRemoteDirectory(sftp_session sftp, const QByteArray& encodedPath)
+{
+    sftp_attributes attributes =
+        sftp_stat(sftp, encodedPath.constData());
+
+    if (!attributes)
+        return false;
+
+    const bool isDirectory =
+        attributes->type == SSH_FILEXFER_TYPE_DIRECTORY;
+
+    sftp_attributes_free(attributes);
+
+    return isDirectory;
+}
+
+bool createRemoteDirectory(sftp_session sftp, const QString& path)
+{
+    const QByteArray encodedPath = path.toUtf8();
+
+    if (isRemoteDirectory(sftp, encodedPath))
+        return true;
+
+    if (sftp_mkdir(sftp, encodedPath.constData(), 0755) == SSH_OK)
+        return true;
+
+    // Another process may have created it in the meantime.
+    return isRemoteDirectory(sftp, encodedPath);
+}
+
+bool createRemoteDirectories(sftp_session sftp, const QString& path)
+{
+    const QStringList parts =
+        QDir::cleanPath(path).split('/', Qt::SkipEmptyParts);
+
+    QString currentPath;
+
+    for (const QString& part : parts)
+    {
+        currentPath += "/" + part;
+
+        if (!createRemoteDirectory(sftp, currentPath))
+            return false;
+    }
+
+    return true;
+}
+
+
+// ============================================================
+// SFTP FILE UPLOAD (with size verification)
+// ============================================================
+
+bool uploadFile(
+    sftp_session sftp,
+    const QString& localPath,
+    const QString& remotePath,
+    QString& errorMessage)
+{
+    QFile localFile(localPath);
+
+    if (!localFile.open(QIODevice::ReadOnly))
+    {
+        errorMessage =
+            "Cannot open local file:\n" + localPath;
+
+        return false;
+    }
+
+    const qint64 expectedSize = localFile.size();
+
+    const QByteArray encodedRemotePath =
+        remotePath.toUtf8();
+
+    {
+        SftpFilePtr remoteFile(
+            sftp_open(
+                sftp,
+                encodedRemotePath.constData(),
+                O_WRONLY | O_CREAT | O_TRUNC,
+                0644
+                )
+            );
+
+        if (!remoteFile)
+        {
+            errorMessage =
+                "Cannot create remote file:\n" + remotePath;
+
+            return false;
+        }
+
+        QByteArray buffer(64 * 1024, '\0');
+
+        while (!localFile.atEnd())
+        {
+            const qint64 bytesRead =
+                localFile.read(buffer.data(), buffer.size());
+
+            if (bytesRead < 0)
+            {
+                errorMessage =
+                    "Error reading local file:\n" + localPath;
+
+                return false;
+            }
+
+            if (bytesRead == 0)
+                break;
+
+            qint64 totalWritten = 0;
+
+            while (totalWritten < bytesRead)
+            {
+                const ssize_t bytesWritten =
+                    sftp_write(
+                        remoteFile.get(),
+                        buffer.constData() + totalWritten,
+                        static_cast<size_t>(bytesRead - totalWritten)
+                        );
+
+                if (bytesWritten <= 0)
+                {
+                    errorMessage =
+                        "Error writing file to VPS:\n" + remotePath;
+
+                    return false;
+                }
+
+                totalWritten += bytesWritten;
+            }
+        }
+
+        // remoteFile is closed here (sftp_close) before the size check.
+    }
+
+    sftp_attributes attributes =
+        sftp_stat(sftp, encodedRemotePath.constData());
+
+    if (!attributes)
+    {
+        errorMessage =
+            "Uploaded file could not be verified on the VPS:\n"
+            + remotePath;
+
+        return false;
+    }
+
+    const qint64 remoteSize =
+        static_cast<qint64>(attributes->size);
+
+    sftp_attributes_free(attributes);
+
+    if (remoteSize != expectedSize)
+    {
+        errorMessage =
+            "Uploaded file size does not match the local file:\n"
+            + remotePath
+            + "\nLocal: " + QString::number(expectedSize)
+            + " bytes, remote: " + QString::number(remoteSize)
+            + " bytes.";
+
+        return false;
+    }
+
+    return true;
+}
+
+
+// ============================================================
+// REMOTE FILE CHECK
+// ============================================================
+
+bool remoteFileExists(ssh_session session, const QString& remotePath)
+{
+    SftpSessionPtr sftp(sftp_new(session));
+
+    if (!sftp || sftp_init(sftp.get()) != SSH_OK)
+        return false;
+
+    const QByteArray encodedPath = remotePath.toUtf8();
+
+    sftp_attributes attributes =
+        sftp_stat(sftp.get(), encodedPath.constData());
+
+    if (!attributes)
+        return false;
+
+    const bool isFile =
+        attributes->type == SSH_FILEXFER_TYPE_REGULAR;
+
+    sftp_attributes_free(attributes);
+
+    return isFile;
+}
+
+
+// ============================================================
+// LOCAL FILE VALIDATION
+// ============================================================
+
+bool validateLocalScripts(
+    const QString& installerRoot,
+    QString& errorMessage)
+{
+    QStringList requiredFiles = {
+        REL_SYSTEM_CHECK,
+        REL_UPDATES_SETUP,
+        REL_TIME_SETUP,
+        REL_USER_SETUP,
+
+        REL_PG_SETUP,
+        REL_PG_SERVICE,
+        REL_PG_SECURITY,
+        REL_PG_DATABASE,
+        REL_PG_SCHEMA,
+
+        REL_AUTH_API,
+        REL_NETWORK_MONITOR,
+        REL_SETUP_HTTPS,
+        REL_SERVER
+    };
+
+    QStringList missing;
+
+    for (const QString& relativePath : requiredFiles)
+    {
+        const QString fullPath =
+            installerRoot + "/" + relativePath;
+
+        if (!QFileInfo(fullPath).isFile())
+            missing.append(fullPath);
+    }
+
+    if (!missing.isEmpty())
+    {
+        errorMessage =
+            "Required installation files were not found.\n\n"
+            "Installer directory used:\n"
+            + installerRoot
+            + "\n\nMissing files:\n"
+            + missing.join("\n")
+            + "\n\nThe 'installer' folder must be located next to the "
+              "application executable:\n"
+            + QDir::cleanPath(
+                QCoreApplication::applicationDirPath() + "/installer")
+            + "\n\nAlternatively, set the SERVERGUARD_INSTALLER_DIR "
+              "environment variable.";
+
+        return false;
+    }
+
+    return true;
+}
+
+
+// ============================================================
+// FASTAPI SOURCE TREE DISCOVERY
+// ============================================================
+//
+// Collect every Python file recursively from installer/fastapi.
+// Relative paths are preserved on the VPS, including package folders
+// and __init__.py files. Virtual environments and generated folders
+// are deliberately excluded.
+
+bool collectFastApiPythonFiles(
+    const QString& installerRoot,
+    QList<QPair<QString, QString>>& files,
+    QString& errorMessage)
+{
+    files.clear();
+
+    const QString sourceDirectory =
+        QDir::cleanPath(installerRoot + "/fastapi");
+
+    if (!QFileInfo(sourceDirectory).isDir())
+    {
+        errorMessage =
+            "FastAPI source directory was not found:\n"
+            + sourceDirectory;
+        return false;
+    }
+
+    const QDir rootDirectory(sourceDirectory);
+
+    QDirIterator iterator(
+        sourceDirectory,
+        QStringList{"*.py"},
+        QDir::Files | QDir::Readable,
+        QDirIterator::Subdirectories
+        );
+
+    bool hasAuthApi = false;
+    bool hasServer = false;
+    bool hasSetupHttps = false;
+
+    while (iterator.hasNext())
+    {
+        iterator.next();
+
+        const QString localFile =
+            QDir::cleanPath(iterator.filePath());
+
+        const QString relativePath =
+            QDir::fromNativeSeparators(
+                rootDirectory.relativeFilePath(localFile)
+                );
+
+        const QStringList components =
+            relativePath.split('/', Qt::SkipEmptyParts);
+
+        bool excluded = false;
+
+        for (const QString& component : components)
+        {
+            if (component == ".venv"
+                || component == "venv"
+                || component == "__pycache__"
+                || component == ".git"
+                || component == "build"
+                || component == "dist")
+            {
+                excluded = true;
+                break;
+            }
+        }
+
+        if (excluded)
+            continue;
+
+        files.append(qMakePair(localFile, relativePath));
+
+        if (relativePath == "auth_api.py")
+            hasAuthApi = true;
+        else if (relativePath == "server.py")
+            hasServer = true;
+        else if (relativePath == "setup_https.py")
+            hasSetupHttps = true;
+    }
+
+    std::sort(
+        files.begin(),
+        files.end(),
+        [](const QPair<QString, QString>& left,
+           const QPair<QString, QString>& right)
+        {
+            return left.second < right.second;
+        });
+
+    QStringList missingRequired;
+
+    if (!hasAuthApi)
+        missingRequired.append("auth_api.py");
+
+    if (!hasServer)
+        missingRequired.append("server.py");
+
+    if (!hasSetupHttps)
+        missingRequired.append("setup_https.py");
+
+    if (!missingRequired.isEmpty())
+    {
+        errorMessage =
+            "The FastAPI source folder is incomplete.\n\n"
+            "Required Python files are missing:\n"
+            + missingRequired.join("\n")
+            + "\n\nExpected directory:\n"
+            + sourceDirectory;
+        return false;
+    }
+
+    if (files.isEmpty())
+    {
+        errorMessage =
+            "No Python files were found in:\n"
+            + sourceDirectory;
+        return false;
+    }
+
+    return true;
+}
+
+
+// ============================================================
+// REMOTE STAGING DIRECTORY CLEANUP
+// ============================================================
+//
+// Remove old staging contents before uploading the current source tree.
+// This prevents obsolete Python modules from remaining on the VPS and
+// accidentally satisfying imports from a previous deployment.
+
+bool removeRemoteEntry(
+    sftp_session sftp,
+    const QString& remotePath,
+    QString& errorMessage)
+{
+    const QByteArray encodedPath = remotePath.toUtf8();
+
+    sftp_attributes attributes =
+        sftp_lstat(sftp, encodedPath.constData());
+
+    if (!attributes)
+        return true;
+
+    const bool isDirectory =
+        attributes->type == SSH_FILEXFER_TYPE_DIRECTORY;
+
+    sftp_attributes_free(attributes);
+
+    if (!isDirectory)
+    {
+        if (sftp_unlink(sftp, encodedPath.constData()) != SSH_OK)
+        {
+            errorMessage =
+                "Could not remove old staging file:\n"
+                + remotePath;
+            return false;
+        }
+
+        return true;
+    }
+
+    sftp_dir directory =
+        sftp_opendir(sftp, encodedPath.constData());
+
+    if (!directory)
+    {
+        errorMessage =
+            "Could not open old staging directory:\n"
+            + remotePath;
+        return false;
+    }
+
+    bool success = true;
+
+    while (!sftp_dir_eof(directory))
+    {
+        sftp_attributes entry =
+            sftp_readdir(sftp, directory);
+
+        if (!entry)
+            break;
+
+        const QString name =
+            QString::fromUtf8(entry->name);
+
+        sftp_attributes_free(entry);
+
+        if (name == "." || name == "..")
+            continue;
+
+        const QString childPath =
+            remotePath + "/" + name;
+
+        if (!removeRemoteEntry(sftp, childPath, errorMessage))
+        {
+            success = false;
+            break;
+        }
+    }
+
+    const bool reachedEnd = sftp_dir_eof(directory);
+    sftp_closedir(directory);
+
+    if (!success)
+        return false;
+
+    if (!reachedEnd)
+    {
+        errorMessage =
+            "Error while reading old staging directory:\n"
+            + remotePath;
+        return false;
+    }
+
+    if (sftp_rmdir(sftp, encodedPath.constData()) != SSH_OK)
+    {
+        errorMessage =
+            "Could not remove old staging directory:\n"
+            + remotePath;
+        return false;
+    }
+
+    return true;
+}
+
+bool resetRemoteStagingDirectory(
+    ssh_session session,
+    const QString& remotePath,
+    QString& errorMessage)
+{
+    SftpSessionPtr sftp(sftp_new(session));
+
+    if (!sftp || sftp_init(sftp.get()) != SSH_OK)
+    {
+        errorMessage =
+            "Could not initialize SFTP to prepare the FastAPI staging directory.";
+        return false;
+    }
+
+    if (!removeRemoteEntry(sftp.get(), remotePath, errorMessage))
+        return false;
+
+    if (!createRemoteDirectories(sftp.get(), remotePath))
+    {
+        errorMessage =
+            "Could not recreate FastAPI staging directory:\n"
+            + remotePath;
+        return false;
+    }
+
+    return true;
+}
+
+
+// ============================================================
+// FINAL VERIFICATION TABLE
+// ============================================================
+
+struct VerificationItem
+{
+    QString description;
+    QString title;
+    QString remotePath;
+    QStringList arguments;
+    QString failureTitle;
+    QString failureTag;
+    QString resultLabel;
+};
+
+} // namespace
+
+
+// ============================================================
+// CONSTRUCTOR
+// ============================================================
+
+RegistrationWindow::RegistrationWindow(QWidget *parent)
+    : QMainWindow(parent),
+    ui(new Ui::RegistrationWindow)
+{
+    ui->setupUi(this);
+
+    ui->registration_vps_Button->setEnabled(true);
+
+    connect(
+        ui->registration_vps_Button,
+        &QPushButton::clicked,
+        this,
+        &RegistrationWindow::connectToServer
+        );
+}
+
+
+// ============================================================
+// DESTRUCTOR
+// ============================================================
+
+RegistrationWindow::~RegistrationWindow()
+{
+    delete ui;
+}
+
+
+// ============================================================
+// UPLOAD PYTHON SCRIPT (any file)
+// ============================================================
+
+bool RegistrationWindow::uploadPythonScript(
+    ssh_session session,
+    const QString& localPath,
+    const QString& remotePath,
+    QString& errorMessage)
+{
+    if (!QFileInfo::exists(localPath))
+    {
+        errorMessage =
+            "Local file was not found:\n" + localPath;
+
+        return false;
+    }
+
+    SftpSessionPtr sftp(sftp_new(session));
+
+    if (!sftp)
+    {
+        errorMessage =
+            "Could not initialize SFTP session.";
+
+        return false;
+    }
+
+    if (sftp_init(sftp.get()) != SSH_OK)
+    {
+        errorMessage =
+            "Could not initialize SFTP:\n"
+            + QString::fromUtf8(ssh_get_error(session));
+
+        return false;
+    }
+
+    const QString remoteDirectory =
+        QFileInfo(remotePath).path();
+
+    if (!createRemoteDirectories(sftp.get(), remoteDirectory))
+    {
+        errorMessage =
+            "Could not create remote directory:\n"
+            + remoteDirectory;
+
+        return false;
+    }
+
+    return uploadFile(
+        sftp.get(),
+        localPath,
+        remotePath,
+        errorMessage
+        );
+}
+
+
+// ============================================================
+// EXECUTE PYTHON SCRIPT THROUGH SSH
+// ============================================================
+
+bool RegistrationWindow::executePythonScript(
+    ssh_session session,
+    ConsoleWindow *console,
+    const QString& remoteScriptPath,
+    const QStringList& arguments,
+    int& exitCode,
+    QString& errorMessage)
+{
+    exitCode = -1;
+
+    SshChannelPtr channel(ssh_channel_new(session));
+
+    if (!channel)
+    {
+        errorMessage =
+            "Could not create SSH channel.";
+
+        return false;
+    }
+
+    if (ssh_channel_open_session(channel.get()) != SSH_OK)
+    {
+        errorMessage =
+            "Could not open SSH channel:\n"
+            + QString::fromUtf8(ssh_get_error(session));
+
+        return false;
+    }
+
+    QString command =
+        "python3 -u " + shellQuote(remoteScriptPath);
+
+    for (const QString& argument : arguments)
+        command += " " + shellQuote(argument);
+
+    const QByteArray encodedCommand =
+        command.toUtf8();
+
+    if (ssh_channel_request_exec(
+            channel.get(),
+            encodedCommand.constData()) != SSH_OK)
+    {
+        errorMessage =
+            "Could not execute Python script:\n"
+            + remoteScriptPath
+            + "\n\n"
+            + QString::fromUtf8(ssh_get_error(session));
+
+        return false;
+    }
+
+    // The scripts never read stdin; close it so nothing waits for input.
+    ssh_channel_send_eof(channel.get());
+
+    QElapsedTimer elapsedTimer;
+    elapsedTimer.start();
+
+    constexpr qint64 MAX_EXECUTION_TIME_MS =
+        40LL * 60LL * 1000LL;
+
+    char buffer[4096];
+
+    QByteArray pendingStdout;
+    QByteArray pendingStderr;
+
+    auto readStream =
+        [&](int isStderr, QByteArray& pending) -> int
+    {
+        const int bytesRead =
+            ssh_channel_read_nonblocking(
+                channel.get(),
+                buffer,
+                sizeof(buffer),
+                isStderr
+                );
+
+        if (bytesRead > 0)
+        {
+            pending.append(buffer, bytesRead);
+
+            const QString text = takeCompleteUtf8(pending);
+
+            if (!text.isEmpty())
+            {
+                if (isStderr)
+                    console->appendError(text);
+                else
+                    console->appendOutput(text);
+            }
+        }
+
+        return bytesRead;
+    };
+
+    bool readError = false;
+    bool timedOut = false;
+
+    while (true)
+    {
+        const int outBytes = readStream(0, pendingStdout);
+        const int errBytes = readStream(1, pendingStderr);
+
+        if (outBytes == SSH_ERROR || errBytes == SSH_ERROR)
+        {
+            readError = true;
+            break;
+        }
+
+        const bool receivedData = outBytes > 0 || errBytes > 0;
+
+        // Leave the loop only after a read pass returned nothing AND the
+        // channel reported EOF: this guarantees buffered data is drained.
+        if (!receivedData && ssh_channel_is_eof(channel.get()))
+            break;
+
+        if (elapsedTimer.elapsed() > MAX_EXECUTION_TIME_MS)
+        {
+            timedOut = true;
+            break;
+        }
+
+        QCoreApplication::processEvents();
+
+        if (!receivedData)
+            QThread::msleep(20);
+    }
+
+    // Flush any incomplete trailing bytes.
+    if (!pendingStdout.isEmpty())
+        console->appendOutput(QString::fromUtf8(pendingStdout));
+
+    if (!pendingStderr.isEmpty())
+        console->appendError(QString::fromUtf8(pendingStderr));
+
+    if (timedOut)
+    {
+        errorMessage =
+            "Python script execution timed out (40 minutes).";
+
+        return false;
+    }
+
+    if (readError)
+    {
+        errorMessage =
+            "Error while receiving Python script output:\n"
+            + QString::fromUtf8(ssh_get_error(session));
+
+        return false;
+    }
+
+    exitCode =
+        ssh_channel_get_exit_status(channel.get());
+
+    if (exitCode < 0)
+    {
+        errorMessage =
+            "The VPS did not report an exit status for:\n"
+            + remoteScriptPath
+            + "\nThe connection may have been interrupted.";
+
+        return false;
+    }
+
+    return true;
+}
+
+
+// ============================================================
+// MAIN INSTALLATION
+// ============================================================
+
+void RegistrationWindow::connectToServer()
+{
+    const QString host =
+        ui->ip_address_registration_Edit->text().trimmed();
+
+    const QString username =
+        ui->user_name_registartion_vps_edit->text().trimmed();
+
+    const QString portText =
+        ui->port_registration_vps_edit->text().trimmed();
+
+    const QString password =
+        ui->password_registration_vps_edit->text();
+
+    bool portOk = false;
+
+    const uint port =
+        portText.toUInt(&portOk);
+
+    if (host.isEmpty()
+        || username.isEmpty()
+        || password.isEmpty()
+        || !portOk
+        || port == 0
+        || port > 65535)
+    {
+        QMessageBox::warning(
+            this,
+            "Invalid Input",
+            "Please enter a valid IP address, username, port and password."
+            );
+
+        return;
+    }
+
+    if (username != "root")
+    {
+        QMessageBox::warning(
+            this,
+            "Root Access Required",
+            "For the current installation stage, please connect using the root account."
+            );
+
+        return;
+    }
+
+    const QString installerRoot = findInstallerRoot();
+
+    auto localPath =
+        [&](const QString& relativePath) -> QString
+    {
+        return installerRoot + "/" + relativePath;
+    };
+
+    QString errorMessage;
+
+    if (!validateLocalScripts(installerRoot, errorMessage))
+    {
+        QMessageBox::critical(
+            this,
+            "File Not Found",
+            errorMessage
+            );
+
+        return;
+    }
+
+    QList<QPair<QString, QString>> fastApiPythonFiles;
+
+    if (!collectFastApiPythonFiles(
+            installerRoot,
+            fastApiPythonFiles,
+            errorMessage))
+    {
+        QMessageBox::critical(
+            this,
+            "FastAPI Source Error",
+            errorMessage
+            );
+
+        return;
+    }
+
+    ui->registration_vps_Button->setEnabled(false);
+
+    SshSessionPtr session(ssh_new());
+
+    if (!session)
+    {
+        ui->registration_vps_Button->setEnabled(true);
+
+        QMessageBox::critical(
+            this,
+            "SSH Error",
+            "Could not initialize SSH session."
+            );
+
+        return;
+    }
+
+    const QByteArray encodedHost =
+        host.toUtf8();
+
+    const QByteArray encodedUsername =
+        username.toUtf8();
+
+    unsigned int sshPort = port;
+    long connectTimeoutSeconds = 30;
+
+    int optionResult = SSH_OK;
+
+    optionResult |= ssh_options_set(
+        session.get(),
+        SSH_OPTIONS_HOST,
+        encodedHost.constData()
+        );
+
+    optionResult |= ssh_options_set(
+        session.get(),
+        SSH_OPTIONS_USER,
+        encodedUsername.constData()
+        );
+
+    optionResult |= ssh_options_set(
+        session.get(),
+        SSH_OPTIONS_PORT,
+        &sshPort
+        );
+
+    optionResult |= ssh_options_set(
+        session.get(),
+        SSH_OPTIONS_TIMEOUT,
+        &connectTimeoutSeconds
+        );
+
+    if (optionResult != SSH_OK)
+    {
+        ui->registration_vps_Button->setEnabled(true);
+
+        QMessageBox::critical(
+            this,
+            "SSH Error",
+            "Could not configure SSH connection."
+            );
+
+        return;
+    }
+
+    if (ssh_connect(session.get()) != SSH_OK)
+    {
+        const QString error =
+            QString::fromUtf8(ssh_get_error(session.get()));
+
+        ui->registration_vps_Button->setEnabled(true);
+
+        QMessageBox::critical(
+            this,
+            "Connection Failed",
+            error
+            );
+
+        return;
+    }
+
+    const QByteArray encodedPassword =
+        password.toUtf8();
+
+    if (ssh_userauth_password(
+            session.get(),
+            nullptr,
+            encodedPassword.constData()) != SSH_AUTH_SUCCESS)
+    {
+        const QString error =
+            QString::fromUtf8(ssh_get_error(session.get()));
+
+        ui->registration_vps_Button->setEnabled(true);
+
+        QMessageBox::critical(
+            this,
+            "Authentication Failed",
+            error
+            );
+
+        return;
+    }
+
+    auto *console = new ConsoleWindow(this);
+
+    console->show();
+    console->raise();
+    console->activateWindow();
+
+    QCoreApplication::processEvents();
+
+    console->appendOutput(
+        "Installer directory: " + installerRoot + "\n\n"
+        );
+
+
+    // ========================================================
+    // INSTALLATION FAILURE HANDLER
+    // ========================================================
+
+    auto failInstallation =
+        [&](const QString& title,
+            const QString& message,
+            const QString& consoleMessage)
+    {
+        console->appendError(
+            "\n" + consoleMessage + "\n"
+            );
+
+        console->finish(-1);
+
+        ui->registration_vps_Button->setEnabled(true);
+
+        QMessageBox::critical(
+            this,
+            title,
+            message
+            );
+    };
+
+
+    // ========================================================
+    // UPLOAD STEP
+    // ========================================================
+
+    auto uploadStep =
+        [&](const QString& localFile,
+            const QString& remotePath,
+            const QString& displayName) -> bool
+    {
+        console->appendOutput(
+            "Uploading " + displayName + " to VPS...\n"
+            );
+
+        errorMessage.clear();
+
+        if (!uploadPythonScript(
+                session.get(),
+                localFile,
+                remotePath,
+                errorMessage))
+        {
+            failInstallation(
+                "Upload Failed",
+                errorMessage,
+                "UPLOAD FAILED:\n" + errorMessage
+                );
+
+            return false;
+        }
+
+        console->appendOutput(
+            displayName + " uploaded successfully.\n\n"
+            );
+
+        return true;
+    };
+
+
+    // ========================================================
+    // EXECUTION STEP
+    // ========================================================
+
+    auto executeStep =
+        [&](const QString& remotePath,
+            const QStringList& arguments,
+            const QString& displayName) -> bool
+    {
+        console->appendOutput(
+            "Starting " + displayName + "...\n\n"
+            );
+
+        int exitCode = -1;
+
+        errorMessage.clear();
+
+        const bool executed =
+            executePythonScript(
+                session.get(),
+                console,
+                remotePath,
+                arguments,
+                exitCode,
+                errorMessage
+                );
+
+        if (!executed || exitCode != 0)
+        {
+            const QString details =
+                executed
+                    ? QString("Exit code: %1").arg(exitCode)
+                    : errorMessage;
+
+            failInstallation(
+                displayName + " Failed",
+                details,
+                displayName.toUpper() + " FAILED:\n" + details
+                );
+
+            return false;
+        }
+
+        console->appendOutput(
+            "\n" + displayName + " completed successfully.\n\n"
+            );
+
+        return true;
+    };
+
+
+    // ========================================================
+    // VERIFICATION STEP
+    // ========================================================
+
+    auto runVerification =
+        [&](const QString& title,
+            const QString& remoteScriptPath,
+            const QStringList& arguments) -> bool
+    {
+        console->appendOutput(
+            "\n------------------------------------------------------------\n"
+            + title
+            + "\n------------------------------------------------------------\n"
+            );
+
+        console->appendOutput(
+            "Command: python3 "
+            + remoteScriptPath
+            + (arguments.isEmpty()
+                   ? QString()
+                   : " " + arguments.join(" "))
+            + "\n\n"
+            );
+
+        int verificationExitCode = -1;
+
+        errorMessage.clear();
+
+        const bool executed =
+            executePythonScript(
+                session.get(),
+                console,
+                remoteScriptPath,
+                arguments,
+                verificationExitCode,
+                errorMessage
+                );
+
+        if (!executed)
+        {
+            console->appendError(
+                "\nVERIFICATION EXECUTION FAILED:\n"
+                + errorMessage
+                + "\n"
+                );
+
+            return false;
+        }
+
+        if (verificationExitCode != 0)
+        {
+            console->appendError(
+                "\nVERIFICATION FAILED.\nExit code: "
+                + QString::number(verificationExitCode)
+                + "\n"
+                );
+
+            return false;
+        }
+
+        console->appendOutput(
+            "\nVERIFICATION PASSED. Exit code: 0\n"
+            );
+
+        return true;
+    };
+
+    auto banner =
+        [&](const QString& consoleTitle, const QString& text)
+    {
+        console->setConsoleTitle(consoleTitle);
+
+        console->appendOutput(
+            "\n\n============================================================\n"
+            + text
+            + "\n============================================================\n\n"
+            );
+    };
+
+
+    // ========================================================
+    // 1. SYSTEM CHECK
+    // ========================================================
+
+    banner("System Check",
+           "SERVERGUARD CENTRAL - SYSTEM CHECK");
+
+    if (!uploadStep(
+            localPath(REL_SYSTEM_CHECK),
+            REMOTE_SYSTEM_CHECK_PATH,
+            "system_check.py"))
+        return;
+
+    if (!executeStep(
+            REMOTE_SYSTEM_CHECK_PATH,
+            {},
+            "System Diagnostics"))
+        return;
+
+
+    // ========================================================
+    // 2. UBUNTU UPDATES
+    // ========================================================
+
+    banner("Ubuntu System Updates",
+           "SERVERGUARD CENTRAL - UBUNTU SYSTEM UPDATES");
+
+    if (!uploadStep(
+            localPath(REL_UPDATES_SETUP),
+            REMOTE_UPDATES_SETUP_PATH,
+            "updates_setup.py"))
+        return;
+
+    console->appendOutput(
+        "Mode: --apply\n"
+        "The script will create and verify backups before applying updates.\n\n"
+        );
+
+    if (!executeStep(
+            REMOTE_UPDATES_SETUP_PATH,
+            {"--apply"},
+            "Ubuntu System Updates"))
+        return;
+
+
+    // ========================================================
+    // 3. TIME AND NTP
+    // ========================================================
+
+    banner("Time and NTP Setup",
+           "SERVERGUARD CENTRAL - TIMEZONE AND NTP");
+
+    if (!uploadStep(
+            localPath(REL_TIME_SETUP),
+            REMOTE_TIME_SETUP_PATH,
+            "time_setup.py"))
+        return;
+
+    if (!executeStep(
+            REMOTE_TIME_SETUP_PATH,
+            {},
+            "Timezone and NTP Setup"))
+        return;
+
+
+    // ========================================================
+    // 4. SERVERGUARD USER
+    // ========================================================
+
+    banner("ServerGuard User Setup",
+           "SERVERGUARD CENTRAL - USER AND DIRECTORY SETUP");
+
+    if (!uploadStep(
+            localPath(REL_USER_SETUP),
+            REMOTE_USER_SETUP_PATH,
+            "user_setup.py"))
+        return;
+
+    if (!executeStep(
+            REMOTE_USER_SETUP_PATH,
+            {},
+            "ServerGuard User and Directory Setup"))
+        return;
+
+
+    // ========================================================
+    // 5. POSTGRESQL
+    // ========================================================
+
+    banner("PostgreSQL Installation",
+           "SERVERGUARD CENTRAL - POSTGRESQL INSTALLATION");
+
+    // All PostgreSQL files are uploaded before any of them runs.
+    // schema.sql must sit next to 04_postgresql_database.py:
+    // the script reads it from its own directory.
+    if (!uploadStep(
+            localPath(REL_PG_SETUP),
+            REMOTE_POSTGRESQL_SETUP_PATH,
+            "01_postgresql_setup.py"))
+        return;
+
+    if (!uploadStep(
+            localPath(REL_PG_SERVICE),
+            REMOTE_POSTGRESQL_SERVICE_PATH,
+            "02_postgresql_service.py"))
+        return;
+
+    if (!uploadStep(
+            localPath(REL_PG_SECURITY),
+            REMOTE_POSTGRESQL_SECURITY_PATH,
+            "03_postgresql_security.py"))
+        return;
+
+    if (!uploadStep(
+            localPath(REL_PG_DATABASE),
+            REMOTE_POSTGRESQL_DATABASE_PATH,
+            "04_postgresql_database.py"))
+        return;
+
+    if (!uploadStep(
+            localPath(REL_PG_SCHEMA),
+            REMOTE_POSTGRESQL_SCHEMA_PATH,
+            "schema.sql"))
+        return;
+
+    console->appendOutput(
+        "\n[1/4] PostgreSQL installation.\n"
+        );
+
+    if (!executeStep(
+            REMOTE_POSTGRESQL_SETUP_PATH,
+            {},
+            "PostgreSQL Installation"))
+        return;
+
+    console->appendOutput(
+        "\n[2/4] PostgreSQL service configuration.\n"
+        );
+
+    if (!executeStep(
+            REMOTE_POSTGRESQL_SERVICE_PATH,
+            {},
+            "PostgreSQL Service Setup"))
+        return;
+
+    console->appendOutput(
+        "\n[3/4] PostgreSQL security configuration.\n"
+        "Mode: --apply\n\n"
+        );
+
+    if (!executeStep(
+            REMOTE_POSTGRESQL_SECURITY_PATH,
+            {"--apply"},
+            "PostgreSQL Security Setup"))
+        return;
+
+    console->appendOutput(
+        "\n[4/4] PostgreSQL database configuration.\n"
+        );
+
+    if (!executeStep(
+            REMOTE_POSTGRESQL_DATABASE_PATH,
+            {},
+            "PostgreSQL Database Setup"))
+        return;
+
+    console->appendOutput(
+        "\nPOSTGRESQL INSTALLATION SEQUENCE COMPLETED.\n"
+        );
+
+
+    // ========================================================
+    // 6. FINAL SYSTEM VERIFICATION
+    // ========================================================
+
+    banner("ServerGuard Final Verification",
+           "SERVERGUARD CENTRAL - FINAL SYSTEM VERIFICATION");
+
+    console->appendOutput(
+        "Starting read-only verification of installed components.\n\n"
+        );
+
+    const QList<VerificationItem> verificationItems = {
+        {
+            "Checking Ubuntu, network, firewall and system resources.",
+            "SYSTEM CHECK",
+            REMOTE_SYSTEM_CHECK_PATH,
+            {},
+            "System Verification Failed",
+            "SYSTEM CHECK",
+            "System Check"
+        },
+        {
+            "Checking Ubuntu package manager and updates state.",
+            "UBUNTU UPDATES VERIFICATION",
+            REMOTE_UPDATES_SETUP_PATH,
+            {"--verify"},
+            "Ubuntu Updates Verification Failed",
+            "UBUNTU UPDATES",
+            "Ubuntu Updates"
+        },
+        {
+            "Checking UTC timezone and NTP synchronization.",
+            "TIMEZONE AND NTP VERIFICATION",
+            REMOTE_TIME_SETUP_PATH,
+            {"--verify"},
+            "Time Verification Failed",
+            "TIMEZONE AND NTP",
+            "Timezone and NTP"
+        },
+        {
+            "Checking ServerGuard user, group and directory permissions.",
+            "SERVERGUARD USER AND DIRECTORY VERIFICATION",
+            REMOTE_USER_SETUP_PATH,
+            {"--verify"},
+            "User Setup Verification Failed",
+            "SERVERGUARD USER SETUP",
+            "ServerGuard User and Directories"
+        },
+        {
+            "Checking PostgreSQL installation.",
+            "POSTGRESQL INSTALLATION VERIFICATION",
+            REMOTE_POSTGRESQL_SETUP_PATH,
+            {"--verify"},
+            "PostgreSQL Verification Failed",
+            "POSTGRESQL INSTALLATION",
+            "PostgreSQL Installation"
+        },
+        {
+            "Checking PostgreSQL service and autostart.",
+            "POSTGRESQL SERVICE VERIFICATION",
+            REMOTE_POSTGRESQL_SERVICE_PATH,
+            {"--verify"},
+            "PostgreSQL Service Verification Failed",
+            "POSTGRESQL SERVICE",
+            "PostgreSQL Service"
+        },
+        {
+            "Checking PostgreSQL security configuration.",
+            "POSTGRESQL SECURITY VERIFICATION",
+            REMOTE_POSTGRESQL_SECURITY_PATH,
+            {"--verify"},
+            "PostgreSQL Security Verification Failed",
+            "POSTGRESQL SECURITY",
+            "PostgreSQL Security"
+        },
+        {
+            "Checking PostgreSQL database and schema.",
+            "POSTGRESQL DATABASE VERIFICATION",
+            REMOTE_POSTGRESQL_DATABASE_PATH,
+            {"--verify"},
+            "PostgreSQL Database Verification Failed",
+            "POSTGRESQL DATABASE",
+            "PostgreSQL Database"
+        }
+    };
+
+    for (int i = 0; i < verificationItems.size(); ++i)
+    {
+        const VerificationItem& item = verificationItems.at(i);
+
+        console->appendOutput(
+            "\n[" + QString::number(i + 1)
+            + "/" + QString::number(verificationItems.size())
+            + "] " + item.description + "\n"
+            );
+
+        if (!runVerification(
+                item.title,
+                item.remotePath,
+                item.arguments))
+        {
+            failInstallation(
+                item.failureTitle,
+                "The verification failed:\n" + item.title + "\n\n"
+                                                            "Review the ConsoleWindow output for details.",
+                "FINAL VERIFICATION FAILED AT " + item.failureTag + "."
+                );
+
+            return;
+        }
+    }
+
+
+    // ========================================================
+    // 9. FASTAPI: UPLOAD ALL PYTHON FILES TO STAGING
+    // ========================================================
+
+    banner("ServerGuard FastAPI Files",
+           "SERVERGUARD CENTRAL - FASTAPI FILE DEPLOYMENT");
+
+    console->appendOutput(
+        "Local FastAPI source directory:\n"
+        + QDir::cleanPath(installerRoot + "/fastapi")
+        + "\nRemote staging directory:\n"
+        + REMOTE_FASTAPI_SOURCE_DIRECTORY
+        + "\nFinal deployment directory:\n"
+        + REMOTE_FASTAPI_DIRECTORY
+        + "\n\nPython files discovered: "
+        + QString::number(fastApiPythonFiles.size())
+        + "\n\n"
+        );
+
+    // Clear old staging contents first. This avoids stale modules from
+    // an earlier deployment being imported accidentally.
+    console->appendOutput(
+        "Preparing a clean FastAPI staging directory...\n"
+        );
+
+    errorMessage.clear();
+
+    if (!resetRemoteStagingDirectory(
+            session.get(),
+            REMOTE_FASTAPI_SOURCE_DIRECTORY,
+            errorMessage))
+    {
+        failInstallation(
+            "FastAPI Staging Preparation Failed",
+            errorMessage,
+            "FASTAPI STAGING PREPARATION FAILED:\n" + errorMessage
+            );
+        return;
+    }
+
+    // Upload every .py file recursively. The relative directory structure
+    // is preserved, so Python packages and nested modules remain importable.
+    for (const QPair<QString, QString>& sourceFile : fastApiPythonFiles)
+    {
+        const QString remotePath =
+            REMOTE_FASTAPI_SOURCE_DIRECTORY
+            + "/"
+            + sourceFile.second;
+
+        if (!uploadStep(
+                sourceFile.first,
+                remotePath,
+                sourceFile.second))
+        {
+            return;
+        }
+    }
+
+    console->appendOutput(
+        "\nAll "
+        + QString::number(fastApiPythonFiles.size())
+        + " Python files were uploaded to the staging directory.\n"
+          "Directory structure was preserved.\n\n"
+        );
+
+
+    // ========================================================
+    // 10. HTTPS/SSL + AUTH API SERVICE
+    // ========================================================
+    //
+    // setup_https.py: installs nginx, deploys the complete FastAPI
+    // source tree (all uploaded Python files and package directories),
+    // creates the venv, installs Python packages, creates the systemd
+    // service, certificate, nginx configuration and firewall rules.
+
+    banner("HTTPS/SSL Setup",
+           "SERVERGUARD CENTRAL - HTTPS/SSL SETUP");
+
+    if (!executeStep(
+            REMOTE_SETUP_HTTPS_STAGING_PATH,
+            {},
+            "HTTPS/SSL Setup (nginx + certificate + systemd service)"))
+        return;
+
+    // Verify that every Python source file uploaded to staging was copied
+    // into the final deployment directory with the same relative path.
+    for (const QPair<QString, QString>& sourceFile : fastApiPythonFiles)
+    {
+        const QString deployedFile =
+            REMOTE_FASTAPI_DIRECTORY + "/" + sourceFile.second;
+
+        if (!remoteFileExists(session.get(), deployedFile))
+        {
+            failInstallation(
+                "FastAPI Deployment Failed",
+                "A Python source file is missing from the final VPS deployment:\n"
+                    + deployedFile,
+                "FASTAPI DEPLOYMENT CHECK FAILED:\n" + deployedFile
+                );
+
+            return;
+        }
+    }
+
+    const QStringList requiredDeployedFiles = {
+        REMOTE_AUTH_API_DEPLOYED_PATH,
+        REMOTE_SERVER_DEPLOYED_PATH,
+        REMOTE_FASTAPI_PYTHON
+    };
+
+    for (const QString& deployedFile : requiredDeployedFiles)
+    {
+        if (!remoteFileExists(session.get(), deployedFile))
+        {
+            failInstallation(
+                "FastAPI Deployment Failed",
+                "A required deployment file is missing on the VPS:\n"
+                    + deployedFile,
+                "FASTAPI DEPLOYMENT CHECK FAILED:\n" + deployedFile
+                );
+
+            return;
+        }
+    }
+
+    console->appendOutput(
+        "FastAPI deployment verified on the VPS.\n"
+        "All "
+        + QString::number(fastApiPythonFiles.size())
+        + " Python source files are present in the deployment directory.\n"
+          "Nginx is listening on port 8000, Auth API on 127.0.0.1:8001.\n\n"
+        );
+
+
+    // ========================================================
+    // 11. INSTALLATION SUMMARY
+    // ========================================================
+
+    QString summary =
+        "\n\n============================================================\n"
+        "SERVERGUARD CENTRAL - INSTALLATION STAGE 1 FINISHED\n"
+        "============================================================\n\n"
+        "INSTALLATION RESULTS:\n"
+        "1. System diagnostics completed.\n"
+        "2. Ubuntu system updates applied.\n"
+        "3. UTC timezone and NTP setup completed.\n"
+        "4. ServerGuard system user, group, directories and permissions configured.\n"
+        "5. PostgreSQL installed, secured and database schema created.\n"
+        "6. All FastAPI Python files deployed recursively, HTTPS/SSL (nginx + certificate) configured.\n\n"
+        "FINAL VERIFICATION RESULTS:\n";
+
+    for (int i = 0; i < verificationItems.size(); ++i)
+    {
+        summary +=
+            QString::number(i + 1)
+            + ". "
+            + verificationItems.at(i).resultLabel
+            + ": PASSED\n";
+    }
+
+    summary += "\n============================================================\n";
+
+    console->appendOutput(summary);
+    console->finish(0);
+
+    ui->registration_vps_Button->setEnabled(true);
+
+
+    // ========================================================
+    // 12. OPEN ADMINISTRATOR REGISTRATION
+    // ========================================================
+
+    QMessageBox::information(
+        this,
+        "Installation Stage 1 Completed",
+        "ServerGuard Central installation stage 1 completed successfully.\n\n"
+        "Ubuntu setup: completed.\n"
+        "PostgreSQL setup: completed.\n"
+        "Final verification: passed.\n"
+        "FastAPI + HTTPS/SSL: deployed and verified.\n\n"
+        "The administrator registration window will now open."
+        );
+
+    // No parent: the window must be a real top-level window.
+    // (A QMainWindow created with a parent but without Qt::Window
+    // is embedded into the parent instead of opening separately.)
+    auto *administratorWindow =
+        new AdministratorWindow(
+            host,
+            sshPort,
+            username,
+            password,
+            nullptr
+            );
+
+    administratorWindow->setAttribute(
+        Qt::WA_DeleteOnClose
+        );
+
+    administratorWindow->show();
+    administratorWindow->raise();
+    administratorWindow->activateWindow();
+}
