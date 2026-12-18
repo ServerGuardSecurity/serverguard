@@ -1,0 +1,933 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>MainWindow</class>
+ <widget class="QMainWindow" name="MainWindow">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>1280</width><height>820</height></rect>
+  </property>
+  <property name="minimumSize">
+   <size><width>1000</width><height>650</height></size>
+  </property>
+  <property name="windowTitle">
+   <string>ServerGuard Central - Dashboard</string>
+  </property>
+  <property name="styleSheet">
+   <string notr="true">
+/* =====================================================
+   SERVERGUARD — SWISS PRECISION
+   IVORY / CHARCOAL / ORANGE / EMERALD / RED
+   ===================================================== */
+
+QMainWindow {
+    background: #F2F1EC;
+    color: #20211E;
+    font-family: "Segoe UI";
+    font-size: 10pt;
+}
+
+QWidget {
+    color: #292A26;
+    font-family: "Segoe UI";
+}
+
+QWidget#centralWidget {
+    background: #F2F1EC;
+}
+
+QStackedWidget {
+    background: transparent;
+    border: none;
+}
+
+QScrollArea,
+QScrollArea > QWidget > QWidget {
+    background: transparent;
+    border: none;
+}
+
+/* HEADER */
+
+QFrame#sidebarFrame {
+    background: #FFFFFF;
+    border: 1px solid #E2E0D8;
+    border-radius: 13px;
+}
+
+QLabel#brandLabel {
+    color: #191A17;
+    font-size: 17pt;
+    font-weight: 900;
+    letter-spacing: 1px;
+    background: transparent;
+}
+
+QLabel#brandSubLabel {
+    color: #89877F;
+    font-size: 8pt;
+    background: transparent;
+}
+
+/* BUTTON BASE */
+
+QPushButton {
+    background: #FFFFFF;
+    color: #393A35;
+    border: 1px solid #E2E0D8;
+    border-radius: 7px;
+    padding: 9px 13px;
+    min-height: 20px;
+    font-weight: 600;
+}
+
+QPushButton:hover {
+    background: #F8F6F0;
+    border-color: #BDB9AC;
+    color: #171815;
+}
+
+QPushButton:pressed {
+    background: #EBE9E1;
+}
+
+QPushButton:disabled {
+    color: #AAA79E;
+    background: #F0EFEA;
+    border-color: #E7E5DE;
+}
+
+/* NAVIGATION */
+
+QPushButton#dashboardButton,
+QPushButton#eventsButton,
+QPushButton#assetsButton,
+QPushButton#networkButton,
+QPushButton#mapButton,
+QPushButton#accessButton,
+QPushButton#settingsButton {
+    background: transparent;
+    color: #77766E;
+    border: none;
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-weight: 650;
+}
+
+QPushButton#dashboardButton:hover,
+QPushButton#eventsButton:hover,
+QPushButton#assetsButton:hover,
+QPushButton#networkButton:hover,
+QPushButton#mapButton:hover,
+QPushButton#accessButton:hover,
+QPushButton#settingsButton:hover {
+    background: #F2F0E9;
+    color: #22231F;
+}
+
+QPushButton#dashboardButton:checked,
+QPushButton#eventsButton:checked,
+QPushButton#assetsButton:checked,
+QPushButton#networkButton:checked,
+QPushButton#mapButton:checked,
+QPushButton#accessButton:checked,
+QPushButton#settingsButton:checked {
+    background: #292A26;
+    color: #FFFFFF;
+    border: 1px solid #292A26;
+}
+
+/* HEADER ACTIONS */
+
+QPushButton#downloadsApiButton {
+    background: #F4F1E9;
+    color: #44443C;
+    border: 1px solid #DDD9CD;
+    font-weight: 750;
+}
+
+QPushButton#notificationsButton {
+    background: #FFF5E8;
+    color: #B45A1C;
+    border: 1px solid #EFCBA9;
+}
+
+QPushButton#notificationsButton:hover {
+    background: #FCE9D3;
+    border-color: #DDA06B;
+}
+
+QPushButton#logoutButton {
+    background: #FFFFFF;
+    color: #B73D32;
+    border: 1px solid #E8C6C1;
+}
+
+QPushButton#logoutButton:hover {
+    background: #FFF0ED;
+    border-color: #D98C83;
+}
+
+/* PRIMARY ACTIONS */
+
+QPushButton#createAdministratorButton,
+QPushButton#createDataCenterButton,
+QPushButton#createNetworkButton,
+QPushButton#createServerGroupButton,
+QPushButton#createManagedServerButton,
+QPushButton#createLocalServerButton {
+    background: #D66C35;
+    color: #FFFFFF;
+    border: 1px solid #C45D2A;
+    border-radius: 7px;
+    font-weight: 700;
+}
+
+QPushButton#createAdministratorButton:hover,
+QPushButton#createDataCenterButton:hover,
+QPushButton#createNetworkButton:hover,
+QPushButton#createServerGroupButton:hover,
+QPushButton#createManagedServerButton:hover,
+QPushButton#createLocalServerButton:hover {
+    background: #B95728;
+    border-color: #A84B20;
+}
+
+/* DANGER */
+
+QPushButton[danger="true"] {
+    background: #FFF7F5;
+    color: #B53C31;
+    border: 1px solid #EBC9C3;
+    border-radius: 7px;
+    padding: 9px 13px;
+}
+
+QPushButton[danger="true"]:hover {
+    background: #FCE7E3;
+    color: #8F251E;
+    border-color: #D99187;
+}
+
+/* TYPOGRAPHY */
+
+QLabel {
+    background: transparent;
+    color: #292A26;
+}
+
+QLabel#overviewPageTitle,
+QLabel#eventsPageTitle,
+QLabel#assetsPageTitle,
+QLabel#networkPageTitle,
+QLabel#mapPageTitle,
+QLabel#accessPageTitle,
+QLabel#settingsPageTitle {
+    color: #20211E;
+    font-size: 25pt;
+    font-weight: 800;
+}
+
+QLabel#pageSubtitle,
+QLabel#eventsPageText,
+QLabel#assetsPageText,
+QLabel#networkPageText,
+QLabel#accessPageText,
+QLabel#settingsPageText {
+    color: #89877F;
+    font-size: 9pt;
+}
+
+QLabel#connectionLabel {
+    color: #237A4A;
+    background: #E7F4E9;
+    border: 1px solid #B9DEC1;
+    border-radius: 7px;
+    padding: 8px 12px;
+    font-weight: 750;
+}
+
+/* DATA LABELS */
+
+QLabel#usernameCaption,
+QLabel#emailCaption,
+QLabel#roleCaption,
+QLabel#healthCaption,
+QLabel#eventsCaption,
+QLabel#nodesCaption,
+QLabel#criticalCaption,
+QLabel#ramCaption,
+QLabel#diskCaption {
+    color: #85837A;
+    font-size: 9pt;
+    font-weight: 650;
+}
+
+QLabel#usernameValue,
+QLabel#emailValue,
+QLabel#roleValue,
+QLabel#osValue,
+QLabel#hostnameValue,
+QLabel#kernelValue,
+QLabel#cpuValue,
+QLabel#ramValueLabel,
+QLabel#diskValueLabel {
+    color: #252620;
+    font-weight: 700;
+}
+
+QLabel#healthValue {
+    color: #21834C;
+    font-size: 22pt;
+    font-weight: 800;
+}
+
+QLabel#eventsValue,
+QLabel#nodesValue {
+    color: #252620;
+    font-size: 23pt;
+    font-weight: 800;
+}
+
+QLabel#criticalValue {
+    color: #C33C32;
+    font-size: 23pt;
+    font-weight: 800;
+}
+
+QLabel#healthDetail,
+QLabel#eventsDetail,
+QLabel#nodesDetail,
+QLabel#criticalDetail,
+QLabel#statusLabel {
+    color: #929087;
+    font-size: 8pt;
+}
+
+/* DASHBOARD CARDS */
+
+QFrame#userCard,
+QFrame#healthCard,
+QFrame#eventsCard,
+QFrame#nodesCard,
+QFrame#criticalCard {
+    background: #FFFFFF;
+    border: 1px solid #E2E0D8;
+    border-radius: 11px;
+}
+
+QFrame#healthCard {
+    border-top: 3px solid #31945A;
+}
+
+QFrame#eventsCard {
+    border-top: 3px solid #E5A43B;
+}
+
+QFrame#nodesCard {
+    border-top: 3px solid #A7A49A;
+}
+
+QFrame#criticalCard {
+    border-top: 3px solid #D54B40;
+}
+
+QFrame#healthCard:hover,
+QFrame#eventsCard:hover,
+QFrame#nodesCard:hover,
+QFrame#criticalCard:hover {
+    background: #FAF9F5;
+    border-color: #C9C5B9;
+}
+
+/* GROUP BOXES */
+
+QGroupBox {
+    background: #FFFFFF;
+    border: 1px solid #E2E0D8;
+    border-radius: 10px;
+    margin-top: 15px;
+    padding: 19px 14px 13px 14px;
+    color: #292A26;
+    font-size: 10pt;
+    font-weight: 700;
+}
+
+QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 14px;
+    padding: 0 7px;
+    color: #C26735;
+    background: #FFFFFF;
+}
+
+/* TABLES */
+
+QTreeWidget,
+QTableWidget,
+QTableView {
+    background: #FFFFFF;
+    alternate-background-color: #F7F6F1;
+    border: 1px solid #E2E0D8;
+    border-radius: 9px;
+    color: #33342E;
+    gridline-color: #ECEAE3;
+    selection-background-color: #FCE7D6;
+    selection-color: #753D20;
+    outline: none;
+    padding: 5px;
+}
+
+QTreeWidget::item,
+QTableWidget::item,
+QTableView::item {
+    padding: 8px 5px;
+    border-bottom: 1px solid #EEECE5;
+}
+
+QTreeWidget::item:hover,
+QTableWidget::item:hover,
+QTableView::item:hover {
+    background: #F8F4EB;
+}
+
+QTreeWidget::item:selected,
+QTableWidget::item:selected,
+QTableView::item:selected {
+    background: #FCE7D6;
+    color: #753D20;
+}
+
+QHeaderView::section {
+    background: #F1F0EA;
+    color: #69675F;
+    border: none;
+    border-bottom: 1px solid #DDDAD0;
+    padding: 11px 9px;
+    font-weight: 750;
+}
+
+/* INPUTS */
+
+QLineEdit,
+QTextEdit,
+QPlainTextEdit,
+QComboBox,
+QSpinBox,
+QDateEdit {
+    background: #FFFFFF;
+    color: #30312B;
+    border: 1px solid #D9D6CC;
+    border-radius: 7px;
+    padding: 8px 10px;
+    selection-background-color: #F4D5BD;
+}
+
+QLineEdit:focus,
+QTextEdit:focus,
+QPlainTextEdit:focus,
+QComboBox:focus,
+QSpinBox:focus,
+QDateEdit:focus {
+    border: 1px solid #D66C35;
+}
+
+QComboBox QAbstractItemView {
+    background: #FFFFFF;
+    color: #30312B;
+    selection-background-color: #FCE7D6;
+    border: 1px solid #D9D6CC;
+}
+
+/* PROGRESS */
+
+QProgressBar {
+    background: #EBEAE4;
+    border: 1px solid #D9D6CC;
+    border-radius: 5px;
+    height: 10px;
+    text-align: center;
+    color: #292A26;
+}
+
+QProgressBar::chunk {
+    background: #32965B;
+    border-radius: 4px;
+}
+
+/* SCROLLBARS */
+
+QScrollBar:vertical {
+    background: transparent;
+    width: 9px;
+    margin: 2px;
+}
+
+QScrollBar::handle:vertical {
+    background: #C9C6BA;
+    border-radius: 4px;
+    min-height: 28px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background: #A6A295;
+}
+
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical {
+    height: 0;
+}
+
+QScrollBar:horizontal {
+    background: transparent;
+    height: 9px;
+    margin: 2px;
+}
+
+QScrollBar::handle:horizontal {
+    background: #C9C6BA;
+    border-radius: 4px;
+    min-width: 28px;
+}
+
+QScrollBar::add-line:horizontal,
+QScrollBar::sub-line:horizontal {
+    width: 0;
+}
+
+/* MENUS */
+
+QToolTip {
+    background: #292A26;
+    color: #FFFFFF;
+    border: 1px solid #55564E;
+    padding: 7px 9px;
+    border-radius: 5px;
+}
+
+QMenu {
+    background: #FFFFFF;
+    color: #292A26;
+    border: 1px solid #DDDAD0;
+    padding: 5px;
+}
+
+QMenu::item {
+    padding: 8px 22px;
+    border-radius: 4px;
+}
+
+QMenu::item:selected {
+    background: #FCE7D6;
+    color: #753D20;
+}
+
+QFrame#infrastructureSeparator {
+    color: #E2E0D8;
+}
+   </string>
+  </property>
+
+  <widget class="QWidget" name="centralWidget">
+   <layout class="QVBoxLayout" name="rootLayout">
+    <property name="spacing"><number>15</number></property>
+    <property name="leftMargin"><number>20</number></property>
+    <property name="topMargin"><number>16</number></property>
+    <property name="rightMargin"><number>20</number></property>
+    <property name="bottomMargin"><number>16</number></property>
+
+    <!-- TOP HEADER -->
+    <item>
+     <widget class="QFrame" name="sidebarFrame">
+      <property name="minimumSize">
+       <size><width>0</width><height>76</height></size>
+      </property>
+      <property name="maximumSize">
+       <size><width>16777215</width><height>86</height></size>
+      </property>
+      <property name="frameShape">
+       <enum>QFrame::Shape::NoFrame</enum>
+      </property>
+      <layout class="QHBoxLayout" name="sidebarLayout">
+       <property name="spacing"><number>5</number></property>
+       <property name="leftMargin"><number>17</number></property>
+       <property name="topMargin"><number>9</number></property>
+       <property name="rightMargin"><number>17</number></property>
+       <property name="bottomMargin"><number>9</number></property>
+
+       <item>
+        <layout class="QVBoxLayout" name="brandLayout">
+         <property name="spacing"><number>0</number></property>
+         <item>
+          <widget class="QLabel" name="brandLabel">
+           <property name="text"><string>SERVERGUARD.</string></property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QLabel" name="brandSubLabel">
+           <property name="text"><string>SECURITY OPERATIONS</string></property>
+          </widget>
+         </item>
+        </layout>
+       </item>
+
+       <item>
+        <spacer name="brandSpacer">
+         <property name="orientation">
+          <enum>Qt::Orientation::Horizontal</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size><width>30</width><height>20</height></size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QPushButton" name="dashboardButton">
+         <property name="minimumSize"><size><width>90</width><height>39</height></size></property>
+         <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+         <property name="text"><string>Overview</string></property>
+         <property name="checkable"><bool>true</bool></property>
+         <property name="checked"><bool>true</bool></property>
+         <property name="autoExclusive"><bool>true</bool></property>
+        </widget>
+       </item>
+
+       <item>
+        <widget class="QPushButton" name="eventsButton">
+         <property name="minimumSize"><size><width>112</width><height>39</height></size></property>
+         <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+         <property name="text"><string>Events</string></property>
+         <property name="checkable"><bool>true</bool></property>
+         <property name="autoExclusive"><bool>true</bool></property>
+        </widget>
+       </item>
+
+       <item>
+        <widget class="QPushButton" name="assetsButton">
+         <property name="minimumSize"><size><width>85</width><height>39</height></size></property>
+         <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+         <property name="text"><string>Assets</string></property>
+         <property name="checkable"><bool>true</bool></property>
+         <property name="autoExclusive"><bool>true</bool></property>
+        </widget>
+       </item>
+
+       <item>
+        <widget class="QPushButton" name="networkButton">
+         <property name="minimumSize"><size><width>90</width><height>39</height></size></property>
+         <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+         <property name="text"><string>Networks</string></property>
+         <property name="checkable"><bool>true</bool></property>
+         <property name="autoExclusive"><bool>true</bool></property>
+        </widget>
+       </item>
+
+       <item>
+        <widget class="QPushButton" name="mapButton">
+         <property name="minimumSize"><size><width>70</width><height>39</height></size></property>
+         <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+         <property name="text"><string>Map</string></property>
+         <property name="checkable"><bool>true</bool></property>
+         <property name="autoExclusive"><bool>true</bool></property>
+        </widget>
+       </item>
+
+       <item>
+        <widget class="QPushButton" name="accessButton">
+         <property name="minimumSize"><size><width>80</width><height>39</height></size></property>
+         <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+         <property name="text"><string>Access</string></property>
+         <property name="checkable"><bool>true</bool></property>
+         <property name="autoExclusive"><bool>true</bool></property>
+        </widget>
+       </item>
+
+       <item>
+        <widget class="QPushButton" name="settingsButton">
+         <property name="minimumSize"><size><width>85</width><height>39</height></size></property>
+         <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+         <property name="text"><string>Settings</string></property>
+         <property name="checkable"><bool>true</bool></property>
+         <property name="autoExclusive"><bool>true</bool></property>
+        </widget>
+       </item>
+
+       <item>
+        <spacer name="navSpacer">
+         <property name="orientation">
+          <enum>Qt::Orientation::Horizontal</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size><width>12</width><height>20</height></size>
+         </property>
+        </spacer>
+       </item>
+
+       <item>
+        <widget class="QPushButton" name="downloadsApiButton">
+         <property name="minimumSize"><size><width>42</width><height>39</height></size></property>
+         <property name="maximumSize"><size><width>50</width><height>39</height></size></property>
+         <property name="text"><string>API</string></property>
+         <property name="toolTip"><string>Downloads API</string></property>
+        </widget>
+       </item>
+
+       <item>
+        <widget class="QPushButton" name="notificationsButton">
+         <property name="minimumSize"><size><width>105</width><height>39</height></size></property>
+         <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+         <property name="text"><string>🔔 Messages</string></property>
+        </widget>
+       </item>
+
+       <item>
+        <widget class="QPushButton" name="logoutButton">
+         <property name="minimumSize"><size><width>82</width><height>39</height></size></property>
+         <property name="text"><string>Sign out</string></property>
+        </widget>
+       </item>
+      </layout>
+     </widget>
+    </item>
+
+    <item>
+     <spacer name="headerSpacer">
+      <property name="orientation">
+       <enum>Qt::Orientation::Vertical</enum>
+      </property>
+      <property name="sizeHint" stdset="0">
+       <size><width>20</width><height>3</height></size>
+      </property>
+     </spacer>
+    </item>
+
+    <!-- CONTENT -->
+    <item>
+     <widget class="QStackedWidget" name="contentStack">
+      <property name="currentIndex"><number>0</number></property>
+
+      <widget class="QWidget" name="overviewPage">
+       <layout class="QVBoxLayout" name="overviewLayout">
+        <property name="spacing"><number>12</number></property>
+        <property name="leftMargin"><number>8</number></property>
+        <property name="topMargin"><number>8</number></property>
+        <property name="rightMargin"><number>8</number></property>
+        <property name="bottomMargin"><number>8</number></property>
+       </layout>
+      </widget>
+
+      <widget class="QWidget" name="eventsPage">
+       <layout class="QVBoxLayout" name="eventsPageLayout"/>
+      </widget>
+
+      <widget class="QWidget" name="assetsPage">
+       <layout class="QVBoxLayout" name="assetsPageLayout">
+        <item>
+         <widget class="QLabel" name="assetsPageTitle">
+          <property name="text"><string>Assets and nodes</string></property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="assetsPageText">
+          <property name="text"><string>Protected servers, workstations, PLCs, gateways and industrial zones will appear here.</string></property>
+          <property name="wordWrap"><bool>true</bool></property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QGroupBox" name="infrastructureActionsBox">
+          <property name="title"><string>Infrastructure onboarding</string></property>
+          <layout class="QVBoxLayout" name="infrastructureActionsLayout">
+           <property name="spacing"><number>8</number></property>
+           <item>
+            <widget class="QPushButton" name="createDataCenterButton">
+             <property name="minimumSize"><size><width>0</width><height>40</height></size></property>
+             <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+             <property name="text"><string>Create data center</string></property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="createNetworkButton">
+             <property name="minimumSize"><size><width>0</width><height>40</height></size></property>
+             <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+             <property name="text"><string>Create network</string></property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="createServerGroupButton">
+             <property name="minimumSize"><size><width>0</width><height>40</height></size></property>
+             <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+             <property name="text"><string>Create server group</string></property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="createManagedServerButton">
+             <property name="minimumSize"><size><width>0</width><height>40</height></size></property>
+             <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+             <property name="text"><string>Add managed server</string></property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="createLocalServerButton">
+             <property name="minimumSize"><size><width>0</width><height>40</height></size></property>
+             <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+             <property name="text"><string>Добавить сервер из моей локальной сети</string></property>
+            </widget>
+           </item>
+           <item>
+            <widget class="Line" name="infrastructureSeparator">
+             <property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="deleteServerButton">
+             <property name="minimumSize"><size><width>0</width><height>40</height></size></property>
+             <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+             <property name="text"><string>Удалить сервер</string></property>
+             <property name="danger" stdset="0"><bool>true</bool></property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="deleteGroupButton">
+             <property name="minimumSize"><size><width>0</width><height>40</height></size></property>
+             <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+             <property name="text"><string>Удалить группу + все серверы</string></property>
+             <property name="danger" stdset="0"><bool>true</bool></property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="deleteNetworkButton">
+             <property name="minimumSize"><size><width>0</width><height>40</height></size></property>
+             <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+             <property name="text"><string>Удалить зону + группы + серверы</string></property>
+             <property name="danger" stdset="0"><bool>true</bool></property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="deleteDataCenterButton">
+             <property name="minimumSize"><size><width>0</width><height>40</height></size></property>
+             <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+             <property name="text"><string>Удалить дата-центр + всё внутри</string></property>
+             <property name="danger" stdset="0"><bool>true</bool></property>
+            </widget>
+           </item>
+          </layout>
+         </widget>
+        </item>
+        <item>
+         <widget class="QTreeWidget" name="infrastructureTree">
+          <property name="minimumSize"><size><width>0</width><height>280</height></size></property>
+          <property name="editTriggers"><set>QAbstractItemView::EditTrigger::NoEditTriggers</set></property>
+          <property name="selectionBehavior"><enum>QAbstractItemView::SelectionBehavior::SelectRows</enum></property>
+          <property name="rootIsDecorated"><bool>true</bool></property>
+          <property name="uniformRowHeights"><bool>true</bool></property>
+          <property name="itemsExpandable"><bool>true</bool></property>
+          <property name="indentation"><number>24</number></property>
+          <attribute name="headerStretchLastSection"><bool>false</bool></attribute>
+          <column><property name="text"><string>Type</string></property></column>
+          <column><property name="text"><string>Name</string></property></column>
+          <column><property name="text"><string>Details</string></property></column>
+          <column><property name="text"><string>Status</string></property></column>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+
+      <widget class="QWidget" name="networkPage">
+       <layout class="QVBoxLayout" name="networkPageLayout">
+        <item>
+         <widget class="QLabel" name="networkPageTitle">
+          <property name="text"><string>Network fabric</string></property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="networkPageText">
+          <property name="text"><string>WireGuard peers, zones, routes and connectivity health will appear here.</string></property>
+          <property name="wordWrap"><bool>true</bool></property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="networkPageSpacer">
+          <property name="orientation"><enum>Qt::Orientation::Vertical</enum></property>
+          <property name="sizeHint" stdset="0"><size><width>20</width><height>20</height></size></property>
+         </spacer>
+        </item>
+       </layout>
+      </widget>
+
+      <widget class="QWidget" name="mapPage">
+       <layout class="QVBoxLayout" name="mapPageLayout">
+        <item>
+         <widget class="QLabel" name="mapPageTitle">
+          <property name="text"><string>Connection map</string></property>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+
+      <widget class="QWidget" name="accessPage">
+       <layout class="QVBoxLayout" name="accessPageLayout">
+        <item>
+         <widget class="QLabel" name="accessPageTitle">
+          <property name="text"><string>Access control</string></property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="accessPageText">
+          <property name="text"><string>Administrators, roles, sessions, policies and privileged actions will appear here.</string></property>
+          <property name="wordWrap"><bool>true</bool></property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="createAdministratorButton">
+          <property name="minimumSize"><size><width>0</width><height>44</height></size></property>
+          <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+          <property name="text"><string>Create administrator</string></property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QWidget" name="administratorListHost">
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
+            <horstretch>0</horstretch>
+            <verstretch>1</verstretch>
+           </sizepolicy>
+          </property>
+          <layout class="QVBoxLayout" name="administratorListLayout">
+           <property name="leftMargin"><number>0</number></property>
+           <property name="topMargin"><number>0</number></property>
+           <property name="rightMargin"><number>0</number></property>
+           <property name="bottomMargin"><number>0</number></property>
+          </layout>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+
+      <widget class="QWidget" name="settingsPage">
+       <layout class="QVBoxLayout" name="settingsPageLayout">
+        <item>
+         <widget class="QLabel" name="settingsPageTitle">
+          <property name="text"><string>Settings</string></property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="settingsPageText">
+          <property name="text"><string>Central configuration, notifications, retention and integrations will appear here.</string></property>
+          <property name="wordWrap"><bool>true</bool></property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="settingsPageSpacer">
+          <property name="orientation"><enum>Qt::Orientation::Vertical</enum></property>
+          <property name="sizeHint" stdset="0"><size><width>20</width><height>20</height></size></property>
+         </spacer>
+        </item>
+       </layout>
+      </widget>
+     </widget>
+    </item>
+   </layout>
+  </widget>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

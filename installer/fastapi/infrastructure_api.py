@@ -22,22 +22,28 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
+import math
 import secrets
 import time
 import traceback
+from datetime import datetime, timezone
 from typing import Any, Callable
+from uuid import UUID
 
-from fastapi import FastAPI, Header, Request
+from fastapi import FastAPI, Header, Query, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 from psycopg.types.json import Jsonb
+
+from connection_map import register_connection_map_routes
 
 
 # --------------------------------------------------------------------------
 # Role -> permitted actions. Edit this table to change what roles may do.
 #   view    - see infrastructure and telemetry inside the granted scope
 #   operate - renew enrollment tokens (agent installation)
-#   manage  - create and delete infrastructure inside the granted scope
+#   manage  - create and delete infrastructure inside the granted scope,
+#             switch agent modules on and off
 # --------------------------------------------------------------------------
 ALL_PERMISSIONS = {"view", "operate", "manage"}
 
@@ -106,6 +112,39 @@ class EnrollmentRequest(BaseModel):
     hostname: str | None = Field(default=None, max_length=255)
 
 
+MODULE_NAME_PATTERN = r"^[a-z0-9_]+(\.[a-z0-9_]+)*$"
+AGENT_SETTINGS = ("interval_seconds", "security_scan_interval")
+# The agent reports at least every 30 seconds.
+AGENT_ONLINE_SECONDS = 90
+
+
+class AgentModuleState(BaseModel):
+    name: str = Field(max_length=128, pattern=MODULE_NAME_PATTERN)
+    title: str = Field(default="", max_length=255)
+    enabled: bool
+    error: str | None = Field(default=None, max_length=500)
+
+
+class AgentState(BaseModel):
+    configuration_version: int = Field(ge=0)
+    modules: list[AgentModuleState] = Field(max_length=200)
+    interval_seconds: int
+    security_scan_interval: int
+
+
+class AgentHeartbeat(BaseModel):
+    agent_version: str = Field(default="1.0.0", max_length=64)
+    hostname: str | None = Field(default=None, max_length=255)
+    state: AgentState | None = None  # absent in agents older than 1.2.0
+
+
+class AgentControlRequest(BaseModel):
+    modules: dict[str, StrictBool] = Field(default_factory=dict, max_length=200)
+    interval_seconds: int | None = Field(default=None, ge=2, le=3600)
+    security_scan_interval: int | None = Field(default=None, ge=5, le=3600)
+    restart: bool = False
+
+
 class AgentPayload(BaseModel):
     agent_version: str = Field(default="1.0.0", max_length=64)
     collected_at: float | None = None
@@ -114,6 +153,93 @@ class AgentPayload(BaseModel):
     memory: dict[str, Any] = Field(default_factory=dict)
     storage: dict[str, Any] = Field(default_factory=dict)
     system_info: dict[str, Any] = Field(default_factory=dict)
+
+
+class AgentSecurityEvent(BaseModel):
+    event_id: UUID
+    event_type: str = Field(min_length=1, max_length=128)
+    # Upper bound: 9999-12-31, the last date Python and the client can show.
+    detected_at: float = Field(ge=0, le=253402300799)
+    details: dict[str, Any] = Field(default_factory=dict)
+
+
+class AgentSecurityEvents(BaseModel):
+    events: list[AgentSecurityEvent] = Field(min_length=1, max_length=100)
+
+
+# Severity and title by event type. Other types are accepted as "info", so a
+# new agent module does not need a Central update.
+SECURITY_EVENT_TYPES: dict[str, tuple[str, str]] = {
+    "user_created": ("medium", "Создан пользователь Linux"),
+    "user_deleted": ("medium", "Удалён пользователь Linux"),
+    "user_modified": ("medium", "Изменён пользователь Linux"),
+    "ssh_key_added": ("high", "Добавлен SSH-ключ"),
+    "ssh_key_removed": ("medium", "Удалён SSH-ключ"),
+    "ssh_login_success": ("info", "Вход по SSH"),
+    "ssh_login_failed": ("low", "Неудачный вход по SSH"),
+    "agent_settings_changed": ("info", "Изменены настройки агента"),
+}
+# From this many failures in one report the event looks like a brute force.
+FAILED_LOGIN_WARNING_ATTEMPTS = 10
+SEVERITY_LEVELS = {"info": "INFO", "low": "INFO", "medium": "WARNING",
+                   "high": "WARNING", "critical": "CRITICAL"}
+EVENT_TIME_KEYS = ("occurred_at", "first_at", "last_at")
+
+
+def _storable(value: Any) -> Any:
+    """Replace characters PostgreSQL rejects (NUL and lone surrogates).
+
+    Names on a managed server can contain anything. Rejecting them would make
+    the agent resend the same batch forever.
+    """
+    if isinstance(value, str):
+        return value.replace("\x00", "").encode("utf-8", "replace").decode("utf-8")
+    if isinstance(value, dict):
+        return {_storable(str(key)): _storable(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_storable(item) for item in value]
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    return value
+
+
+def _event_row(event: AgentSecurityEvent) -> dict[str, Any]:
+    details = _storable(event.details)
+    severity, title = SECURITY_EVENT_TYPES.get(event.event_type, ("info", event.event_type))
+    attempts = details.get("attempts")
+    if (event.event_type == "ssh_login_failed" and isinstance(attempts, int)
+            and attempts >= FAILED_LOGIN_WARNING_ATTEMPTS):
+        severity = "medium"
+    try:
+        source_ip = str(ipaddress.ip_address(str(details.get("source_ip")))).partition("%")[0]
+    except ValueError:
+        source_ip = None
+    # The time of the login itself is more exact than the time it was noticed.
+    occurred_at = details.get("occurred_at", details.get("last_at"))
+    if not isinstance(occurred_at, (int, float)) or not 0 <= occurred_at <= event.detected_at:
+        occurred_at = event.detected_at
+    return {"public_id": event.event_id, "event_type": _storable(event.event_type),
+            "severity": severity, "source_ip": source_ip, "title": _storable(title),
+            "details": Jsonb(details), "occurred_at": occurred_at}
+
+
+def _json_event(row: tuple[Any, ...]) -> dict[str, Any]:
+    """One event in the format of the client's event journal (EventsView)."""
+    public_id, event_type, severity, source_ip, title, details, occurred_at, server = row
+    details = dict(details or {})
+    for key in EVENT_TIME_KEYS:
+        if isinstance(details.get(key), (int, float)) and 0 <= details[key] <= 253402300799:
+            details[key] = datetime.fromtimestamp(details[key], timezone.utc).isoformat(timespec="seconds")
+    username = details.get("username")
+    if not username and isinstance(details.get("usernames"), list):
+        username = ", ".join(str(name) for name in details["usernames"])
+    if server:
+        details["server"] = server
+    return {"public_id": str(public_id), "category": "security", "action": event_type,
+            "severity": severity, "level": SEVERITY_LEVELS.get(severity, "INFO"),
+            "username": username or None, "ip": str(source_ip) if source_ip else None,
+            "timestamp": occurred_at.timestamp(), "created_at": occurred_at.isoformat(),
+            "description": f"{title} ({server})" if server else title, "details": details}
 
 
 def _sha256(value: str) -> str:
@@ -133,6 +259,7 @@ def _json_server(row: tuple[Any, ...]) -> dict[str, Any]:
         "data_center_id": row[9], "operating_system": row[10],
         "operating_system_version": row[11], "management_url": row[12],
         "management_username": row[13],
+        "data_center_name": row[14], "network_name": row[15],
     }
 
 
@@ -450,8 +577,10 @@ def register_infrastructure_routes(
         query = """SELECT public_id, name, hostname, management_ip, management_port,
                      status, last_seen_at, server_group_id, network_zone_id, data_center_id,
                      operating_system, operating_system_version, management_url,
-                     management_username FROM servers
-                     WHERE deleted_at IS NULL"""
+                     management_username,
+                     (SELECT d.name FROM data_centers d WHERE d.id=data_center_id) AS data_center_name,
+                     (SELECT z.name FROM network_zones z WHERE z.id=network_zone_id) AS network_name
+                     FROM servers WHERE deleted_at IS NULL"""
         params: tuple[Any, ...] = ()
 
         if not access.full:
@@ -585,6 +714,8 @@ def register_infrastructure_routes(
             if cur.fetchone() is None:
                 return _error(400, "Server group must belong to the selected data center and network.")
             management_ip = data.management_ip or data.public_ip
+            # A server in a private network is reached only by its management IP.
+            public_ip = data.public_ip if data.public_ip and ipaddress.ip_address(data.public_ip).is_global else None
             cur.execute("""INSERT INTO servers
                 (organization_id, data_center_id, network_zone_id, server_group_id, name,
                  hostname, description, server_type, management_url, management_username,
@@ -594,7 +725,7 @@ def register_infrastructure_routes(
                 (organization_id, data.data_center_id, data.network_zone_id, data.server_group_id,
                  data.name.strip(), data.hostname or None, data.description, data.server_type,
                  data.management_url, data.management_username,
-                 management_ip, data.public_ip,
+                 management_ip, public_ip,
                  data.management_port, data.criticality))
             public_id, server_id = cur.fetchone()
             raw_token = secrets.token_urlsafe(32)
@@ -634,6 +765,90 @@ def register_infrastructure_routes(
                 "enrollment_token": raw_token, "expires_in_minutes": 30}
 
     # ======================================================================
+    # Agent control (role: view to look, manage to change)
+    # ======================================================================
+
+    def load_agent(cur, access: Access, server_public_id: str, lock: bool = False):
+        """Return (agent row, None) or (None, error response)."""
+        cur.execute("SELECT id, organization_id FROM servers WHERE public_id=%s AND deleted_at IS NULL",
+                    (server_public_id,))
+        server = cur.fetchone()
+        if not server: return None, _error(404, "Server was not found.")
+        if not access.server_ok(server[0]):
+            return None, _error(403, "You do not have access to this server.")
+        cur.execute(f"""SELECT id, agent_version, agent_status, last_heartbeat_at,
+                         COALESCE(last_heartbeat_at > NOW() - INTERVAL '{AGENT_ONLINE_SECONDS} seconds', FALSE),
+                         configuration_version, metadata
+                      FROM server_agents WHERE server_id=%s {"FOR UPDATE" if lock else ""}""", (server[0],))
+        agent = cur.fetchone()
+        if not agent: return None, _error(404, "The server has no agent.")
+        keys = ("id", "version", "status", "last_heartbeat_at", "online", "configuration_version", "metadata")
+        return {**dict(zip(keys, agent)), "server_id": server[0], "organization_id": server[1]}, None
+
+    def agent_view(agent: dict[str, Any], access: Access) -> dict[str, Any]:
+        """Agent state for the client, with changes still on their way applied."""
+        state = agent["metadata"].get("state")
+        view = {"version": agent["version"], "status": agent["status"], "online": agent["online"],
+                "last_heartbeat_at": agent["last_heartbeat_at"], "controllable": state is not None,
+                "can_manage": access.can("manage"), "pending": False, "modules": []}
+        if state is None: return view
+        changes = agent["metadata"].get("changes") or {}
+        switches = changes.get("modules", {})
+        view["pending"] = state["configuration_version"] != agent["configuration_version"]
+        view["modules"] = [{**module, "enabled": switches.get(module["name"], module["enabled"]),
+                            "pending": switches.get(module["name"], module["enabled"]) != module["enabled"]}
+                           for module in state["modules"]]
+        for key in AGENT_SETTINGS:
+            view[key] = changes.get(key, state[key])
+        return view
+
+    @app.get("/api/v1/infrastructure/servers/{server_public_id}/agent")
+    def get_agent(server_public_id: UUID, authorization: str | None = Header(default=None)):
+        access, denied = authorize(authorization, "view")
+        if denied: return denied
+        with get_database_connection() as conn, conn.cursor() as cur:
+            agent, failed = load_agent(cur, access, str(server_public_id))
+            if failed: return failed
+            return {"success": True, "agent": agent_view(agent, access)}
+
+    @app.post("/api/v1/infrastructure/servers/{server_public_id}/agent")
+    def control_agent(server_public_id: UUID, data: AgentControlRequest,
+                      authorization: str | None = Header(default=None)):
+        access, denied = authorize(authorization, "manage")
+        if denied: return denied
+        requested = data.model_dump(exclude_defaults=True)
+        if not requested: return _error(422, "No changes were given.")
+        with get_database_connection() as conn, conn.cursor() as cur:
+            agent, failed = load_agent(cur, access, str(server_public_id), lock=True)
+            if failed: return failed
+            state = agent["metadata"].get("state")
+            if state is None:
+                return _error(409, "The agent does not support remote control. Reinstall the agent.")
+            unknown = set(data.modules) - {module["name"] for module in state["modules"]}
+            if unknown: return _error(422, "Unknown module: " + ", ".join(sorted(unknown)))
+
+            changes = {}
+            if state["configuration_version"] != agent["configuration_version"]:
+                changes = agent["metadata"].get("changes") or {}  # not applied yet: add to them
+            changes = {**changes, **requested,
+                       "modules": {**changes.get("modules", {}), **data.modules}}
+            agent["metadata"]["changes"] = changes
+            agent["configuration_version"] += 1
+            cur.execute("""UPDATE server_agents SET configuration_version=%s, metadata=metadata || %s,
+                         updated_at=NOW() WHERE id=%s""",
+                        (agent["configuration_version"], Jsonb({"changes": changes}), agent["id"]))
+            # Switching monitoring off must leave a trace in the journal.
+            weakened = any(name.split(".")[0] == "security" and not enabled
+                           for name, enabled in data.modules.items())
+            cur.execute("""INSERT INTO security_events
+                (organization_id, user_id, server_id, agent_id, event_type, severity, source, title, details)
+                VALUES (%s,%s,%s,%s,'agent_settings_changed',%s,'central',%s,%s)""",
+                (agent["organization_id"], access.user_id, agent["server_id"], agent["id"],
+                 "medium" if weakened else "info", SECURITY_EVENT_TYPES["agent_settings_changed"][1],
+                 Jsonb({"username": access.username, "changes": requested})))
+            return {"success": True, "agent": agent_view(agent, access)}
+
+    # ======================================================================
     # Agent-facing routes (authenticated by the agent token, not by admins)
     # ======================================================================
 
@@ -645,6 +860,12 @@ def register_infrastructure_routes(
                      WHERE a.agent_token_hash=%s AND a.agent_status NOT IN ('disabled','revoked')""",
                     (_sha256(raw),))
         return cur.fetchone()
+
+    # Controller hierarchy, connection states and the map (connection_map.py).
+    connections = register_connection_map_routes(
+        app, get_database_connection=get_database_connection, authorize=authorize,
+        agent_from_token=agent_from_token, error=_error)
+    app.state.connection_map = connections
 
     @app.post("/api/v1/agents/enroll")
     def enroll_agent(data: EnrollmentRequest, request: Request):
@@ -669,7 +890,7 @@ def register_infrastructure_routes(
                 "api_base_path": "/api/v1/agents"}
 
     @app.post("/api/v1/agents/heartbeat")
-    def agent_heartbeat(data: EnrollmentRequest, request: Request, authorization: str | None = Header(default=None)):
+    def agent_heartbeat(data: AgentHeartbeat, request: Request, authorization: str | None = Header(default=None)):
         with get_database_connection() as conn, conn.cursor() as cur:
             agent = agent_from_token(cur, authorization)
             if not agent: return _error(401, "Agent token is invalid or revoked.")
@@ -680,7 +901,39 @@ def register_infrastructure_routes(
             cur.execute("""INSERT INTO server_agent_heartbeats
                          (agent_id, agent_version, status, source_ip) VALUES (%s,%s,'online',%s)""",
                         (agent_id, data.agent_version, request.client.host if request.client else None))
-        return {"success": True, "received_at": time.time()}
+            answer = {"success": True, "received_at": time.time()}
+            if data.state is not None:
+                configuration = exchange_agent_state(cur, agent_id, data.state)
+                if configuration: answer["configuration"] = configuration
+        watch = connections.watch_for(server_id)
+        if watch is not None: answer["watch"] = watch
+        return answer
+
+    def exchange_agent_state(cur, agent_id: int, state: AgentState) -> dict[str, Any] | None:
+        """Store what the agent runs with; return changes it has not applied yet.
+
+        server_agents.metadata holds "state" (last report) and "changes" (made
+        by administrators, for configuration_version). The agent has applied
+        them when it reports that version.
+        """
+        cur.execute("SELECT configuration_version, metadata FROM server_agents WHERE id=%s FOR UPDATE", (agent_id,))
+        version, metadata = cur.fetchone()
+        previous = metadata.get("state")
+        reported = _storable(state.model_dump())
+        changes = metadata.get("changes") or {}
+        if state.configuration_version == version:
+            changes = {}
+        elif state.configuration_version == 0 and previous and previous["configuration_version"] > 0:
+            # The agent lost its settings (server was reinstalled): restore them.
+            changes = {**{key: previous[key] for key in AGENT_SETTINGS}, **changes,
+                       "modules": {**{m["name"]: m["enabled"] for m in previous["modules"]},
+                                   **changes.get("modules", {})}}
+            changes.pop("restart", None)
+        if reported != previous or changes != metadata.get("changes"):
+            cur.execute("UPDATE server_agents SET metadata = metadata || %s WHERE id=%s",
+                        (Jsonb({"state": reported, "changes": changes}), agent_id))
+        if state.configuration_version == version: return None
+        return {"version": version, **changes}
 
     @app.post("/api/v1/agents/telemetry")
     def agent_telemetry(data: AgentPayload, request: Request, authorization: str | None = Header(default=None)):
@@ -707,6 +960,51 @@ def register_infrastructure_routes(
                          agent_status='active', updated_at=NOW() WHERE id=%s""", (agent_id,))
             cur.execute("UPDATE servers SET status='online', hostname=%s, last_seen_at=NOW(), updated_at=NOW() WHERE id=%s", (data.hostname, server_id))
         return {"success": True, "received_at": time.time(), "server_id": server_id}
+
+    @app.post("/api/v1/agents/security-events")
+    def agent_security_events(data: AgentSecurityEvents, authorization: str | None = Header(default=None)):
+        with get_database_connection() as conn, conn.cursor() as cur:
+            agent = agent_from_token(cur, authorization)
+            if not agent: return _error(401, "Agent token is invalid or revoked.")
+            agent_id, server_id = agent
+            cur.execute("SELECT organization_id FROM servers WHERE id=%s", (server_id,))
+            owner = {"organization_id": cur.fetchone()[0], "server_id": server_id, "agent_id": agent_id}
+            # The agent resends a batch if the answer was lost: skip known events.
+            cur.executemany("""INSERT INTO security_events
+                (public_id, organization_id, server_id, agent_id, event_type, severity,
+                 source, source_ip, title, details, occurred_at)
+                VALUES (%(public_id)s,%(organization_id)s,%(server_id)s,%(agent_id)s,%(event_type)s,
+                 %(severity)s,'agent',%(source_ip)s,%(title)s,%(details)s,to_timestamp(%(occurred_at)s))
+                ON CONFLICT (public_id) DO NOTHING""",
+                [{**owner, **_event_row(event)} for event in data.events])
+            stored = cur.rowcount
+        return {"success": True, "received": len(data.events), "stored": stored}
+
+    # ======================================================================
+    # Security event journal (role: view; filtered by access)
+    # ======================================================================
+
+    @app.get("/api/v1/admin/events")
+    def list_security_events(page: int = Query(default=1, ge=1, le=1_000_000),
+                             page_size: int = Query(default=50, ge=1, le=500),
+                             authorization: str | None = Header(default=None)):
+        access, denied = authorize(authorization, "view")
+        if denied: return denied
+        scope = {"full": access.full, "servers": list(access.acc_server)}
+        condition = "(%(full)s OR e.server_id = ANY(%(servers)s::bigint[]))"
+        with get_database_connection() as conn, conn.cursor() as cur:
+            cur.execute(f"SELECT COUNT(*) FROM security_events e WHERE {condition}", scope)
+            total = cur.fetchone()[0]
+            cur.execute(f"""SELECT e.public_id, e.event_type, e.severity, e.source_ip, e.title,
+                             e.details, e.occurred_at, s.name
+                          FROM security_events e LEFT JOIN servers s ON s.id=e.server_id
+                          WHERE {condition} ORDER BY e.occurred_at DESC, e.id DESC
+                          LIMIT %(limit)s OFFSET %(offset)s""",
+                        {**scope, "limit": page_size, "offset": (page - 1) * page_size})
+            events = [_json_event(row) for row in cur.fetchall()]
+        return {"success": True, "events": events,
+                "pagination": {"total": total, "page": page, "page_size": page_size,
+                               "total_pages": max(1, -(-total // page_size))}}
 
     # ======================================================================
     # Helper endpoints for cascade delete (role: view; filtered by access)
