@@ -1,6 +1,7 @@
 #include "InfrastructureManager.h"
 #include "common/apiclient.h"
 #include "common/authsession.h"
+#include "super_admin/operations/protectedoperationdialog.h"
 #include "super_admin/window/mainwindow.h"
 #include "ui_DataCenterDialog.h"
 #include "ui_NetworkDialog.h"
@@ -64,22 +65,17 @@ void showApiError(QWidget *parent,const QString& title,const ApiResult& r)
 {
     QMessageBox::warning(parent,title,r.error.isEmpty()?"Unknown API error."_s:r.error);
 }
-struct KindInfo
+// The name Central uses for this kind in protected operations.
+QString objectType(Kind kind)
 {
-    const char *deletePath;
-    const char *childrenPath;
-    const char *childrenKey;
-    Kind childKind;
-};
-const KindInfo& kindInfo(Kind kind)
-{
-    static const KindInfo table[]={
-        {"/api/v1/infrastructure/data-centers/%1","/api/v1/infrastructure/data-centers/%1/networks","networks",Kind::Network},
-        {"/api/v1/infrastructure/networks/%1","/api/v1/infrastructure/networks/%1/server-groups","server_groups",Kind::Group},
-        {"/api/v1/infrastructure/server-groups/%1","/api/v1/infrastructure/server-groups/%1/servers","servers",Kind::Server},
-        {"/api/v1/infrastructure/servers/%1",nullptr,nullptr,Kind::Server}
-    };
-    return table[static_cast<int>(kind)];
+    switch(kind)
+    {
+    case Kind::DataCenter: return "data_center"_s;
+    case Kind::Network: return "network_zone"_s;
+    case Kind::Group: return "server_group"_s;
+    case Kind::Server: return "server"_s;
+    }
+    return {};
 }
 QString ruName(Kind kind)
 {
@@ -89,21 +85,6 @@ QString ruName(Kind kind)
     case Kind::Network: return "зону"_s;
     case Kind::Group: return "группу серверов"_s;
     case Kind::Server: return "сервер"_s;
-    }
-    return {};
-}
-QString cascadeQuestion(Kind kind,const QString& name)
-{
-    switch(kind)
-    {
-    case Kind::Server:
-        return "Удалить сервер \"%1\"?\nЭто действие необратимо."_s.arg(name);
-    case Kind::Group:
-        return "Удалить группу \"%1\" и ВСЕ серверы в ней?\n\nВсе серверы этой группы будут удалены безвозвратно."_s.arg(name);
-    case Kind::Network:
-        return "Удалить зону \"%1\", ВСЕ группы и ВСЕ серверы в ней?\n\nЭто действие удалит всю иерархию внутри зоны безвозвратно."_s.arg(name);
-    case Kind::DataCenter:
-        return "Удалить дата-центр \"%1\", ВСЕ зоны, ВСЕ группы и ВСЕ серверы?\n\nЭТО УДАЛИТ ВСЮ ИЕРАРХИЮ ВНУТРИ ДАТА-ЦЕНТРА БЕЗВОЗВРАТНО.\n\nПодтверждаете полное уничтожение?"_s.arg(name);
     }
     return {};
 }
@@ -472,7 +453,7 @@ bool InfrastructureManager::handleEventFilter(QObject *watched,QEvent *event)
     const Kind kind=static_cast<Kind>(item->data(0,KindRole).toInt());
     QMenu menu(m_window);
     QAction *del=menu.addAction("Удалить "+ruName(kind));
-    connect(del,&QAction::triggered,this,[this,kind,id,name](){deleteDirect(kind,id,name,true);});
+    connect(del,&QAction::triggered,this,[this,kind,id,name](){requestDeletion(kind,id,name);});
     if(kind==Kind::Server)
     {
         menu.addSeparator();
@@ -482,73 +463,11 @@ bool InfrastructureManager::handleEventFilter(QObject *watched,QEvent *event)
     menu.exec(ctx->globalPos());
     return true;
 }
-void InfrastructureManager::deleteDirect(Kind kind,const QString& id,const QString& name,bool confirm)
+void InfrastructureManager::requestDeletion(Kind kind,const QString& id,const QString& name)
 {
-    if(id.isEmpty()||!m_window)return;
-    if(confirm&&QMessageBox::question(m_window,"Удаление"_s,"Удалить %1 \"%2\"?\nЭто действие необратимо."_s.arg(ruName(kind),name),QMessageBox::Yes|QMessageBox::No)!=QMessageBox::Yes)return;
-    apiRequest("DELETE"_s,QString::fromLatin1(kindInfo(kind).deletePath).arg(id),[this](const ApiResult& r)
-               {
-                   if(!r.ok)showApiError(m_window,"Удаление"_s,r);
-                   refreshInfrastructureView();
-               });
-}
-void InfrastructureManager::deleteRecursive(Kind kind,const QString& id,const DoneCallback& done)
-{
-    const KindInfo& ki=kindInfo(kind);
-    auto removeSelf=[this,kind,id,done]()
-    {
-        apiRequest("DELETE"_s,QString::fromLatin1(kindInfo(kind).deletePath).arg(id),[id,done](const ApiResult& r)
-                   {
-                       done(r.ok,r.ok?QString():"%1 could not be deleted: %2"_s.arg(id,r.error));
-                   });
-    };
-    if(!ki.childrenPath)
-    {
-        removeSelf();
-        return;
-    }
-    apiRequest("GET"_s,QString::fromLatin1(ki.childrenPath).arg(id),[this,kind,id,done,removeSelf](const ApiResult& r)
-               {
-                   if(!r.ok)
-                   {
-                       done(false,"Could not list contents of %1: %2"_s.arg(id,r.error));
-                       return;
-                   }
-                   const KindInfo& info=kindInfo(kind);
-                   const QJsonArray items=r.object[QString::fromLatin1(info.childrenKey)].toArray();
-                   deleteEach(info.childKind,items,0,[done,removeSelf](bool ok,const QString& error)
-                              {
-                                  if(!ok)
-                                  {
-                                      done(false,error);
-                                      return;
-                                  }
-                                  removeSelf();
-                              });
-               });
-}
-void InfrastructureManager::deleteEach(Kind childKind,const QJsonArray& items,int index,const DoneCallback& done)
-{
-    if(index>=items.size())
-    {
-        done(true,QString());
-        return;
-    }
-    const QString id=publicIdOf(items.at(index).toObject());
-    if(id.isEmpty())
-    {
-        done(false,"An item in the list has no public_id.");
-        return;
-    }
-    deleteRecursive(childKind,id,[this,childKind,items,index,done](bool ok,const QString& error)
-                    {
-                        if(!ok)
-                        {
-                            done(false,error);
-                            return;
-                        }
-                        deleteEach(childKind,items,index+1,done);
-                    });
+    // Central deletes the object with everything inside it, completely or not
+    // at all, after the approval and the waiting period.
+    if(!id.isEmpty()&&m_window)ProtectedOperationDialog::open(m_api,{"infrastructure.archive"_s,objectType(kind),id,name},m_window);
 }
 void InfrastructureManager::deleteSelected()
 {
@@ -556,17 +475,7 @@ void InfrastructureManager::deleteSelected()
     const QList<QTreeWidgetItem*> selected=m_window->infrastructureTree->selectedItems();
     if(selected.isEmpty())return;
     const QTreeWidgetItem *item=selected.first();
-    const Kind kind=static_cast<Kind>(item->data(0,KindRole).toInt());
-    const QString id=item->data(0,PublicIdRole).toString();
-    const QString name=item->text(0);
-    if(id.isEmpty())return;
-    if(QMessageBox::question(m_window,"Каскадное удаление"_s,cascadeQuestion(kind,name),QMessageBox::Yes|QMessageBox::No)!=QMessageBox::Yes)return;
-    deleteRecursive(kind,id,[this,name](bool ok,const QString& error)
-                    {
-                        if(ok)QMessageBox::information(m_window,"Каскадное удаление"_s,"\"%1\" и всё внутри успешно удалено."_s.arg(name));
-                        else QMessageBox::critical(m_window,"Каскадное удаление"_s,error);
-                        refreshInfrastructureView();
-                    });
+    requestDeletion(static_cast<Kind>(item->data(0,KindRole).toInt()),item->data(0,PublicIdRole).toString(),item->text(0));
 }
 void InfrastructureManager::createDataCenter()
 {

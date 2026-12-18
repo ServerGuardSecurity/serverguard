@@ -14,7 +14,7 @@ class ApiClient;
 namespace Ui { class ManagedServerDialog; }
 
 // Owns everything related to the infrastructure tree:
-// loading, context menu, create dialogs and (cascade) deletion.
+// loading, context menu, create dialogs and the request for deletion.
 class InfrastructureManager final : public QObject
 {
 public:
@@ -42,7 +42,6 @@ public:
     };
 
     using ApiCallback = std::function<void(const ApiResult&)>;
-    using DoneCallback = std::function<void(bool, const QString&)>;
 
     explicit InfrastructureManager(MainWindow *window);
 
@@ -60,7 +59,7 @@ public:
     // together with its network and group when needed.
     void createLocalServer();
 
-    // Deletes the item selected in the tree together with everything inside it.
+    // Asks for the deletion of the selected item with everything inside it.
     void deleteSelected();
 
     ApiClient *api() const { return m_api; }
@@ -86,10 +85,7 @@ private:
     void ensureNode(int id, const QString& path, const QJsonObject& payload,
                     const std::function<void(int)>& next);
 
-    void deleteDirect(Kind kind, const QString& id, const QString& name, bool confirm);
-    void deleteRecursive(Kind kind, const QString& id, const DoneCallback& done);
-    void deleteEach(Kind childKind, const QJsonArray& items, int index,
-                    const DoneCallback& done);
+    void requestDeletion(Kind kind, const QString& id, const QString& name);
 
     MainWindow *m_window = nullptr;
     ApiClient *m_api = nullptr;

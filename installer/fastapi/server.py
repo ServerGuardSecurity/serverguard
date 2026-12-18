@@ -162,16 +162,10 @@ def register(data):
             cur.execute("SELECT id FROM users WHERE deleted_at IS NULL AND LOWER(email)=LOWER(%s) LIMIT 1", (email,))
             if cur.fetchone():
                 return {"success": False, "message": "Email already exists."}, 409
-            cur.execute("""INSERT INTO users(username,email,display_name,first_name,last_name,password_hash,
-                status,is_active,is_email_verified,is_super_admin,must_change_password,password_changed_at,
-                failed_login_count,created_at,updated_at)
-                VALUES(%s,%s,%s,%s,%s,%s,'active',TRUE,FALSE,TRUE,FALSE,NOW(),0,NOW(),NOW())
-                RETURNING id,public_id""", (username, email, f"{first} {last}", first, last, hashed))
+            # Works only while there has never been a Super Administrator.
+            cur.execute("SELECT id, public_id FROM sg_bootstrap_super_admin(%s,%s,%s,%s,%s)",
+                        (username, email, first, last, hashed))
             uid, pub = cur.fetchone()
-            cur.execute("""INSERT INTO audit_logs(actor_user_id,action,resource_type,resource_id,result,details,occurred_at)
-                VALUES(%s,%s,%s,%s,%s,%s::jsonb,NOW())""",
-                (uid, "initial_super_admin_registration", "user", str(uid), "success",
-                 json.dumps({"username": username, "email": email})))
     return {"success": True, "message": "Super Administrator registered successfully.",
             "administrator": {"id": uid, "public_id": str(pub), "username": username}}, 200
 

@@ -44,7 +44,7 @@ HTTPS_PORT = 8000
 
 # Third-party packages required by auth_api.py and the modules it imports
 # (network_monitor, infrastructure_api, viewer_api, admin_management_api,
-# connection_map, notifications).
+# connection_map, notifications, security_keys).
 # If one of those modules needs another library, add it here.
 # Versions the API was tested with. Change them deliberately, not by chance
 # on the day of the installation.
@@ -54,6 +54,7 @@ PYTHON_PACKAGES = [
     "psycopg[binary]==3.3.10",
     "argon2-cffi==25.1.0",
     "pydantic==2.14.4",
+    "fido2==2.3.0",
 ]
 
 IMPORT_CHECKS = {
@@ -62,6 +63,7 @@ IMPORT_CHECKS = {
     "psycopg": "import psycopg",
     "argon2": "import argon2",
     "pydantic": "import pydantic",
+    "fido2": "import fido2.server",
 }
 
 

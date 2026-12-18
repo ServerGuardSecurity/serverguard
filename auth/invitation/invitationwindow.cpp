@@ -3,6 +3,7 @@
 #include "changepassworddialog.h"
 #include "common/authsession.h"
 #include "common/certificatepinning.h"
+#include "super_admin/window/mainwindow.h"
 #include "viewer/viewerwindow.h"
 
 #include <QJsonDocument>
@@ -94,8 +95,6 @@ void InvitationWindow::verifyInvitation(const QString &token)
                        const QString username = admin.value("username").toString().trimmed();
                        if (username.isEmpty())
                            return setBusy(false, "Server did not return the username.");
-                       if (admin.value("role").toString().trimmed().toLower() != "viewer")
-                           return setBusy(false, "This invitation is not intended for a Viewer account.");
                        login(username);
                    },
                    QJsonObject{{"token", token}}, ApiClient::Auth::None);
@@ -110,15 +109,17 @@ void InvitationWindow::login(const QString &username)
                            return setBusy(false, response.error);
                        if (response.object.value("token").toString().isEmpty())
                            return setBusy(false, "Server did not return an authorization token.");
+                       const QJsonObject admin = response.object.value("administrator").toObject();
+                       const QString role = admin.value("role").toString().trimmed().toLower();
+                       if (role.isEmpty())
+                           return setBusy(false, "Server did not return the administrator role.");
 
                        AuthSession::instance().start(m_config, response.object);
-                       const bool mustChange = response.object.value("administrator").toObject()
-                                                   .value("must_change_password").toBool();
-                       if (!mustChange)
-                           return openViewer(username);
+                       if (!admin.value("must_change_password").toBool())
+                           return openMainWindow(role, username);
 
                        QDialog *dialog = ChangePasswordDialog::start(m_api, ui->m_passwordEdit->text(), this);
-                       connect(dialog, &QDialog::accepted, this, [this, username]() { openViewer(username); });
+                       connect(dialog, &QDialog::accepted, this, [this, role, username]() { openMainWindow(role, username); });
                        connect(dialog, &QDialog::rejected, this, [this]()
                                {
                                    AuthSession::instance().finish();
@@ -131,7 +132,7 @@ void InvitationWindow::login(const QString &username)
                    ApiClient::Auth::None);
 }
 
-void InvitationWindow::openViewer(const QString &username)
+void InvitationWindow::openMainWindow(const QString &role, const QString &username)
 {
     ui->m_passwordEdit->clear();
 
@@ -143,17 +144,22 @@ void InvitationWindow::openViewer(const QString &username)
                               QStringLiteral("You are signed in, but the Central configuration could not be saved:\n%1\n\n"
                                              "Automatic connection on the next launch may not work.").arg(error));
 
-    auto *viewer = new ViewerWindow(m_config, username);
-    viewer->setAttribute(Qt::WA_DeleteOnClose);
-    AuthSession::instance().bind(viewer);
-    connect(&AuthSession::instance(), &AuthSession::ended, viewer, [](const QString &reason)
+    // The same windows as after signing in (LoginWindow).
+    QWidget *mainWindow = nullptr;
+    if (role == QLatin1String("viewer"))
+        mainWindow = new ViewerWindow(m_config, username);
+    else
+        mainWindow = new MainWindow(m_config, username, QUrl(m_config.apiBaseUrl).host(), 22, QString());
+    mainWindow->setAttribute(Qt::WA_DeleteOnClose);
+    AuthSession::instance().bind(mainWindow);
+    connect(&AuthSession::instance(), &AuthSession::ended, mainWindow, [](const QString &reason)
             {
                 auto *box = new QMessageBox(QMessageBox::Warning, QStringLiteral("ServerGuard"), reason);
                 box->setAttribute(Qt::WA_DeleteOnClose);
                 box->setModal(false);
                 box->show();
             });
-    viewer->show();
+    mainWindow->show();
     close();
 }
 

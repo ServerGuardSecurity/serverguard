@@ -4,6 +4,11 @@
     cd /opt/serverguard/installer/fastapi
     .venv/bin/python migrate.py --check    # try everything, keep nothing
     .venv/bin/python migrate.py            # backup, then update
+    .venv/bin/python migrate.py --rollback # backup, then 1.7.0 -> 1.6.0
+
+Connects as the PostgreSQL superuser "postgres" through the local socket, which
+only root can do: the API's own role does not own the tables. The tests of
+--check run with the rights of the API.
 
 --check runs the migration and the new queries on the real database inside one
 transaction and then rolls it back. Other requests wait for that moment, as
@@ -14,7 +19,9 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import json
 import os
+import pwd
 import subprocess
 import sys
 import time
@@ -22,10 +29,14 @@ from datetime import datetime
 from pathlib import Path
 
 import psycopg
+from psycopg.rows import dict_row
 
 CONFIG_FILE = Path("/etc/serverguard/database.env")
 BACKUP_DIRECTORY = Path("/var/backups/serverguard")
-MIGRATIONS = [("1.5.0", "migration_1.5.0_notifications.sql"), ("1.6.0", "migration_1.6.0_security.sql")]
+APP_ROLE = "serverguard_app"
+MIGRATIONS = [("1.5.0", "migration_1.5.0_notifications.sql"), ("1.6.0", "migration_1.6.0_security.sql"),
+              ("1.7.0", "migration_1.7.0_protected_operations.sql")]
+ROLLBACK = ("1.7.0", "rollback_1.7.0.sql")
 
 
 class CheckFinished(Exception):
@@ -42,35 +53,63 @@ def load_config() -> dict[str, str]:
 
 
 def connect(config: dict[str, str]):
-    return psycopg.connect(
-        host=config["SERVERGUARD_DB_HOST"], port=int(config["SERVERGUARD_DB_PORT"]),
-        dbname=config["SERVERGUARD_DB_NAME"], user=config["SERVERGUARD_DB_USER"],
-        password=config["SERVERGUARD_DB_PASSWORD"], sslmode=config.get("SERVERGUARD_DB_SSLMODE", "disable"),
-        connect_timeout=5)
+    """As superuser: the server checks the system user at the other end of the socket."""
+    if config["SERVERGUARD_DB_USER"] != APP_ROLE:
+        raise RuntimeError(f"The API has to use the role {APP_ROLE}, not {config['SERVERGUARD_DB_USER']}.")
+    os.seteuid(pwd.getpwnam("postgres").pw_uid)
+    try:
+        return psycopg.connect(host="/var/run/postgresql", port=int(config["SERVERGUARD_DB_PORT"]),
+                               dbname=config["SERVERGUARD_DB_NAME"], user="postgres", connect_timeout=5)
+    finally:
+        os.seteuid(0)
 
 
 def backup(config: dict[str, str]) -> Path:
     BACKUP_DIRECTORY.mkdir(mode=0o700, parents=True, exist_ok=True)
     target = BACKUP_DIRECTORY / f"{config['SERVERGUARD_DB_NAME']}_{datetime.now():%Y-%m-%d_%H-%M-%S}.dump"
-    os.close(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
-    subprocess.run(
-        ["pg_dump", "--format=custom", "--file", str(target), "--host", config["SERVERGUARD_DB_HOST"],
-         "--port", config["SERVERGUARD_DB_PORT"], "--username", config["SERVERGUARD_DB_USER"],
-         config["SERVERGUARD_DB_NAME"]],
-        check=True, env={**os.environ, "PGPASSWORD": config["SERVERGUARD_DB_PASSWORD"]})
+    with open(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as output:
+        subprocess.run(["runuser", "-u", "postgres", "--", "pg_dump", "--format=custom", "--port",
+                        config["SERVERGUARD_DB_PORT"], config["SERVERGUARD_DB_NAME"]], check=True, stdout=output)
     return target
+
+
+def pending(cur) -> list[tuple[str, str]]:
+    """Migrations newer than the database. A fresh installation knows only its
+    own version, not the earlier ones it already contains."""
+    def number(version: str) -> tuple[int, ...]:
+        return tuple(int(part) for part in version.split("."))
+
+    cur.execute("SELECT version FROM schema_versions")
+    newest = max(number(row[0]) for row in cur.fetchall())
+    return [item for item in MIGRATIONS if number(item[0]) > newest]
 
 
 def apply(cur) -> list[str]:
     cur.execute("SET LOCAL lock_timeout = '15s'")  # do not hold up the API forever
-    cur.execute("SELECT version FROM schema_versions")
-    installed = {row[0] for row in cur.fetchall()}
-    applied = []
-    for version, name in MIGRATIONS:
-        if version not in installed:
-            cur.execute((Path(__file__).resolve().parent / name).read_text(encoding="utf-8"))
-            applied.append(version)
-    return applied
+    migrations = pending(cur)
+    for _, name in migrations:
+        cur.execute((Path(__file__).resolve().parent / name).read_text(encoding="utf-8"))
+    return [version for version, _ in migrations]
+
+
+def export_operations(cur, target: Path) -> None:
+    """The rollback removes these tables, so their contents are kept in a file."""
+    tables = ("protected_operations", "operation_approvals", "operation_history", "security_keys",
+              "security_key_models", "security_assertions", "protected_settings")
+    cur = cur.connection.cursor(row_factory=dict_row)
+    contents = {table: cur.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall() for table in tables}
+    with open(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as output:
+        json.dump(contents, output, ensure_ascii=False, indent=1,
+                  default=lambda value: value.hex() if isinstance(value, bytes) else str(value))
+
+
+def roll_back(cur, export_to: Path) -> None:
+    cur.execute("SET LOCAL lock_timeout = '15s'")
+    cur.execute("SELECT version FROM schema_versions ORDER BY id DESC LIMIT 1")
+    if cur.fetchone()[0] != ROLLBACK[0]:
+        raise RuntimeError(f"The database does not have version {ROLLBACK[0]}.")
+    export_operations(cur, export_to)
+    cur.execute((Path(__file__).resolve().parent / ROLLBACK[1]).read_text(encoding="utf-8"))
 
 
 class SharedConnection:
@@ -88,6 +127,7 @@ def self_check(connection) -> None:
     import admin_management_api
     import connection_map
     import notifications
+    import protected_operations
     import request_guard
     import sessions
     from fastapi import FastAPI
@@ -100,6 +140,7 @@ def self_check(connection) -> None:
         if row is None:
             raise RuntimeError("There is no active Super Administrator.")
         user = str(row[0])
+        cur.execute(f"SET LOCAL ROLE {APP_ROLE}")  # from here on with the rights of the API
 
     connection_map.ConnectionMap(connect_here).sweep()
     print("  connection map: ok")
@@ -124,6 +165,17 @@ def self_check(connection) -> None:
         cur.execute("INSERT INTO idempotency_keys (user_id, key) VALUES (%s, 'migrate.py --check')", (int(user),))
         request_guard.clean_up(cur)
     print("  sessions: ok")
+
+    protected_operations.OperationWorker(connect_here).run_once()
+    for table in ("data_centers", "network_zones", "server_groups", "servers", "audit_logs", "operation_history",
+                  "security_keys", "security_assertions"):
+        try:
+            with connection.transaction(), connection.cursor() as cur:
+                cur.execute(f"DELETE FROM {table}")
+        except psycopg.errors.InsufficientPrivilege:
+            continue
+        raise RuntimeError(f"The API can still delete from {table}.")
+    print("  protected operations: ok")
 
     app = FastAPI()
     worker = notifications.register_notification_routes(
@@ -184,8 +236,18 @@ def self_check(connection) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Update the ServerGuard Central database.")
     parser.add_argument("--check", action="store_true", help="try everything and keep nothing")
+    parser.add_argument("--rollback", action="store_true", help="return from 1.7.0 to 1.6.0")
     arguments = parser.parse_args()
     config = load_config()
+
+    if arguments.rollback:
+        print("Backup:", backup(config))
+        export_to = BACKUP_DIRECTORY / f"operations_{datetime.now():%Y-%m-%d_%H-%M-%S}.json"
+        with connect(config) as connection, connection.cursor() as cur:
+            roll_back(cur, export_to)
+        print("Operations saved:", export_to)
+        print("DONE. Install the API of version 1.6.0 now: this one does not work with the old database.")
+        return 0
 
     if arguments.check:
         try:
@@ -199,9 +261,8 @@ def main() -> int:
             return 0
 
     with connect(config) as connection, connection.cursor() as cur:
-        cur.execute("SELECT version FROM schema_versions")
-        installed = {row[0] for row in cur.fetchall()}
-    if all(version in installed for version, _ in MIGRATIONS):
+        up_to_date = not pending(cur)
+    if up_to_date:
         print("The database is already up to date.")
         return 0
     print("Backup:", backup(config))

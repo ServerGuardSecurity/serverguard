@@ -22,7 +22,7 @@ private:
     bool mayReplaceConfiguration();
     void verifyInvitation(const QString &token);
     void login(const QString &username);
-    void openViewer(const QString &username);
+    void openMainWindow(const QString &role, const QString &username);
     void setBusy(bool busy, const QString &message = QString());
 
     Ui::InvitationWindow *ui;

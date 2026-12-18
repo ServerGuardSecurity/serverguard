@@ -1,7 +1,7 @@
 
 cmake_minimum_required(VERSION 3.21)
 
-project(Server VERSION 1.1.0 LANGUAGES CXX)
+project(Server VERSION 1.2.0 LANGUAGES CXX)
 
 # ==================================================
 # GENERAL SETTINGS
@@ -171,6 +171,18 @@ qt_add_executable(Server WIN32
     super_admin/access/administratorsview.h
 
     # --------------------------------------------------
+    # Administrator: Operations page (protected operations, security keys)
+    # --------------------------------------------------
+
+    super_admin/operations/operationsview.cpp
+    super_admin/operations/operationsview.h
+    super_admin/operations/operationtexts.h
+    super_admin/operations/protectedoperationdialog.cpp
+    super_admin/operations/protectedoperationdialog.h
+    super_admin/operations/securitykeysview.cpp
+    super_admin/operations/securitykeysview.h
+
+    # --------------------------------------------------
     # Viewer
     # --------------------------------------------------
 
@@ -230,6 +242,9 @@ qt_add_executable(Server WIN32
     common/installerpath.h
     common/secureconfig.cpp
     common/secureconfig.h
+    common/securitykey.cpp
+    common/securitykey.h
+    common/securitykeydevice.cpp
     common/serverdata.h
     common/sessionsview.cpp
     common/sessionsview.h
@@ -294,6 +309,27 @@ if(MINGW)
         -Wall
         -Wextra
     )
+
+endif()
+
+# ==================================================
+# TESTS (off by default, see tests/operations_test.cpp)
+# ==================================================
+
+option(SERVERGUARD_TESTS "Build the tests of the windows" OFF)
+
+if(SERVERGUARD_TESTS)
+
+    # The same program with another main() and without a real security key.
+    get_target_property(SERVERGUARD_TEST_SOURCES Server SOURCES)
+    list(FILTER SERVERGUARD_TEST_SOURCES EXCLUDE REGEX "(^|/)(main|securitykeydevice)\\.cpp$")
+
+    qt_add_executable(operations_test tests/operations_test.cpp ${SERVERGUARD_TEST_SOURCES})
+    target_include_directories(operations_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}" "${VCPKG_INSTALLED_DIR}/include")
+    target_link_libraries(operations_test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network ssh OpenSSL::SSL OpenSSL::Crypto Crypt32)
+    target_compile_definitions(operations_test PRIVATE SERVERGUARD_VERSION="${PROJECT_VERSION}")
 
 endif()
 

@@ -5,6 +5,7 @@
 #include "administratorsview.h"
 #include "common/uistrings.h"
 #include "super_admin/assets/InfrastructureManager.h"
+#include "super_admin/operations/protectedoperationdialog.h"
 
 #include <QAbstractItemView>
 #include <QApplication>
@@ -779,7 +780,6 @@ void AdministratorManager::showCreateDialog(
 
     const char* const roles[][2] =
         {
-            {"Super Administrator", "super_admin"},
             {"Infrastructure Administrator", "infrastructure_admin"},
             {"Security Administrator", "security_admin"},
             {"OT Administrator", "ot_admin"},
@@ -821,20 +821,14 @@ void AdministratorManager::showCreateDialog(
             "Choose which infrastructure objects this administrator can access.",
             accessCard)->parentWidget());
 
-    auto* fullAccessBox = new QCheckBox(
-        "Grant full infrastructure access",
-        accessCard);
-
-    fullAccessBox->setMinimumHeight(28);
-
     auto* fullAccessHint = new QLabel(
-        "When enabled, the administrator receives access to all data centers, zones, groups and servers.",
+        "Full access and the Super Administrator role are given later, when the person has registered: "
+        "open the administrator in Access. Both need your security key.",
         accessCard);
 
     fullAccessHint->setObjectName("hintLabel");
     fullAccessHint->setWordWrap(true);
 
-    accessLayout->addWidget(fullAccessBox);
     accessLayout->addWidget(fullAccessHint);
 
     auto* treeCaption = new QLabel(
@@ -876,62 +870,6 @@ void AdministratorManager::showCreateDialog(
 
     scroll->setWidget(content);
     rootLayout->addWidget(scroll, 1);
-
-    // ------------------------------------------------------------
-    // Access state
-    // ------------------------------------------------------------
-
-    bool forcedBySuperAdmin = false;
-
-    auto updateTreeState = [fullAccessBox, tree]()
-    {
-        tree->setEnabled(!fullAccessBox->isChecked());
-    };
-
-    auto updateRoleState = [
-                               roleBox,
-                               fullAccessBox,
-                               updateTreeState,
-                               &forcedBySuperAdmin]()
-    {
-        const bool isSuperAdmin =
-            roleBox->currentData().toString() == "super_admin";
-
-        if (isSuperAdmin)
-        {
-            fullAccessBox->setChecked(true);
-            forcedBySuperAdmin = true;
-        }
-        else if (forcedBySuperAdmin)
-        {
-            fullAccessBox->setChecked(false);
-            forcedBySuperAdmin = false;
-        }
-
-        fullAccessBox->setEnabled(!isSuperAdmin);
-
-        updateTreeState();
-    };
-
-    connect(
-        fullAccessBox,
-        &QCheckBox::toggled,
-        &dialog,
-        [updateTreeState]()
-        {
-            updateTreeState();
-        });
-
-    connect(
-        roleBox,
-        QOverload<int>::of(&QComboBox::currentIndexChanged),
-        &dialog,
-        [updateRoleState](int)
-        {
-            updateRoleState();
-        });
-
-    updateRoleState();
 
     // ------------------------------------------------------------
     // Footer
@@ -1008,27 +946,17 @@ void AdministratorManager::showCreateDialog(
 
     QJsonArray grants;
 
-    if (fullAccessBox->isChecked())
-    {
-        grants.append(QJsonObject{
-            {"scope"_s, "global"_s}
-        });
-    }
-    else
-    {
-        for (int i = 0; i < tree->topLevelItemCount(); ++i)
-            collectGrants(tree->topLevelItem(i), grants);
+    for (int i = 0; i < tree->topLevelItemCount(); ++i)
+        collectGrants(tree->topLevelItem(i), grants);
 
-        if (grants.isEmpty())
-        {
-            QMessageBox::warning(
-                dialogParent_,
-                "Create administrator",
-                "Select at least one data center, zone, group or server, "
-                "or enable full access.");
+    if (grants.isEmpty())
+    {
+        QMessageBox::warning(
+            dialogParent_,
+            "Create administrator",
+            "Select at least one data center, zone, group or server.");
 
-            return;
-        }
+        return;
     }
 
     const QJsonObject payload
@@ -1703,7 +1631,14 @@ void AdministratorManager::showDetailDialog(
             "Super Administrator always has full access.");
     }
 
+    auto* promoteButton = new QPushButton(
+        "Make Super Administrator",
+        &dialog);
+
+    promoteButton->setVisible(!isSuperAdmin);
+
     footer->addWidget(deleteButton);
+    footer->addWidget(promoteButton);
     footer->addStretch(1);
     footer->addWidget(sessionsButton);
     footer->addWidget(editButton);
@@ -1721,6 +1656,26 @@ void AdministratorManager::showDetailDialog(
     QPointer<QWidget> parentWidget = dialogParent_;
     QPointer<QDialog> detailsDialog(&dialog);
 
+    // Central carries these out after the approval and the waiting period.
+    const auto requestOperation = [self, detailsDialog, publicId, fullName](const QString& action)
+    {
+        if (self && detailsDialog
+            && ProtectedOperationDialog::open(
+                self->infrastructure_->api(),
+                {action, "administrator"_s, publicId, fullName},
+                detailsDialog)
+            && detailsDialog)
+        {
+            detailsDialog->done(QDialog::Accepted);
+        }
+    };
+
+    connect(
+        promoteButton,
+        &QPushButton::clicked,
+        &dialog,
+        [requestOperation]() { requestOperation("administrator.promote_super"_s); });
+
     // ------------------------------------------------------------
     // Edit access
     // ------------------------------------------------------------
@@ -1735,7 +1690,9 @@ void AdministratorManager::showDetailDialog(
          administrator,
          dataCenters,
          unassignedZones,
-         publicId]()
+         publicId,
+         fullAccess,
+         requestOperation]()
         {
             if (!self || !detailsDialog)
                 return;
@@ -1748,6 +1705,13 @@ void AdministratorManager::showDetailDialog(
                     unassignedZones,
                     newGrants))
             {
+                return;
+            }
+
+            if (newGrants.first().toObject().value("scope"_s).toString() == "global")
+            {
+                if (!fullAccess)
+                    requestOperation("administrator.grant_global"_s);
                 return;
             }
 
@@ -1797,59 +1761,7 @@ void AdministratorManager::showDetailDialog(
         deleteButton,
         &QPushButton::clicked,
         &dialog,
-        [self,
-         parentWidget,
-         detailsDialog,
-         publicId,
-         fullName]()
-        {
-            if (!self || !detailsDialog)
-                return;
-
-            const auto answer = QMessageBox::question(
-                parentWidget,
-                "Delete administrator",
-                "Delete administrator \"" + fullName + "\"?\n\n"
-                                                       "Their access will be removed and active sessions revoked. "
-                                                       "The login and email will become available again.",
-                QMessageBox::Yes | QMessageBox::No,
-                QMessageBox::No);
-
-            if (answer != QMessageBox::Yes)
-                return;
-
-            self->infrastructure_->apiRequest(
-                "POST"_s,
-                "/api/v1/admin/administrators/"_s
-                    + publicId
-                    + "/delete"_s,
-                [self, parentWidget, detailsDialog](
-                    const InfrastructureManager::ApiResult& result)
-                {
-                    if (!result.ok)
-                    {
-                        QMessageBox::warning(
-                            parentWidget,
-                            "Delete administrator",
-                            "Could not delete administrator.\n\n"
-                                + result.error);
-
-                        return;
-                    }
-
-                    if (self)
-                        self->refreshAdministrators();
-
-                    if (detailsDialog)
-                        detailsDialog->done(QDialog::Accepted);
-
-                    QMessageBox::information(
-                        parentWidget,
-                        "Delete administrator",
-                        "Administrator deleted.");
-                },
-                QJsonObject());
-        });
+        [requestOperation]() { requestOperation("administrator.delete"_s); });
 
     dialog.exec();
 }
@@ -1922,7 +1834,7 @@ bool AdministratorManager::showAccessDialog(
         accessCard);
 
     auto* fullAccessHint = new QLabel(
-        "Full access includes every data center, zone, group and server.",
+        "Full access includes every data center, zone, group and server. Giving it needs your security key.",
         accessCard);
 
     fullAccessHint->setObjectName("hintLabel");

@@ -191,7 +191,7 @@ void ApiClient::askPassword(const Request& request, Response refused, const QStr
     asking = true;
     QString password = QInputDialog::getText(
         QApplication::activeWindow(), QStringLiteral("Подтверждение действия"),
-        hint + QStringLiteral("Это действие нельзя отменить. Введите пароль своей учётной записи ServerGuard:"),
+        hint + QStringLiteral("Введите пароль своей учётной записи ServerGuard:"),
         QLineEdit::Password, QString(), &accepted);
     asking = false;
     if (!self)

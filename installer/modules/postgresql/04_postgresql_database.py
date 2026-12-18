@@ -5,7 +5,7 @@
 ServerGuard Central - PostgreSQL Database Setup
 
 Installer module version: 1.0.1
-Database schema baseline: 1.6.0
+Database schema baseline: 1.7.0
 Target: Ubuntu 22.04+ / PostgreSQL 14+
 
 This is a fresh-install installer, not a database migration runner.
@@ -14,11 +14,10 @@ Responsibilities:
     1. Verify PostgreSQL installation, service and version.
     2. Create the ServerGuard application role when absent.
     3. Create the database when absent.
-    4. Ensure the application role owns the database and public schema.
-    5. Execute schema.sql as serverguard_app, so created objects have
-       the application role as their owner.
-    6. Configure default privileges for future objects created by
-       serverguard_app.
+    4. Execute schema.sql as postgres. It creates the roles that own the
+       schema (serverguard_owner) and the audit log (serverguard_audit).
+    5. Check that the application role owns nothing.
+    6. Give the application role no rights beyond those in schema.sql.
     7. Verify the complete baseline schema and application connection.
     8. Save database connection settings securely after success.
 
@@ -58,10 +57,11 @@ from pathlib import Path
 
 MODULE_NAME = "SERVERGUARD POSTGRESQL DATABASE SETUP"
 MODULE_VERSION = "1.0.1"
-EXPECTED_SCHEMA_VERSION = "1.6.0"
+EXPECTED_SCHEMA_VERSION = "1.7.0"
 
 DATABASE_NAME = "serverguard_central"
 DATABASE_USER = "serverguard_app"
+DATABASE_OWNER = "serverguard_owner"
 
 DATABASE_HOST = "127.0.0.1"
 DATABASE_PORT = 5432
@@ -118,6 +118,16 @@ REQUIRED_TABLES = {
     "notification_deliveries",
     "notification_preferences",
     "idempotency_keys",
+    "operation_policies",
+    "protected_settings",
+    "retention_policies",
+    "security_keys",
+    "security_key_models",
+    "security_assertions",
+    "security_challenges",
+    "protected_operations",
+    "operation_approvals",
+    "operation_history",
 }
 
 
@@ -452,38 +462,23 @@ def create_database():
 
     database_sql = """
     CREATE DATABASE {database}
-        OWNER {owner}
         ENCODING 'UTF8'
         TEMPLATE template0;
     """.format(
         database=sql_identifier(DATABASE_NAME),
-        owner=sql_identifier(DATABASE_USER),
     )
     run_as_postgres(["-d", "postgres"], input_text=database_sql)
     logger.info("[OK] Database created.")
     return True
 
 
-def configure_database_permissions():
-    logger.info("Configuring database ownership and permissions...")
-
-    database_sql = """
-    ALTER DATABASE {database} OWNER TO {owner};
-    GRANT CONNECT, TEMPORARY ON DATABASE {database} TO {owner};
-    ALTER DATABASE {database} SET timezone TO 'UTC';
-    """.format(
-        database=sql_identifier(DATABASE_NAME),
-        owner=sql_identifier(DATABASE_USER),
+def configure_database():
+    run_as_postgres(
+        ["-d", "postgres"],
+        input_text="ALTER DATABASE {} SET timezone TO 'UTC';".format(
+            sql_identifier(DATABASE_NAME)
+        ),
     )
-    run_as_postgres(["-d", "postgres"], input_text=database_sql)
-
-    schema_sql = """
-    ALTER SCHEMA public OWNER TO {owner};
-    GRANT USAGE, CREATE ON SCHEMA public TO {owner};
-    """.format(owner=sql_identifier(DATABASE_USER))
-    run_as_postgres(["-d", DATABASE_NAME], input_text=schema_sql)
-
-    logger.info("[OK] Database and public schema ownership configured.")
 
 
 def public_table_count():
@@ -509,7 +504,7 @@ def refuse_nonempty_database_for_fresh_install():
             "Refusing to apply the initial-install schema to a database "
             "that already contains {} public tables. No tables or data "
             "were deleted. Run this module with --verify for an existing "
-            "1.6.0 installation, or use the separate migration mechanism "
+            "1.7.0 installation, or use the separate migration mechanism "
             "for an older installation.".format(count)
         )
 
@@ -612,46 +607,20 @@ def validate_sql_file():
     logger.info("[OK] SQL schema found: %s", SQL_FILE)
 
 
-def install_schema(password):
+def install_schema():
     logger.info("=" * 72)
-    logger.info("Installing ServerGuard schema as '%s'...", DATABASE_USER)
+    logger.info("Installing the ServerGuard schema...")
     logger.info("=" * 72)
 
     validate_sql_file()
 
-    # Objects created by schema.sql are owned by serverguard_app, not postgres.
-    run_as_application(
-        ["-f", str(SQL_FILE)],
-        password=password,
-    )
-    logger.info("[OK] SQL schema executed successfully.")
-
-
-def configure_schema_object_permissions():
-    """
-    Set default privileges for future objects created by serverguard_app.
-    The schema itself is installed as serverguard_app, so ownership is
-    consistent. This does not grant the application role superuser rights.
-    """
-    logger.info("Configuring application default object privileges...")
-
-    permissions_sql = """
-    ALTER DEFAULT PRIVILEGES
-        FOR ROLE {role}
-        IN SCHEMA public
-        GRANT ALL PRIVILEGES ON TABLES TO {role};
-
-    ALTER DEFAULT PRIVILEGES
-        FOR ROLE {role}
-        IN SCHEMA public
-        GRANT ALL PRIVILEGES ON SEQUENCES TO {role};
-    """.format(role=sql_identifier(DATABASE_USER))
-
+    # Through stdin: the postgres user may not be able to read the file.
+    # schema.sql itself decides who owns what and what the API may do.
     run_as_postgres(
         ["-d", DATABASE_NAME],
-        input_text=permissions_sql,
+        input_text=SQL_FILE.read_text(encoding="utf-8"),
     )
-    logger.info("[OK] Default object privileges configured.")
+    logger.info("[OK] SQL schema executed successfully.")
 
 
 # ============================================================================
@@ -667,10 +636,10 @@ def verify_database_owner():
         """.format(sql_literal(DATABASE_NAME))
     )
 
-    if owner != DATABASE_USER:
+    if owner != DATABASE_OWNER:
         raise RuntimeError(
             "Incorrect database owner. Expected '{}', got '{}'.".format(
-                DATABASE_USER, owner
+                DATABASE_OWNER, owner
             )
         )
 
@@ -687,14 +656,33 @@ def verify_public_schema_owner():
         database=DATABASE_NAME,
     )
 
-    if owner != DATABASE_USER:
+    if owner != DATABASE_OWNER:
         raise RuntimeError(
             "Incorrect public schema owner. Expected '{}', got '{}'.".format(
-                DATABASE_USER, owner
+                DATABASE_OWNER, owner
             )
         )
 
     logger.info("[OK] Public schema owner verified.")
+
+
+def verify_application_owns_nothing():
+    result = postgres_query(
+        """
+        SELECT (SELECT COUNT(*) FROM pg_class WHERE relowner = r.oid)
+             + (SELECT COUNT(*) FROM pg_auth_members WHERE member = r.oid)
+             + (CASE WHEN r.rolsuper THEN 1 ELSE 0 END)
+        FROM pg_roles r WHERE r.rolname = {};
+        """.format(sql_literal(DATABASE_USER)),
+        database=DATABASE_NAME,
+    )
+    if result != "0":
+        raise RuntimeError(
+            "Role '{}' must not own tables, be a superuser or belong to "
+            "other roles.".format(DATABASE_USER)
+        )
+
+    logger.info("[OK] The application role owns nothing.")
 
 
 def verify_required_tables():
@@ -789,6 +777,7 @@ def verify_application_connection(password):
 def verify_installation(password):
     verify_database_owner()
     verify_public_schema_owner()
+    verify_application_owns_nothing()
     verify_required_tables()
     verify_schema_version()
     verify_application_connection(password)
@@ -810,13 +799,12 @@ def install():
     password = prepare_database_password()
 
     create_database()
-    configure_database_permissions()
 
     # Never replay a baseline on a non-empty database.
     refuse_nonempty_database_for_fresh_install()
+    configure_database()
 
-    install_schema(password)
-    configure_schema_object_permissions()
+    install_schema()
 
     # Verify before writing the application configuration file.
     verify_installation(password)

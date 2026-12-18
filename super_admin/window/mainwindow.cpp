@@ -20,6 +20,8 @@
 #include "super_admin/assets/assetsview.h"
 #include "super_admin/assets/installagent.h"
 #include "super_admin/access/administratormanager.h"
+#include "super_admin/operations/operationsview.h"
+#include "super_admin/operations/securitykeysview.h"
 
 #include <libssh/libssh.h>
 #include <libssh/sftp.h>
@@ -39,6 +41,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QTabWidget>
 #include <QThread>
 #include <QTimer>
 #include <QTreeWidget>
@@ -410,6 +413,28 @@ void MainWindow::setupUi()
         QUrl(apiBaseUrl).host(), ui->mapPage);
     ui->mapPageLayout->addWidget(connectionMap, 1);
 
+    auto* operations = new OperationsView(manager->api());
+    operations->onExecuted = [this]()
+    {
+        infrastructureManager->refreshInfrastructureView();
+        administratorManager->refreshAdministrators();
+    };
+    auto* operationTabs = new QTabWidget(ui->operationsPage);
+    operationTabs->addTab(operations, "Операции"_s);
+    const int keysTab = operationTabs->addTab(new SecurityKeysView(manager->api()), "Ключи безопасности"_s);
+    operationTabs->setTabVisible(keysTab, false);
+    // Keys are not required yet. The page appears once Central can register them.
+    connect(ui->operationsButton, &QPushButton::clicked, operationTabs, [manager, operationTabs, keysTab]()
+            {
+                manager->api()->request("GET", "/api/v1/security-keys"_s,
+                                        [tabs = QPointer<QTabWidget>(operationTabs), keysTab](const ApiClient::Response& response)
+                                        {
+                                            if (tabs && response.ok)
+                                                tabs->setTabVisible(keysTab, response.object.value("available"_s).toBool());
+                                        });
+            });
+    ui->operationsPageLayout->addWidget(operationTabs);
+
     ui->settingsPageText->setText(
         "Компьютеры, на которых выполнен вход под вашей учётной записью. "
         "Если вы не узнаёте сеанс, завершите его и смените пароль."_s);
@@ -434,6 +459,7 @@ void MainWindow::connectNavigation()
                               {ui->networkButton, ui->networkPage},
                               {ui->mapButton, ui->mapPage},
                               {ui->accessButton, ui->accessPage},
+                              {ui->operationsButton, ui->operationsPage},
                               {ui->settingsButton, ui->settingsPage},
                               };
 
