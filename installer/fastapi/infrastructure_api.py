@@ -178,6 +178,7 @@ SECURITY_EVENT_TYPES: dict[str, tuple[str, str]] = {
     "ssh_login_success": ("info", "Вход по SSH"),
     "ssh_login_failed": ("low", "Неудачный вход по SSH"),
     "agent_settings_changed": ("info", "Изменены настройки агента"),
+    "agent_revoked": ("high", "Доступ агента отозван"),
 }
 # From this many failures in one report the event looks like a brute force.
 FAILED_LOGIN_WARNING_ATTEMPTS = 10
@@ -292,11 +293,13 @@ class Access:
         vis_dc: set[int] | None = None,
         vis_zone: set[int] | None = None,
         vis_group: set[int] | None = None,
+        is_super: bool = False,
     ):
         self.user_id = user_id
         self.username = username
         self.permissions = permissions
         self.full = full
+        self.is_super = is_super
         self.acc_dc = acc_dc or set()
         self.acc_zone = acc_zone or set()
         self.acc_group = acc_group or set()
@@ -354,7 +357,7 @@ def build_access(cur, user_id: int, username: str, is_super_admin: bool) -> Acce
 
     full = is_super_admin or any(scope == "global" for scope, _ in grants)
     if full:
-        return Access(user_id, username, permissions, full=True)
+        return Access(user_id, username, permissions, full=True, is_super=is_super_admin)
 
     # Load the (id-only) infrastructure tree and resolve the grants.
     cur.execute("SELECT id FROM data_centers WHERE deleted_at IS NULL")
@@ -430,6 +433,7 @@ def register_infrastructure_routes(
     get_database_connection: Callable[[], Any],
     verify_token: Callable[[str | None], Any],
     require_super_admin: Callable[[str | None], tuple[Any, Any]] | None = None,
+    certificate_pins: Callable[[], dict[str, Any]] | None = None,
 ):
     """Register infrastructure CRUD and server-agent routes on the main app.
 
@@ -473,15 +477,23 @@ def register_infrastructure_routes(
 
         return access, None
 
-    def resolve_org(cur, requested: int | None) -> int | None:
-        if requested is not None:
-            cur.execute(
-                "SELECT id FROM organizations WHERE id=%s AND deleted_at IS NULL AND status='active'",
-                (requested,),
-            )
-            row = cur.fetchone()
-            return row[0] if row else None
+    def resolve_org(cur, requested: int | None, access: Access) -> int | None:
+        """Organization of a new object; None if the caller may not use it.
+
+        The number comes from the client, so it proves nothing: without
+        membership only the main organization can be used.
+        """
         cur.execute("SELECT id FROM organizations WHERE deleted_at IS NULL AND status='active' ORDER BY id LIMIT 1")
+        row = cur.fetchone()
+        main = row[0] if row else None
+        if requested is None or requested == main:
+            return main
+        cur.execute(
+            """SELECT o.id FROM organizations o WHERE o.id=%s AND o.deleted_at IS NULL AND o.status='active'
+               AND (%s OR EXISTS (SELECT 1 FROM organization_members m WHERE m.organization_id=o.id
+                                  AND m.user_id=%s AND m.membership_status='active'))""",
+            (requested, access.is_super, access.user_id),
+        )
         row = cur.fetchone()
         return row[0] if row else None
 
@@ -599,7 +611,7 @@ def register_infrastructure_routes(
         return {"success": True, "servers": [_json_server(r) for r in rows]}
 
     @app.get("/api/v1/infrastructure/servers/{server_public_id}/telemetry")
-    def get_server_telemetry(server_public_id: str, authorization: str | None = Header(default=None)):
+    def get_server_telemetry(server_public_id: UUID, authorization: str | None = Header(default=None)):
         access, denied = authorize(authorization, "view")
         if denied: return denied
         with get_database_connection() as conn, conn.cursor() as cur:
@@ -626,8 +638,8 @@ def register_infrastructure_routes(
         if not access.full:
             return _error(403, "Only administrators with full access may create data centers.")
         with get_database_connection() as conn, conn.cursor() as cur:
-            organization_id = resolve_org(cur, data.organization_id)
-            if organization_id is None: return _error(400, "Active organization was not found.")
+            organization_id = resolve_org(cur, data.organization_id, access)
+            if organization_id is None: return _error(403, "You do not have access to this organization.")
             cur.execute("""INSERT INTO data_centers
                 (organization_id, name, code, description, location, country_code, timezone)
                 VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING public_id, id""",
@@ -643,8 +655,8 @@ def register_infrastructure_routes(
         if not access.dc_ok(data.data_center_id):
             return _error(403, "You do not have access to this data center.")
         with get_database_connection() as conn, conn.cursor() as cur:
-            organization_id = resolve_org(cur, data.organization_id)
-            if organization_id is None: return _error(400, "Active organization was not found.")
+            organization_id = resolve_org(cur, data.organization_id, access)
+            if organization_id is None: return _error(403, "You do not have access to this organization.")
             cur.execute("SELECT 1 FROM data_centers WHERE id=%s AND organization_id=%s AND deleted_at IS NULL",
                         (data.data_center_id, organization_id))
             if cur.fetchone() is None: return _error(400, "Data center does not belong to the organization.")
@@ -664,8 +676,8 @@ def register_infrastructure_routes(
         if not access.zone_ok(data.network_zone_id):
             return _error(403, "You do not have access to this network zone.")
         with get_database_connection() as conn, conn.cursor() as cur:
-            organization_id = resolve_org(cur, data.organization_id)
-            if organization_id is None: return _error(400, "Active organization was not found.")
+            organization_id = resolve_org(cur, data.organization_id, access)
+            if organization_id is None: return _error(403, "You do not have access to this organization.")
             cur.execute("SELECT 1 FROM data_centers WHERE id=%s AND organization_id=%s AND deleted_at IS NULL",
                         (data.data_center_id, organization_id))
             if cur.fetchone() is None: return _error(400, "Data center does not belong to the organization.")
@@ -696,8 +708,8 @@ def register_infrastructure_routes(
         except ValueError:
             return _error(422, "Invalid server IP address.")
         with get_database_connection() as conn, conn.cursor() as cur:
-            organization_id = resolve_org(cur, data.organization_id)
-            if organization_id is None: return _error(400, "Active organization was not found.")
+            organization_id = resolve_org(cur, data.organization_id, access)
+            if organization_id is None: return _error(403, "You do not have access to this organization.")
             cur.execute("SELECT 1 FROM data_centers WHERE id=%s AND organization_id=%s AND deleted_at IS NULL",
                         (data.data_center_id, organization_id))
             if cur.fetchone() is None: return _error(400, "Data center does not belong to the organization.")
@@ -747,7 +759,7 @@ def register_infrastructure_routes(
     # ======================================================================
 
     @app.post("/api/v1/infrastructure/servers/{server_public_id}/enrollment")
-    def renew_enrollment(server_public_id: str, authorization: str | None = Header(default=None)):
+    def renew_enrollment(server_public_id: UUID, authorization: str | None = Header(default=None)):
         access, denied = authorize(authorization, "operate")
         if denied: return denied
         raw_token = secrets.token_urlsafe(32)
@@ -769,7 +781,7 @@ def register_infrastructure_routes(
     # Agent control (role: view to look, manage to change)
     # ======================================================================
 
-    def load_agent(cur, access: Access, server_public_id: str, lock: bool = False):
+    def load_agent(cur, access: Access, server_public_id: UUID, lock: bool = False):
         """Return (agent row, None) or (None, error response)."""
         cur.execute("SELECT id, organization_id FROM servers WHERE public_id=%s AND deleted_at IS NULL",
                     (server_public_id,))
@@ -849,6 +861,26 @@ def register_infrastructure_routes(
                  Jsonb({"username": access.username, "changes": requested})))
             return {"success": True, "agent": agent_view(agent, access)}
 
+    @app.post("/api/v1/infrastructure/servers/{server_public_id}/agent/revoke")
+    def revoke_agent(server_public_id: UUID, authorization: str | None = Header(default=None)):
+        """End the trust in one agent. It works again only after a new installation."""
+        access, denied = authorize(authorization, "manage")
+        if denied: return denied
+        with get_database_connection() as conn, conn.cursor() as cur:
+            agent, failed = load_agent(cur, access, str(server_public_id), lock=True)
+            if failed: return failed
+            cur.execute("""UPDATE server_agents SET agent_status='revoked', agent_token_hash=NULL,
+                         metadata=metadata - 'next_token_hash', updated_at=NOW() WHERE id=%s""", (agent["id"],))
+            cur.execute("""UPDATE server_agent_enrollment_tokens SET revoked_at=NOW()
+                         WHERE server_id=%s AND used_at IS NULL AND revoked_at IS NULL""", (agent["server_id"],))
+            cur.execute("UPDATE servers SET status='offline', updated_at=NOW() WHERE id=%s", (agent["server_id"],))
+            cur.execute("""INSERT INTO security_events
+                (organization_id, user_id, server_id, agent_id, event_type, severity, source, title, details)
+                VALUES (%s,%s,%s,%s,'agent_revoked','high','central',%s,%s)""",
+                (agent["organization_id"], access.user_id, agent["server_id"], agent["id"],
+                 SECURITY_EVENT_TYPES["agent_revoked"][1], Jsonb({"username": access.username})))
+        return {"success": True, "message": "The agent was revoked."}
+
     # ======================================================================
     # Agent-facing routes (authenticated by the agent token, not by admins)
     # ======================================================================
@@ -857,10 +889,17 @@ def register_infrastructure_routes(
         if not authorization: return None
         scheme, _, raw = authorization.partition(" ")
         if scheme.lower() != "bearer" or not raw: return None
-        cur.execute("""SELECT a.id, a.server_id FROM server_agents a
-                     WHERE a.agent_token_hash=%s AND a.agent_status NOT IN ('disabled','revoked')""",
-                    (_sha256(raw),))
-        return cur.fetchone()
+        presented = _sha256(raw)
+        cur.execute("""SELECT a.id, a.server_id, a.agent_token_hash IS DISTINCT FROM %(hash)s FROM server_agents a
+                     WHERE (a.agent_token_hash=%(hash)s OR a.metadata->>'next_token_hash'=%(hash)s)
+                       AND a.agent_status NOT IN ('disabled','revoked')""", {"hash": presented})
+        agent = cur.fetchone()
+        if not agent: return None
+        if agent[2]:
+            # First use of a renewed token proves that the agent has saved it: the old one ends here.
+            cur.execute("""UPDATE server_agents SET agent_token_hash=%s, metadata=metadata - 'next_token_hash',
+                         updated_at=NOW() WHERE id=%s""", (presented, agent[0]))
+        return agent[:2]
 
     # Controller hierarchy, connection states and the map (connection_map.py).
     connections = register_connection_map_routes(
@@ -883,12 +922,24 @@ def register_infrastructure_routes(
             if not agent: return _error(409, "Agent record does not exist for this server.")
             cur.execute("""UPDATE server_agent_enrollment_tokens SET used_at=NOW() WHERE id=%s""", (enrollment_id,))
             cur.execute("""UPDATE server_agents SET agent_token_hash=%s, agent_status='active',
-                         agent_version=%s, registered_at=NOW(), last_heartbeat_at=NOW(),
+                         metadata=metadata - 'next_token_hash', agent_version=%s, registered_at=NOW(), last_heartbeat_at=NOW(),
                          updated_at=NOW() WHERE id=%s""", (_sha256(agent_token), data.agent_version, agent[0]))
             cur.execute("""UPDATE servers SET status='online', hostname=COALESCE(%s, hostname),
                          last_seen_at=NOW(), updated_at=NOW() WHERE id=%s""", (data.hostname, server_id))
         return {"success": True, "agent_token": agent_token, "server_id": server_id,
                 "api_base_path": "/api/v1/agents"}
+
+    @app.post("/api/v1/agents/rotate-token")
+    def rotate_agent_token(authorization: str | None = Header(default=None)):
+        """Give the agent its next token. The current one works until the next is
+        used, so an answer lost on the way does not lock the agent out."""
+        with get_database_connection() as conn, conn.cursor() as cur:
+            agent = agent_from_token(cur, authorization)
+            if not agent: return _error(401, "Agent token is invalid or revoked.")
+            agent_token = secrets.token_urlsafe(48)
+            cur.execute("UPDATE server_agents SET metadata=metadata || %s, updated_at=NOW() WHERE id=%s",
+                        (Jsonb({"next_token_hash": _sha256(agent_token)}), agent[0]))
+        return {"success": True, "agent_token": agent_token}
 
     @app.post("/api/v1/agents/heartbeat")
     def agent_heartbeat(data: AgentHeartbeat, request: Request, authorization: str | None = Header(default=None)):
@@ -906,6 +957,11 @@ def register_infrastructure_routes(
             if data.state is not None:
                 configuration = exchange_agent_state(cur, agent_id, data.state)
                 if configuration: answer["configuration"] = configuration
+        if certificate_pins is not None:
+            try:
+                answer["certificate"] = certificate_pins()
+            except (OSError, ValueError, RuntimeError):
+                traceback.print_exc()  # monitoring goes on without it
         watch = connections.watch_for(server_id)
         if watch is not None: answer["watch"] = watch
         return answer
@@ -1012,7 +1068,7 @@ def register_infrastructure_routes(
     # ======================================================================
 
     @app.get("/api/v1/infrastructure/server-groups/{group_public_id}/servers")
-    def get_group_servers(group_public_id: str, authorization: str | None = Header(default=None)):
+    def get_group_servers(group_public_id: UUID, authorization: str | None = Header(default=None)):
         access, denied = authorize(authorization, "view")
         if denied: return denied
         with get_database_connection() as conn, conn.cursor() as cur:
@@ -1033,7 +1089,7 @@ def register_infrastructure_routes(
         ]}
 
     @app.get("/api/v1/infrastructure/networks/{network_public_id}/server-groups")
-    def get_network_groups(network_public_id: str, authorization: str | None = Header(default=None)):
+    def get_network_groups(network_public_id: UUID, authorization: str | None = Header(default=None)):
         access, denied = authorize(authorization, "view")
         if denied: return denied
         with get_database_connection() as conn, conn.cursor() as cur:
@@ -1051,7 +1107,7 @@ def register_infrastructure_routes(
         ]}
 
     @app.get("/api/v1/infrastructure/data-centers/{dc_public_id}/networks")
-    def get_dc_networks(dc_public_id: str, authorization: str | None = Header(default=None)):
+    def get_dc_networks(dc_public_id: UUID, authorization: str | None = Header(default=None)):
         access, denied = authorize(authorization, "view")
         if denied: return denied
         with get_database_connection() as conn, conn.cursor() as cur:
@@ -1075,7 +1131,7 @@ def register_infrastructure_routes(
     # ======================================================================
 
     @app.delete("/api/v1/infrastructure/servers/{server_public_id}")
-    def delete_server(server_public_id: str, authorization: str | None = Header(default=None)):
+    def delete_server(server_public_id: UUID, authorization: str | None = Header(default=None)):
         access, denied = authorize(authorization, "manage")
         if denied: return denied
         try:
@@ -1100,12 +1156,12 @@ def register_infrastructure_routes(
                 cur.execute("UPDATE servers SET deleted_at=NOW(), status='offline', updated_at=NOW() WHERE id=%s", (server_id,))
                 drop_grants(cur, "server", server_id)
             return {"success": True, "message": "Server deleted."}
-        except Exception as e:
+        except Exception:
             traceback.print_exc()
-            return _error(500, f"Internal error: {e}")
+            return _error(500, "The item could not be deleted.")
 
     @app.delete("/api/v1/infrastructure/server-groups/{group_public_id}")
-    def delete_server_group(group_public_id: str, authorization: str | None = Header(default=None)):
+    def delete_server_group(group_public_id: UUID, authorization: str | None = Header(default=None)):
         access, denied = authorize(authorization, "manage")
         if denied: return denied
         try:
@@ -1123,12 +1179,12 @@ def register_infrastructure_routes(
                 cur.execute("UPDATE server_groups SET deleted_at=NOW(), updated_at=NOW() WHERE id=%s", (group_id,))
                 drop_grants(cur, "server_group", group_id)
             return {"success": True, "message": "Server group deleted."}
-        except Exception as e:
+        except Exception:
             traceback.print_exc()
-            return _error(500, f"Internal error: {e}")
+            return _error(500, "The item could not be deleted.")
 
     @app.delete("/api/v1/infrastructure/networks/{network_public_id}")
-    def delete_network(network_public_id: str, authorization: str | None = Header(default=None)):
+    def delete_network(network_public_id: UUID, authorization: str | None = Header(default=None)):
         access, denied = authorize(authorization, "manage")
         if denied: return denied
         try:
@@ -1146,12 +1202,12 @@ def register_infrastructure_routes(
                 cur.execute("UPDATE network_zones SET deleted_at=NOW(), updated_at=NOW() WHERE id=%s", (network_id,))
                 drop_grants(cur, "network_zone", network_id)
             return {"success": True, "message": "Network deleted."}
-        except Exception as e:
+        except Exception:
             traceback.print_exc()
-            return _error(500, f"Internal error: {e}")
+            return _error(500, "The item could not be deleted.")
 
     @app.delete("/api/v1/infrastructure/data-centers/{dc_public_id}")
-    def delete_data_center(dc_public_id: str, authorization: str | None = Header(default=None)):
+    def delete_data_center(dc_public_id: UUID, authorization: str | None = Header(default=None)):
         access, denied = authorize(authorization, "manage")
         if denied: return denied
         try:
@@ -1169,6 +1225,6 @@ def register_infrastructure_routes(
                 cur.execute("UPDATE data_centers SET deleted_at=NOW(), updated_at=NOW() WHERE id=%s", (dc_id,))
                 drop_grants(cur, "data_center", dc_id)
             return {"success": True, "message": "Data center deleted."}
-        except Exception as e:
+        except Exception:
             traceback.print_exc()
-            return _error(500, f"Internal error: {e}")
+            return _error(500, "The item could not be deleted.")

@@ -1,6 +1,8 @@
 #include "registrationwindow.h"
 #include "ui_registrationwindow.h"
 #include "common/consolewindow.h"
+#include "common/installerpath.h"
+#include "common/sshhostkey.h"
 #include "administratorwindow.h"
 
 #include <libssh/libssh.h>
@@ -123,71 +125,6 @@ const QString REMOTE_AUTH_API_DEPLOYED_PATH =
 
 const QString REMOTE_SERVER_DEPLOYED_PATH =
     REMOTE_FASTAPI_DIRECTORY + "/server.py";
-
-
-// ============================================================
-// LOCATING THE LOCAL "installer" DIRECTORY
-// ============================================================
-//
-// The installer files are shipped TOGETHER with the program:
-//
-//   ServerGuardCentral/
-//   |-- Server.exe
-//   `-- installer/
-//       |-- modules/
-//       `-- fastapi/
-//
-// Search order:
-//   1. environment variable SERVERGUARD_INSTALLER_DIR (for development)
-//   2. <application directory>/installer          (normal case)
-//   3. "installer" in any parent of the application directory
-//      (e.g. build/Desktop-Debug/ -> project folder)
-//   4. <current working directory>/installer
-//
-// If nothing is found, <application directory>/installer is returned,
-// so the error message shows the folder where the files must be placed.
-
-bool isInstallerRoot(const QString& path)
-{
-    return QFileInfo::exists(path + "/" + REL_SYSTEM_CHECK)
-    && QFileInfo::exists(path + "/" + REL_SERVER);
-}
-
-QString findInstallerRoot()
-{
-    const QString fromEnvironment =
-        qEnvironmentVariable("SERVERGUARD_INSTALLER_DIR").trimmed();
-
-    if (!fromEnvironment.isEmpty()
-        && isInstallerRoot(fromEnvironment))
-    {
-        return QDir::cleanPath(fromEnvironment);
-    }
-
-    QDir directory(QCoreApplication::applicationDirPath());
-
-    for (int level = 0; level < 8; ++level)
-    {
-        const QString candidate =
-            directory.filePath("installer");
-
-        if (isInstallerRoot(candidate))
-            return QDir::cleanPath(candidate);
-
-        if (!directory.cdUp())
-            break;
-    }
-
-    const QString fromWorkingDirectory =
-        QDir::current().filePath("installer");
-
-    if (isInstallerRoot(fromWorkingDirectory))
-        return QDir::cleanPath(fromWorkingDirectory);
-
-    // Nothing found: point to the expected place next to the executable.
-    return QDir::cleanPath(
-        QCoreApplication::applicationDirPath() + "/installer");
-}
 
 
 // ============================================================
@@ -1257,11 +1194,10 @@ void RegistrationWindow::connectToServer()
         return;
     }
 
-    if (ssh_connect(session.get()) != SSH_OK)
-    {
-        const QString error =
-            QString::fromUtf8(ssh_get_error(session.get()));
+    QString error;
 
+    if (!SshHostKey::connectVerified(session.get(), host, port, error))
+    {
         ui->registration_vps_Button->setEnabled(true);
 
         QMessageBox::critical(

@@ -1,14 +1,15 @@
 #ifndef LOGINWINDOW_H
 #define LOGINWINDOW_H
 
+#include "common/apiclient.h"
+#include "common/secureconfig.h"
+
 #include <QMainWindow>
 #include <QString>
 
 class QLabel;
 class QLineEdit;
 class QPushButton;
-class QNetworkAccessManager;
-class QNetworkReply;
 
 class LoginWindow : public QMainWindow
 {
@@ -17,47 +18,31 @@ class LoginWindow : public QMainWindow
 public:
     explicit LoginWindow(QWidget *parent = nullptr);
 
-    explicit LoginWindow(
-        const QString& serverHost,
-        unsigned int serverPort,
-        const QString& serverUsername,
-        const QString& serverPassword,
-        QWidget *parent = nullptr
-        );
-
-    ~LoginWindow() override = default;
-
-signals:
-    void authenticationSucceeded(
-        const QString& username,
-        const QString& token
-        );
-
-private slots:
-    void login();
-    void handleLoginResponse(QNetworkReply *reply);
+    // After the registration of the first administrator: the SSH address and
+    // user of Central are known. The SSH password is never passed on.
+    LoginWindow(const QString& sshHost, unsigned int sshPort, const QString& sshUsername,
+                QWidget *parent = nullptr);
 
 private:
     void setupUi();
-    void applyStyle();
     bool loadConfiguration();
-    void sendLoginRequest();
+    void login();
+    void handleLogin(const ApiClient::Response& response);
+    void openMainWindow(const QString& role, const QString& username);
+    void showFailure(const QString& title, const QString& text);
     void setLoginEnabled(bool enabled);
 
-    QNetworkAccessManager *networkManager = nullptr;
+    ApiClient *api_ = nullptr;
+    CentralConfig config_;
+
     QLineEdit *usernameEdit = nullptr;
     QLineEdit *passwordEdit = nullptr;
     QPushButton *loginButton = nullptr;
     QLabel *statusLabel = nullptr;
 
-    QString apiBaseUrl;
-    QString pendingUsername;
-    QString pendingPassword;
-
-    QString serverHost;
-    unsigned int serverPort = 22;
-    QString serverUsername;
-    QString serverPassword;
+    QString sshHost_;
+    unsigned int sshPort_ = 22;
+    QString sshUsername_;
 };
 
 #endif // LOGINWINDOW_H

@@ -1,4 +1,6 @@
 #include "InfrastructureManager.h"
+#include "common/apiclient.h"
+#include "common/authsession.h"
 #include "super_admin/window/mainwindow.h"
 #include "ui_DataCenterDialog.h"
 #include "ui_NetworkDialog.h"
@@ -14,7 +16,6 @@
 #include <QColor>
 #include <QContextMenuEvent>
 #include <QCoreApplication>
-#include <QCryptographicHash>
 #include <QDialog>
 #include <QEvent>
 #include <QHash>
@@ -25,14 +26,8 @@
 #include <QJsonObject>
 #include <QMenu>
 #include <QMessageBox>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QNetworkRequest>
 #include <QPainter>
 #include <QPixmap>
-#include <QSslCertificate>
-#include <QSslConfiguration>
-#include <QSslError>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 #include <QTreeWidgetItemIterator>
@@ -43,19 +38,6 @@ using Kind=InfrastructureManager::Kind;
 using ApiResult=InfrastructureManager::ApiResult;
 namespace
 {
-QString normalizeFp(QString fp)
-{
-    fp.remove(QLatin1Char(':'));
-    fp.remove(QLatin1Char(' '));
-    fp.remove(QLatin1Char('\n'));
-    fp.remove(QLatin1Char('\r'));
-    return fp.trimmed().toUpper();
-}
-QString certFp(const QSslCertificate& cert)
-{
-    if(cert.isNull())return{};
-    return QString::fromLatin1(cert.digest(QCryptographicHash::Sha256).toHex()).toUpper();
-}
 QString publicIdOf(const QJsonObject& o){return o["public_id"_s].toString().trimmed();}
 QString txt(const QLineEdit *e){return e->text().trimmed();}
 // Code of the data center that holds the servers of the user's own network.
@@ -358,65 +340,20 @@ bool pick(QWidget *parent,const QString& title,const QString& label,const QJsonA
 }
 }
 InfrastructureManager::InfrastructureManager(MainWindow *window)
-    : QObject(window),m_window(window),m_nam(new QNetworkAccessManager(this))
+    : QObject(window),m_window(window),m_api(new ApiClient(window->apiBaseUrl,window->trustedFingerprints,this))
 {
 }
 void InfrastructureManager::apiRequest(const QString& method,const QString& path,const ApiCallback& callback,const QJsonObject& payload)
 {
-    ApiResult failure;
-    if(!m_window||m_window->apiBaseUrl.isEmpty()||m_window->token.isEmpty())
-    {
-        failure.error="Central API session is unavailable.";
-        callback(failure);
-        return;
-    }
-    QNetworkRequest request{QUrl(m_window->apiBaseUrl+path)};
-    request.setRawHeader("Authorization",QByteArray("Bearer ")+m_window->token.toUtf8());
-    request.setRawHeader("Accept","application/json");
-    request.setTransferTimeout(15000);
-    QNetworkReply *reply=nullptr;
-    if(method=="GET")reply=m_nam->get(request);
-    else if(method=="DELETE")reply=m_nam->deleteResource(request);
-    else if(method=="POST"||method=="PUT")
-    {
-        request.setHeader(QNetworkRequest::ContentTypeHeader,"application/json"_s);
-        const QByteArray body=QJsonDocument(payload).toJson(QJsonDocument::Compact);
-        reply=method=="PUT"?m_nam->put(request,body):m_nam->post(request,body);
-    }
-    else
-    {
-        failure.error="Unsupported HTTP method.";
-        callback(failure);
-        return;
-    }
-    const QString expected=normalizeFp(m_window->trustedCertificateFingerprint);
-    connect(reply,&QNetworkReply::sslErrors,this,[reply,expected](const QList<QSslError>&)
-            {
-                if(!expected.isEmpty()&&certFp(reply->sslConfiguration().peerCertificate())==expected)reply->ignoreSslErrors();
-                else reply->abort();
-            });
-    connect(reply,&QNetworkReply::finished,this,[reply,callback,expected]()
-            {
-                ApiResult result;
-                result.statusCode=reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-                const QByteArray data=reply->readAll();
-                const bool netOk=reply->error()==QNetworkReply::NoError;
-                const QString netError=reply->errorString();
-                const bool certOk=!expected.isEmpty()&&certFp(reply->sslConfiguration().peerCertificate())==expected;
-                reply->deleteLater();
-                result.object=QJsonDocument::fromJson(data).object();
-                const bool httpOk=result.statusCode>=200&&result.statusCode<300;
-                const bool success=result.object.value("success"_s).toBool(false);
-                const bool emptyOk=httpOk&&data.trimmed().isEmpty();
-                const QString message=result.object.value("message"_s).toString();
-                result.ok=certOk&&netOk&&httpOk&&(success||emptyOk);
-                if(!certOk)result.error="Central API certificate verification failed.";
-                else if(!result.ok&&!message.isEmpty())result.error=message;
-                else if(!netOk)result.error=netError;
-                else if(!httpOk)result.error="HTTP %1"_s.arg(result.statusCode);
-                else if(!result.ok)result.error="API operation failed.";
-                callback(result);
-            });
+    m_api->request(method.toLatin1(),path,[callback](const ApiClient::Response& response)
+                   {
+                       ApiResult result;
+                       result.ok=response.ok;
+                       result.object=response.object;
+                       result.error=response.error;
+                       result.statusCode=response.statusCode;
+                       callback(result);
+                   },payload);
 }
 void InfrastructureManager::loadCatalog(const std::function<void(const QJsonObject&)>& callback)
 {
@@ -452,7 +389,7 @@ void InfrastructureManager::postRequest(const QString& path,const QJsonObject& p
 }
 void InfrastructureManager::refreshInfrastructureView()
 {
-    if(!m_window||!m_window->infrastructureTree||m_window->token.isEmpty()||m_window->apiBaseUrl.isEmpty())return;
+    if(!m_window||!m_window->infrastructureTree||!AuthSession::instance().isActive())return;
     loadCatalog([this](const QJsonObject& catalog)
                 {
                     if(!m_window||!m_window->infrastructureTree)return;

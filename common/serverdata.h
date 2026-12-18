@@ -70,7 +70,8 @@ inline QColor serverStatusColor(const QString& status)
         return QColor("#49D2B5");
     if (s == "pending")
         return QColor("#F0B35A");
-    if (s == "offline")
+    if (s == "offline" || s == "timeout" || s == "auth_failed" || s == "config_error"
+        || s == "certificate_invalid" || s.endsWith(QLatin1String("_error")))
         return QColor("#E06C75");
     return QColor("#A9B8CC");
 }

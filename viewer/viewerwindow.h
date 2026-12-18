@@ -1,6 +1,9 @@
 #ifndef VIEWERWINDOW_H
 #define VIEWERWINDOW_H
 
+#include "common/apiclient.h"
+#include "common/secureconfig.h"
+
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QMainWindow>
@@ -8,8 +11,6 @@
 
 class QGridLayout;
 class QLabel;
-class QNetworkAccessManager;
-class QNetworkReply;
 class QPushButton;
 class QTimer;
 class QWidget;
@@ -22,8 +23,7 @@ class ViewerWindow : public QMainWindow
 
 public:
     explicit ViewerWindow(
-        const QString &apiUrl,
-        const QString &token,
+        const CentralConfig &config,
         const QString &username,
         QWidget *parent = nullptr
         );
@@ -33,21 +33,18 @@ private:
     void applyStyle();
 
     void loadServers();
-    void handleServersReply(QNetworkReply *reply);
+    void handleServers(const ApiClient::Response &response);
     void showServers(const QJsonArray &servers);
     QWidget *createServerCard(const QJsonObject &server);
     void showStatus(const QString &text, bool isError);
-    void stopRefresh();
     void startNotifications();
     void openNotifications(const QString &id = QString());
 
-    QString m_apiUrl;
-    QString m_token;
+    CentralConfig m_config;
     QString m_username;
-    QString m_certificateFingerprint;
+    ApiClient *m_api = nullptr;
     bool m_requestInProgress = false;
 
-    QNetworkAccessManager *m_network = nullptr;
     QLabel *m_summaryLabel = nullptr;
     QLabel *m_statusLabel = nullptr;
     QPushButton *m_refreshButton = nullptr;

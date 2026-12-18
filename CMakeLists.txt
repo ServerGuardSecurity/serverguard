@@ -1,7 +1,7 @@
 
 cmake_minimum_required(VERSION 3.21)
 
-project(Server VERSION 1.0 LANGUAGES CXX)
+project(Server VERSION 1.1.0 LANGUAGES CXX)
 
 # ==================================================
 # GENERAL SETTINGS
@@ -221,12 +221,20 @@ qt_add_executable(Server WIN32
 
     common/apiclient.cpp
     common/apiclient.h
+    common/authsession.cpp
+    common/authsession.h
     common/certificatepinning.h
+    common/connectionstate.h
     common/consolewindow.cpp
     common/consolewindow.h
+    common/installerpath.h
     common/secureconfig.cpp
     common/secureconfig.h
     common/serverdata.h
+    common/sessionsview.cpp
+    common/sessionsview.h
+    common/sshhostkey.cpp
+    common/sshhostkey.h
     common/uistrings.h
 
     # Notification center
@@ -277,6 +285,7 @@ target_link_libraries(Server PRIVATE
 
 target_compile_definitions(Server PRIVATE
     QT_DEPRECATED_WARNINGS
+    SERVERGUARD_VERSION="${PROJECT_VERSION}"
 )
 
 if(MINGW)
@@ -409,6 +418,21 @@ if(NOT IS_DIRECTORY "${SERVERGUARD_INSTALLER_SOURCE}")
     )
 
 endif()
+
+# The program takes these files from the directory next to it. Copied on every
+# build: an outdated copy would install an outdated Central or agent.
+
+add_custom_target(installer_files ALL
+
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${SERVERGUARD_INSTALLER_SOURCE}"
+        "$<TARGET_FILE_DIR:Server>/installer"
+
+    COMMENT "Copying installer files next to Server.exe..."
+
+    VERBATIM
+
+)
 
 # ==================================================
 # INSTALLATION

@@ -71,6 +71,7 @@ private:
     QLabel *detailsTitle_ = nullptr;
     QLabel *detailsText_ = nullptr;
     QTimer *timer_ = nullptr;
+    bool stale_ = false;
 };
 
 #endif // CONNECTIONMAPVIEW_H

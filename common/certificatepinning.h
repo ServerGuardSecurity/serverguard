@@ -1,191 +1,166 @@
-
 #ifndef CERTIFICATEPINNING_H
 #define CERTIFICATEPINNING_H
 
+#include "connectionstate.h"
+
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDebug>
 #include <QList>
 #include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QObject>
 #include <QSslCertificate>
 #include <QSslConfiguration>
 #include <QSslError>
 #include <QString>
+#include <QStringList>
+#include <QVariant>
 
+// The only place that decides whether a certificate belongs to Central.
+//
+// "trusted" is one SHA-256 fingerprint or two separated by a comma: the current
+// certificate and the one Central has announced for a planned replacement.
 namespace ServerGuardNet
 {
 
 inline QString normalizeFingerprint(QString fingerprint)
 {
-    fingerprint.remove(':');
-    fingerprint.remove(' ');
-    fingerprint.remove('\n');
-    fingerprint.remove('\r');
-
-    return fingerprint.trimmed().toUpper();
-}
-
-inline QString certificateFingerprint(
-    const QSslCertificate &certificate
-    )
-{
-    if (certificate.isNull())
-        return {};
-
-    return QString::fromLatin1(
-               certificate.digest(
-                              QCryptographicHash::Sha256
-                              ).toHex()
-               ).toUpper();
+    for (const char ch : {':', ' ', '\n', '\r', '\t'})
+        fingerprint.remove(QLatin1Char(ch));
+    return fingerprint.toUpper();
 }
 
 inline bool isValidFingerprint(const QString &fingerprint)
 {
-    const QString normalized =
-        normalizeFingerprint(fingerprint);
-
+    const QString normalized = normalizeFingerprint(fingerprint);
     if (normalized.size() != 64)
         return false;
-
-    for (const QChar ch : normalized) {
-        if (!((ch >= '0' && ch <= '9') ||
-              (ch >= 'A' && ch <= 'F'))) {
+    for (const QChar ch : normalized)
+    {
+        if (!((ch >= QLatin1Char('0') && ch <= QLatin1Char('9'))
+              || (ch >= QLatin1Char('A') && ch <= QLatin1Char('F'))))
             return false;
-        }
     }
-
     return true;
 }
 
-// Проверка сертификата, полученного конкретным QNetworkReply.
-// Это также позволяет проверить ответ, если Qt повторно использовал
-// уже установленное TLS-соединение и сигнал encrypted не поступил.
-inline bool isReplyCertificatePinned(
-    QNetworkReply *reply,
-    const QString &expectedFingerprint
-    )
+inline QString certificateFingerprint(const QSslCertificate &certificate)
 {
-    if (!reply)
-        return false;
-
-    const QString expected =
-        normalizeFingerprint(expectedFingerprint);
-
-    if (!isValidFingerprint(expected))
-        return false;
-
-    const QSslConfiguration configuration =
-        reply->sslConfiguration();
-
-    const QSslCertificate certificate =
-        configuration.peerCertificate();
-
     if (certificate.isNull())
-        return false;
-
-    const QString actual =
-        certificateFingerprint(certificate);
-
-    return !actual.isEmpty() && actual == expected;
+        return {};
+    return QString::fromLatin1(certificate.digest(QCryptographicHash::Sha256).toHex()).toUpper();
 }
 
-inline void configureCertificatePinning(
-    QNetworkReply *reply,
-    const QString &expectedFingerprint,
-    QObject *context
-    )
+// Empty when any part is damaged: a broken setting must not weaken the check.
+inline QStringList trustedFingerprints(const QString &trusted)
+{
+    QStringList result;
+    for (const QString &part : trusted.split(QLatin1Char(',')))
+    {
+        if (!isValidFingerprint(part))
+            return {};
+        result.append(normalizeFingerprint(part));
+    }
+    return result;
+}
+
+inline bool isTrustedCertificate(const QSslCertificate &certificate, const QString &trusted)
+{
+    const QString actual = certificateFingerprint(certificate);
+    return !actual.isEmpty() && trustedFingerprints(trusted).contains(actual);
+}
+
+// Must also be called for the finished reply: Qt may reuse a connection, and
+// then the signal "encrypted" does not come.
+inline bool isReplyCertificatePinned(QNetworkReply *reply, const QString &trusted)
+{
+    return reply && !reply->property("serverguardRefused").isValid()
+           && isTrustedCertificate(reply->sslConfiguration().peerCertificate(), trusted);
+}
+
+inline void refuse(QNetworkReply *reply, ConnectionState state, const QString &reason)
+{
+    qWarning().noquote() << "[ServerGuard] Connection refused:" << reason;
+    reply->setProperty("serverguardRefused", static_cast<int>(state));
+    reply->setProperty("serverguardReason", reason);
+    reply->abort();
+}
+
+// Breaks the connection before any data (passwords, tokens) is sent unless the
+// certificate is the trusted one and is valid today.
+inline void configureCertificatePinning(QNetworkReply *reply, const QString &trusted)
 {
     if (!reply)
         return;
 
-    const QString expected =
-        normalizeFingerprint(expectedFingerprint);
+    // Central's certificate is self-signed, so these errors are expected. The
+    // fingerprint replaces the missing authority. Everything else, such as an
+    // expired certificate, still breaks the connection.
+    QObject::connect(reply, &QNetworkReply::sslErrors, reply, [reply, trusted](const QList<QSslError> &errors)
+                     {
+                         if (!isTrustedCertificate(reply->sslConfiguration().peerCertificate(), trusted))
+                         {
+                             refuse(reply, ConnectionState::CertificateInvalid,
+                                    QStringLiteral("отпечаток сертификата не совпадает с доверенным"));
+                             return;
+                         }
+                         for (const QSslError &error : errors)
+                         {
+                             switch (error.error())
+                             {
+                             case QSslError::SelfSignedCertificate:
+                             case QSslError::SelfSignedCertificateInChain:
+                             case QSslError::UnableToGetIssuerCertificate:
+                             case QSslError::UnableToGetLocalIssuerCertificate:
+                             case QSslError::UnableToVerifyFirstCertificate:
+                             case QSslError::CertificateUntrusted:
+                             case QSslError::HostNameMismatch:
+                                 continue;
+                             default:
+                                 refuse(reply, ConnectionState::CertificateInvalid, error.errorString());
+                                 return;
+                             }
+                         }
+                         reply->ignoreSslErrors(errors);
+                     });
 
-    if (!isValidFingerprint(expected)) {
-        qWarning() << "[ServerGuard] Invalid expected certificate PIN";
-        reply->abort();
-        return;
+    // A certificate that Windows trusts causes no sslErrors: check it as well.
+    QObject::connect(reply, &QNetworkReply::encrypted, reply, [reply, trusted]()
+                     {
+                         const QSslCertificate certificate = reply->sslConfiguration().peerCertificate();
+                         const QDateTime now = QDateTime::currentDateTimeUtc();
+                         if (!isTrustedCertificate(certificate, trusted))
+                             refuse(reply, ConnectionState::CertificateInvalid,
+                                    QStringLiteral("отпечаток сертификата не совпадает с доверенным"));
+                         else if (now < certificate.effectiveDate() || now > certificate.expiryDate())
+                             refuse(reply, ConnectionState::CertificateInvalid,
+                                    QStringLiteral("срок действия сертификата истёк или ещё не начался"));
+                     });
+}
+
+// Why there is no usable answer. Unknown means that HTTP worked.
+inline ConnectionState failureOf(QNetworkReply *reply, const QString &trusted)
+{
+    const QVariant refused = reply->property("serverguardRefused");
+    if (refused.isValid())
+        return static_cast<ConnectionState>(refused.toInt());
+
+    if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 0)
+    {
+        switch (reply->error())
+        {
+        case QNetworkReply::SslHandshakeFailedError:
+            return ConnectionState::TlsError;
+        case QNetworkReply::OperationCanceledError:  // this is how Qt reports its transfer timeout
+        case QNetworkReply::TimeoutError:
+            return ConnectionState::Timeout;
+        default:
+            return ConnectionState::Offline;
+        }
     }
-
-    reply->setProperty(
-        "serverguardExpectedFingerprint",
-        expected
-        );
-
-    reply->setProperty(
-        "serverguardPinVerified",
-        false
-        );
-
-    // Проверка сертификата после установления TLS-соединения.
-    QObject::connect(
-        reply,
-        &QNetworkReply::encrypted,
-        context,
-        [reply, expected]()
-        {
-            const QString actual =
-                certificateFingerprint(
-                    reply->sslConfiguration().peerCertificate()
-                    );
-
-            if (actual.isEmpty() || actual != expected) {
-                qWarning() << "[ServerGuard] Certificate PIN mismatch";
-                qWarning() << "[ServerGuard] Expected:" << expected;
-                qWarning() << "[ServerGuard] Actual:" << actual;
-
-                reply->setProperty(
-                    "serverguardPinVerified",
-                    false
-                    );
-
-                reply->abort();
-                return;
-            }
-
-            reply->setProperty(
-                "serverguardPinVerified",
-                true
-                );
-
-            qDebug() << "[ServerGuard] Certificate PIN verified";
-        }
-        );
-
-    // Самоподписанный сертификат разрешается только при точном
-    // совпадении его SHA-256 отпечатка с ожидаемым PIN.
-    QObject::connect(
-        reply,
-        &QNetworkReply::sslErrors,
-        context,
-        [reply, expected](
-            const QList<QSslError> &errors
-            )
-        {
-            const QString actual =
-                certificateFingerprint(
-                    reply->sslConfiguration().peerCertificate()
-                    );
-
-            if (actual.isEmpty() || actual != expected) {
-                for (const QSslError &error : errors) {
-                    qWarning() << "[ServerGuard] SSL error:"
-                               << error.errorString();
-                }
-
-                qWarning() << "[ServerGuard] SSL certificate PIN mismatch";
-                qWarning() << "[ServerGuard] Expected:" << expected;
-                qWarning() << "[ServerGuard] Actual:" << actual;
-
-                reply->abort();
-                return;
-            }
-
-            qDebug() << "[ServerGuard] SSL errors accepted: certificate PIN matches";
-
-            reply->ignoreSslErrors();
-        }
-        );
+    return isReplyCertificatePinned(reply, trusted) ? ConnectionState::Unknown
+                                                    : ConnectionState::CertificateInvalid;
 }
 
 } // namespace ServerGuardNet

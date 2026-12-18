@@ -2,6 +2,7 @@
 #define INSTALLAGENT_H
 
 #include <QString>
+#include <QStringList>
 #include <functional>
 
 namespace InstallAgent
@@ -14,6 +15,7 @@ bool install(
     const QString& password,
     const QString& enrollmentToken,
     const QString& apiBaseUrl,
+    const QStringList& certificateFingerprints,
     QString& output,
     QString& errorMessage,
     std::function<void(const QString&)> progressCallback = nullptr

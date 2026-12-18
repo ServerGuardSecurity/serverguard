@@ -95,11 +95,10 @@ QString tableRow(const QString& name, const QString& value)
 
 NotificationsView::NotificationsView(
     QString apiBaseUrl,
-    QString token,
-    QString trustedCertificateFingerprint,
+    QString trustedFingerprints,
     QWidget* parent)
     : QDialog(parent),
-    api_(new ApiClient(std::move(apiBaseUrl), std::move(token), trustedCertificateFingerprint, this))
+    api_(new ApiClient(std::move(apiBaseUrl), std::move(trustedFingerprints), this))
 {
     setWindowTitle(QStringLiteral("ServerGuard — Центр уведомлений"));
     resize(1080, 680);

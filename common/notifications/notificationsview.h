@@ -22,8 +22,7 @@ class NotificationsView : public QDialog
 public:
     explicit NotificationsView(
         QString apiBaseUrl,
-        QString token,
-        QString trustedCertificateFingerprint,
+        QString trustedFingerprints,
         QWidget* parent = nullptr);
 
     void reload();

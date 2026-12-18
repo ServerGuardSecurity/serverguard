@@ -1,6 +1,7 @@
 #ifndef DASHBOARDVIEW_H
 #define DASHBOARDVIEW_H
 
+#include "common/connectionstate.h"
 #include "common/serverdata.h"
 
 #include <QList>
@@ -22,6 +23,7 @@ public:
 
     void setMainServer(const MainServerSnapshot& snapshot);
     void setManagedServers(const QList<ManagedServer>& servers);
+    void setConnection(ConnectionState state);
     void setStatus(const QString& message);
 
 signals:
@@ -37,6 +39,7 @@ private:
     void layoutCards();
 
     QLabel *status_ = nullptr;
+    QLabel *connection_ = nullptr;
     ServerCard *mainCard_ = nullptr;
     QWidget *gridHost_ = nullptr;
     QGridLayout *grid_ = nullptr;

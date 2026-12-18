@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal ServerGuard Agent for managed Linux servers.
+"""Minimal ServerGuard Agent for managed Linux servers (replaced by sg_agent).
 
 The agent is installed by the Qt client over SSH. It keeps only its Central
 URL and the one-time exchanged agent token in a root-readable config file.
@@ -35,11 +35,9 @@ def api_call(config: dict, path: str, payload: dict) -> dict:
     if config.get("agent_token"):
         headers["Authorization"] = "Bearer " + config["agent_token"]
     request = urllib.request.Request(url, data=body, headers=headers, method="POST")
-    context = None
-    if config.get("tls_verify", True) is False:
-        import ssl
-        context = ssl._create_unverified_context()
-    with urllib.request.urlopen(request, timeout=10, context=context) as response:
+    # This old single-file agent cannot check the certificate fingerprint of a
+    # self-signed Central. sg_agent can: install the agent again from the client.
+    with urllib.request.urlopen(request, timeout=10) as response:
         raw = response.read().decode("utf-8")
         result = json.loads(raw)
         if not result.get("success", False):

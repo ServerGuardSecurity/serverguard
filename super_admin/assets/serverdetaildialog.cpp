@@ -3,46 +3,21 @@
 #include "super_admin/overview/servergaugewidgets.h"
 
 #include <QColor>
-#include <QCryptographicHash>
 #include <QDateTime>
 #include <QGridLayout>
 #include <QHBoxLayout>
-#include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QLabel>
 #include <QMessageBox>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
 #include <QPushButton>
-#include <QSslCertificate>
-#include <QSslConfiguration>
-#include <QSslError>
-#include <QStringList>
 #include <QTabWidget>
 #include <QTimer>
-#include <QUrl>
+#include <QTcpSocket>
 #include <QVBoxLayout>
 
 namespace
 {
-
-QString normalizeFp(QString fp)
-{
-    fp.remove(QLatin1Char(':'));
-    fp.remove(QLatin1Char(' '));
-    fp.remove(QLatin1Char('\n'));
-    fp.remove(QLatin1Char('\r'));
-    return fp.trimmed().toUpper();
-}
-
-QString certFp(const QSslCertificate& cert)
-{
-    if (cert.isNull())
-        return {};
-    return QString::fromLatin1(
-               cert.digest(QCryptographicHash::Sha256).toHex()).toUpper();
-}
 
 // The agent sends collected_at as a Unix timestamp (number); Central may
 // return either that number or an ISO string. Accept both.
@@ -83,8 +58,7 @@ ServerDetailDialog::ServerDetailDialog(
     const QString& managementUsername,
     unsigned int managementPort,
     const QString& apiBaseUrl,
-    const QString& token,
-    const QString& trustedCertificateFingerprint,
+    const QString& trustedFingerprints,
     QWidget *parent)
     : QDialog(parent),
     m_serverName(serverName),
@@ -95,15 +69,13 @@ ServerDetailDialog::ServerDetailDialog(
     m_managementUsername(managementUsername),
     m_managementPort(managementPort),
     m_apiBaseUrl(apiBaseUrl),
-    m_token(token),
-    m_trustedCertificateFingerprint(trustedCertificateFingerprint)
+    m_trustedFingerprints(trustedFingerprints),
+    m_api(new ApiClient(apiBaseUrl, trustedFingerprints, this))
 {
     setAttribute(Qt::WA_DeleteOnClose);
     setWindowTitle(QStringLiteral("Server • %1").arg(m_serverName));
-    resize(900, 700);
-    setMinimumSize(800, 600);
-
-    m_networkManager = new QNetworkAccessManager(this);
+    resize(900, 760);
+    setMinimumSize(800, 720);
 
     setupUi();
 
@@ -114,6 +86,7 @@ ServerDetailDialog::ServerDetailDialog(
     m_telemetryTimer->start();
 
     loadTelemetry();
+    checkNetwork();
 
     show();
     raise();
@@ -122,40 +95,62 @@ ServerDetailDialog::ServerDetailDialog(
 
 ServerDetailDialog::~ServerDetailDialog() = default;
 
-QNetworkRequest ServerDetailDialog::createRequest(const QString& path) const
+// Four separate facts: none of them follows from another.
+void ServerDetailDialog::showStates()
 {
-    QNetworkRequest request{QUrl(m_apiBaseUrl + path)};
-    request.setRawHeader("Authorization", QByteArray("Bearer ") + m_token.toUtf8());
-    request.setRawHeader("Accept", "application/json");
-    request.setTransferTimeout(15000);
-    return request;
+    const auto line = [](const QString& name, const QString& value)
+    {
+        return QStringLiteral("%1: <b>%2</b>").arg(name, value.toHtmlEscaped());
+    };
+    const QString unknown = QStringLiteral("неизвестно");
+    m_states->setText(QStringList{
+        line(QStringLiteral("Central"), ConnectionStates::code(m_central)),
+        line(QStringLiteral("Агент (данные Central)"), m_agent.isEmpty() ? unknown : m_agent),
+        line(QStringLiteral("SSH-порт с этого компьютера"), m_network.isEmpty() ? unknown : m_network)}
+        .join(QStringLiteral(" &nbsp;·&nbsp; ")));
+    m_states->setToolTip(ConnectionStates::text(m_central) + QLatin1Char('\n') + ConnectionStates::steps(m_central));
 }
 
-void ServerDetailDialog::pinCertificate(QNetworkReply *reply)
+void ServerDetailDialog::loadAgentState()
 {
-    if (!reply)
+    m_api->request("GET", QStringLiteral("/api/v1/infrastructure/servers/%1/agent").arg(m_publicId),
+                   [this](const ApiClient::Response& response)
+                   {
+                       m_agent.clear();
+                       if (response.ok)
+                           m_agent = response.object.value(QStringLiteral("agent")).toObject()
+                                             .value(QStringLiteral("online")).toBool()
+                                         ? QStringLiteral("на связи")
+                                         : QStringLiteral("не на связи");
+                       showStates();
+                   });
+}
+
+// Only opens and closes a TCP connection; nothing is sent.
+void ServerDetailDialog::checkNetwork()
+{
+    const QString host = m_managementIp.trimmed().isEmpty() ? m_publicIp.trimmed() : m_managementIp.trimmed();
+    if (host.isEmpty())
+    {
+        m_network = QStringLiteral("адрес не задан");
+        showStates();
         return;
+    }
 
-    const QString expected = normalizeFp(m_trustedCertificateFingerprint);
-
-    connect(reply, &QNetworkReply::sslErrors, this,
-            [reply, expected](const QList<QSslError>&)
-            {
-                if (!expected.isEmpty()
-                    && certFp(reply->sslConfiguration().peerCertificate()) == expected)
-                {
-                    reply->ignoreSslErrors();
-                    return;
-                }
-                reply->abort();
-            });
-}
-
-bool ServerDetailDialog::certificateMatches(QNetworkReply *reply) const
-{
-    const QString expected = normalizeFp(m_trustedCertificateFingerprint);
-    const QString actual = certFp(reply->sslConfiguration().peerCertificate());
-    return !expected.isEmpty() && actual == expected;
+    auto *socket = new QTcpSocket(this);
+    const auto finish = [this, socket](const QString& result)
+    {
+        socket->disconnect(this);
+        socket->abort();
+        socket->deleteLater();
+        m_network = result;
+        showStates();
+        QTimer::singleShot(30000, this, &ServerDetailDialog::checkNetwork);
+    };
+    connect(socket, &QTcpSocket::connected, this, [finish]() { finish(QStringLiteral("доступен")); });
+    connect(socket, &QTcpSocket::errorOccurred, this, [finish]() { finish(QStringLiteral("недоступен")); });
+    QTimer::singleShot(5000, socket, [finish]() { finish(QStringLiteral("нет ответа")); });
+    socket->connectToHost(host, static_cast<quint16>(m_managementPort));
 }
 
 void ServerDetailDialog::setupUi()
@@ -187,6 +182,12 @@ void ServerDetailDialog::setupUi()
 
     mainLayout->addLayout(headerLayout);
 
+    m_states = new QLabel(this);
+    m_states->setObjectName(QStringLiteral("connectionStates"));
+    m_states->setWordWrap(true);
+    mainLayout->addWidget(m_states);
+    showStates();
+
     auto *tabs = new QTabWidget(this);
     mainLayout->addWidget(tabs, 1);
 
@@ -197,7 +198,7 @@ void ServerDetailDialog::setupUi()
     tabs->addTab(overview, QStringLiteral("Обзор"));
 
     tabs->addTab(
-        new AgentControlPanel(m_apiBaseUrl, m_token, m_trustedCertificateFingerprint,
+        new AgentControlPanel(m_apiBaseUrl, m_trustedFingerprints,
                               m_publicId, tabs),
         QStringLiteral("Управление агентом"));
 
@@ -265,27 +266,25 @@ void ServerDetailDialog::setupUi()
 
 void ServerDetailDialog::loadTelemetry()
 {
-    QNetworkReply *reply = m_networkManager->get(createRequest(
-        QStringLiteral("/api/v1/infrastructure/servers/%1/telemetry").arg(m_publicId)));
-    pinCertificate(reply);
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-        onTelemetryLoaded(reply);
-    });
+    m_api->request("GET", QStringLiteral("/api/v1/infrastructure/servers/%1/telemetry").arg(m_publicId),
+                   [this](const ApiClient::Response& response) { onTelemetryLoaded(response); });
+    loadAgentState();
 }
 
-void ServerDetailDialog::onTelemetryLoaded(QNetworkReply *reply)
+void ServerDetailDialog::onTelemetryLoaded(const ApiClient::Response& response)
 {
-    const QByteArray raw = reply->readAll();
-    const int httpStatus =
-        reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const bool certOk = certificateMatches(reply);
-    const bool netOk = reply->error() == QNetworkReply::NoError;
-    const QString netError = reply->errorString();
-    reply->deleteLater();
+    m_central = response.state;
+    showStates();
 
-    const QJsonDocument document = QJsonDocument::fromJson(raw);
-    const QJsonObject envelope =
-        document.isObject() ? document.object() : QJsonObject();
+    if (!response.ok)
+    {
+        m_agentVersionValue->setText(QStringLiteral("Нет данных: ") + response.error);
+        emit logMessage(QStringLiteral("telemetry request failed: %1, HTTP %2")
+                            .arg(ConnectionStates::code(response.state)).arg(response.statusCode));
+        return;
+    }
+
+    const QJsonObject& envelope = response.object;
 
     // Telemetry may be at the top level or wrapped by Central.
     QJsonObject root = envelope;
@@ -307,36 +306,6 @@ void ServerDetailDialog::onTelemetryLoaded(QNetworkReply *reply)
         }
     }
 
-    // Use the "success" flag if Central sends one; otherwise trust HTTP 2xx.
-    const bool httpOk = httpStatus >= 200 && httpStatus < 300;
-
-    const bool apiOk =
-        envelope.contains(QStringLiteral("success"))
-            ? envelope.value(QStringLiteral("success")).toBool(false)
-            : (httpOk && !envelope.isEmpty());
-
-    if (!certOk || !netOk || !apiOk)
-    {
-        const QString reason =
-            !certOk
-                ? QStringLiteral("Certificate not trusted")
-                : QStringLiteral("No telemetry yet (HTTP %1: %2)")
-                      .arg(httpStatus)
-                      .arg(envelope.value(QStringLiteral("message"))
-                               .toString(netError));
-
-        if (m_agentVersionValue)
-            m_agentVersionValue->setText(reason);
-
-        // Visible in the Qt Creator "Application Output" pane.
-        emit logMessage(
-            QStringLiteral("telemetry request failed: HTTP %1, net='%2', body=%3")
-                .arg(httpStatus)
-                .arg(netError, QString::fromUtf8(raw.left(500))));
-
-        return;
-    }
-
     const QJsonObject os = root.value(QStringLiteral("operating_system")).toObject();
     const QJsonObject memory = root.value(QStringLiteral("memory")).toObject();
     const QJsonObject storage = root.value(QStringLiteral("storage")).toObject();
@@ -352,9 +321,8 @@ void ServerDetailDialog::onTelemetryLoaded(QNetworkReply *reply)
     if (ramTotal == 0 && diskTotal == 0)
     {
         emit logMessage(
-            QStringLiteral("telemetry parsed but empty. keys=%1 body=%2")
-                .arg(root.keys().join(QLatin1Char(',')),
-                     QString::fromUtf8(raw.left(500))));
+            QStringLiteral("telemetry parsed but empty. keys=%1")
+                .arg(root.keys().join(QLatin1Char(','))));
     }
 
     const int ramPercent = ramTotal > 0 ? int((ramUsed * 100) / ramTotal) : 0;
@@ -422,11 +390,6 @@ void ServerDetailDialog::onTelemetryLoaded(QNetworkReply *reply)
                     const double txRate =
                         tx >= m_lastTx ? (tx - m_lastTx) / seconds : 0.0;
 
-                    emit logMessage(
-                        QStringLiteral("network rate: rx=%1 B/s tx=%2 B/s")
-                            .arg(rxRate, 0, 'f', 1)
-                            .arg(txRate, 0, 'f', 1));
-
                     m_networkGraph->addSample(rxRate, txRate);
                 }
 
@@ -476,44 +439,21 @@ void ServerDetailDialog::onInstallAgentClicked()
     m_installButton->setEnabled(false);
     m_installButton->setText(QStringLiteral("Получение токена..."));
 
-    QNetworkRequest request = createRequest(
-        QStringLiteral("/api/v1/infrastructure/servers/%1/enrollment").arg(m_publicId));
-    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
-
-    QNetworkReply *reply = m_networkManager->post(request, QByteArray("{}"));
-    pinCertificate(reply);
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-        onEnrollmentTokenReceived(reply);
-    });
+    m_api->request("POST", QStringLiteral("/api/v1/infrastructure/servers/%1/enrollment").arg(m_publicId),
+                   [this](const ApiClient::Response& response) { onEnrollmentTokenReceived(response); });
 }
 
-void ServerDetailDialog::onEnrollmentTokenReceived(QNetworkReply *reply)
+void ServerDetailDialog::onEnrollmentTokenReceived(const ApiClient::Response& response)
 {
-    const QByteArray data = reply->readAll();
-    const bool certOk = certificateMatches(reply);
-    const bool netOk = reply->error() == QNetworkReply::NoError;
-    const QString netError = reply->errorString();
-    reply->deleteLater();
-
-    const QJsonDocument document = QJsonDocument::fromJson(data);
-    const QJsonObject root = document.isObject() ? document.object() : QJsonObject();
-    const QString apiError = root.value(QStringLiteral("message")).toString(netError);
-    const QString enrollmentToken = root.value(QStringLiteral("enrollment_token")).toString();
+    const QString enrollmentToken = response.object.value(QStringLiteral("enrollment_token")).toString();
 
     m_installButton->setEnabled(true);
     m_installButton->setText(QStringLiteral("Загрузить и запустить новый агент"));
 
-    if (!certOk)
-    {
-        QMessageBox::critical(this, QStringLiteral("Agent installation"),
-                              QStringLiteral("The Central API certificate is not trusted."));
-        return;
-    }
-
-    if (!netOk || !root.value(QStringLiteral("success")).toBool(false) || enrollmentToken.isEmpty())
+    if (!response.ok || enrollmentToken.isEmpty())
     {
         QMessageBox::warning(this, QStringLiteral("Agent installation"),
-                             QStringLiteral("Could not obtain enrollment token.\n\n") + apiError);
+                             QStringLiteral("Could not obtain enrollment token.\n\n") + response.error);
         return;
     }
 

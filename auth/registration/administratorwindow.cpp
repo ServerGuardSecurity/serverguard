@@ -1,6 +1,7 @@
 #include "administratorwindow.h"
 #include "auth/login/loginwindow.h"
 #include "common/secureconfig.h"
+#include "common/sshhostkey.h"
 
 #include <libssh/libssh.h>
 
@@ -102,22 +103,6 @@ QString pythonEnvironmentPath()
 QString pythonExecutablePath()
 {
     return pythonEnvironmentPath() + "/bin/python";
-}
-
-
-// Same path as in loginwindow.cpp and viewerwindow.cpp:
-// %APPDATA%\ServerGuard\Central\central_config.dat
-QString localCentralConfigPath()
-{
-    const QString appDataPath =
-        qEnvironmentVariable("APPDATA").trimmed();
-
-    if (appDataPath.isEmpty())
-        return QString();
-
-    return QDir(appDataPath).filePath(
-        "ServerGuard/Central/central_config.dat"
-        );
 }
 
 
@@ -633,14 +618,8 @@ bool AdministratorWindow::executeRemoteCommand(
         return false;
     }
 
-    if (ssh_connect(session.get()) != SSH_OK)
-    {
-        errorMessage = QString::fromUtf8(
-            ssh_get_error(session.get())
-            );
-
+    if (!SshHostKey::connectVerified(session.get(), serverHost, serverPort, errorMessage))
         return false;
-    }
 
     const QByteArray passwordBytes = serverPassword.toUtf8();
 
@@ -839,7 +818,8 @@ bool AdministratorWindow::preparePythonEnvironment(
                           "fi; " +
         venvPython + " -m pip install --upgrade pip; " +
         venvPython +
-        " -m pip install fastapi uvicorn 'psycopg[binary]' argon2-cffi pydantic";
+        " -m pip install fastapi==0.168.3 uvicorn==0.58.0 'psycopg[binary]==3.3.10' "
+        "argon2-cffi==25.1.0 pydantic==2.14.4";
 
     if (!executeRemoteCommand(
             prepareCommand,
@@ -914,42 +894,16 @@ bool AdministratorWindow::downloadCentralConfig(
 
     const QByteArray configData = stdoutData.toUtf8();
 
-    QJsonParseError parseError;
+    CentralConfig config;
 
-    const QJsonDocument document =
-        QJsonDocument::fromJson(configData, &parseError);
-
-    if (parseError.error != QJsonParseError::NoError ||
-        !document.isObject())
-    {
-        errorMessage =
-            "The VPS returned an invalid central_config.dat file.\n"
-            + parseError.errorString();
-
+    if (!SecureConfig::parseCentral(configData, config, errorMessage))
         return false;
-    }
 
-    const QJsonObject config = document.object();
+    const QUrl parsedUrl(config.apiBaseUrl);
 
-    if (config.value("config_version").toInt() != 1)
+    if (parsedUrl.port() != CENTRAL_API_PORT)
     {
-        errorMessage = "Unsupported Central configuration version.";
-        return false;
-    }
-
-    const QString apiUrl =
-        config.value("api_base_url").toString();
-
-    const QUrl parsedUrl(apiUrl);
-
-    if (!parsedUrl.isValid() ||
-        parsedUrl.scheme() != "https" ||
-        parsedUrl.host().isEmpty() ||
-        parsedUrl.port() != CENTRAL_API_PORT)
-    {
-        errorMessage =
-            "The API address in central_config.dat is invalid.";
-
+        errorMessage = "The API address in central_config.dat is invalid.";
         return false;
     }
 
@@ -977,30 +931,14 @@ bool AdministratorWindow::downloadCentralConfig(
         return false;
     }
 
-    const QString destination = localCentralConfigPath();
-
-    if (destination.isEmpty())
-    {
-        errorMessage =
-            "Windows APPDATA directory could not be determined.";
-
-        return false;
-    }
-
     // The file is written only in encrypted form (AES-256-GCM, key wrapped by DPAPI).
     QString saveError;
 
-    if (!SecureConfig::saveEncrypted(destination, configData, saveError))
+    if (!SecureConfig::saveCentral(config, saveError))
     {
-        errorMessage =
-            "Could not save encrypted Central configuration:\n"
-            + saveError;
-
+        errorMessage = "Could not save encrypted Central configuration:\n" + saveError;
         return false;
     }
-
-    qDebug() << "Encrypted Central configuration saved to:"
-             << destination;
 
     return true;
 }
@@ -1207,15 +1145,14 @@ void AdministratorWindow::registerAdministrator()
             resultMessage +
                 "\n\nCentral configuration downloaded and encrypted.\n\n"
                 "Saved to:\n" +
-                localCentralConfigPath()
+                QDir::toNativeSeparators(SecureConfig::centralConfigPath())
             );
 
         LoginWindow *loginWindow =
             new LoginWindow(
                 serverHost,
                 serverPort,
-                serverUsername,
-                serverPassword
+                serverUsername
                 );
 
         loginWindow->setAttribute(Qt::WA_DeleteOnClose);

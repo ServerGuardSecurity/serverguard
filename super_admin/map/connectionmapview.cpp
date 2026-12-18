@@ -417,12 +417,7 @@ void ConnectionMapView::reload()
                      self->showNodes(response.object.value("nodes").toArray());
                      return;
                  }
-                 if (response.statusCode == 401)
-                 {
-                     self->timer_->stop();
-                     self->setStale(QStringLiteral("Сессия истекла. Войдите снова."));
-                 }
-                 else if (response.statusCode == 404)
+                 if (response.statusCode == 404)
                      self->setStale(QStringLiteral("Central ещё не поддерживает карту. Обновите файлы API на сервере."));
                  else
                      self->setStale(QStringLiteral("Не удалось получить данные: ") + response.error);
@@ -433,6 +428,15 @@ void ConnectionMapView::setStale(const QString& message)
 {
     statusLabel_->setStyleSheet(QStringLiteral("color: #D33F3F; font-weight: 600;"));
     statusLabel_->setText(loaded_ ? message + QStringLiteral(" Показаны последние известные данные.") : message);
+    if (loaded_ && byId_.value(kCentral).value("status").toString() != "unknown")
+    {
+        // The map was right once, but nobody knows whether it still is.
+        for (QJsonObject& node : byId_)
+            node.insert("status", QStringLiteral("unknown"));
+        buildScene();
+        updateDetails();
+        stale_ = true;
+    }
     for (QGraphicsItem *item : scene_->items())
         item->setOpacity(0.45);
 }
@@ -455,7 +459,7 @@ void ConnectionMapView::showNodes(const QJsonArray& nodes)
         }
         return list;
     };
-    const bool changed = !loaded_ || drawn(nodes) != drawn(nodes_);
+    const bool changed = !loaded_ || std::exchange(stale_, false) || drawn(nodes) != drawn(nodes_);
 
     nodes_ = nodes;
     loaded_ = true;

@@ -37,6 +37,13 @@ log "Публичный адрес: $HOST"
 mkdir -p "$SSL_DIR"
 chmod 700 "$SSL_DIR"
 
+# API работает от отдельного пользователя (его создаёт modules/user_setup.py).
+SERVICE_USER=serverguard
+if ! id "$SERVICE_USER" >/dev/null 2>&1; then
+  log "Создаём системного пользователя $SERVICE_USER"
+  useradd --system --user-group --no-create-home --shell /usr/sbin/nologin "$SERVICE_USER"
+fi
+
 if [[ ! -f "$SSL_DIR/serverguard.crt" || ! -f "$SSL_DIR/serverguard.key" ]]; then
   if [[ -f "$OLD_TLS_DIR/serverguard.crt" && -f "$OLD_TLS_DIR/serverguard.key" ]]; then
     log "Переносим существующий сертификат из $OLD_TLS_DIR (отпечаток сохраняется)"
@@ -56,6 +63,9 @@ fi
 
 chmod 600 "$SSL_DIR/serverguard.key"
 chmod 644 "$SSL_DIR/serverguard.crt"
+# Закрытый ключ читает только root (nginx); API нужен лишь сам сертификат.
+chgrp "$SERVICE_USER" "$SSL_DIR"
+chmod 750 "$SSL_DIR"
 
 FINGERPRINT="$(openssl x509 -in "$SSL_DIR/serverguard.crt" -noout -fingerprint -sha256 | cut -d= -f2)"
 log "Отпечаток сертификата (SHA-256): $FINGERPRINT"
@@ -76,10 +86,18 @@ SERVERGUARD_PUBLIC_API_URL=https://$HOST:$PUBLIC_PORT
 SERVERGUARD_TLS_CERT_FILE=$SSL_DIR/serverguard.crt
 EOF
 
+chgrp "$SERVICE_USER" "$(dirname "$CONF")" "$CONF"
+chmod 750 "$(dirname "$CONF")"
+chmod 640 "$CONF"
+
 # ------------------------------------------------------------------ nginx
 # Внешний HTTPS на порту 8000 -> приложение на 127.0.0.1:8001.
 rm -f /etc/nginx/sites-enabled/serverguard-auth-api
 cat > "$SITE" <<EOF
+limit_req_zone \$binary_remote_addr zone=serverguard_auth:10m rate=30r/m;
+limit_req_zone \$binary_remote_addr zone=serverguard_api:10m rate=50r/s;
+limit_req_status 429;
+
 server {
     listen $PUBLIC_PORT ssl;
     server_name _;
@@ -88,12 +106,21 @@ server {
     ssl_certificate_key $SSL_DIR/serverguard.key;
     ssl_protocols       TLSv1.2 TLSv1.3;
 
-    location / {
+    proxy_set_header Host \$host;
+    proxy_set_header X-Forwarded-Proto \$scheme;
+    # Адрес, который видит nginx. То, что прислал клиент, не передаётся.
+    proxy_set_header X-Real-IP \$remote_addr;
+    proxy_set_header X-Forwarded-For \$remote_addr;
+    proxy_read_timeout 60s;
+
+    location /api/v1/auth/ {
+        limit_req zone=serverguard_auth burst=20 nodelay;
         proxy_pass http://127.0.0.1:$LOCAL_PORT;
-        proxy_set_header Host \$host;
-        proxy_set_header X-Forwarded-Proto \$scheme;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_read_timeout 60s;
+    }
+
+    location / {
+        limit_req zone=serverguard_api burst=100 nodelay;
+        proxy_pass http://127.0.0.1:$LOCAL_PORT;
     }
 }
 EOF
@@ -108,6 +135,14 @@ if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
 fi
 
 # ------------------------------------------------------------------ служба systemd
+LOG_DIR=/var/log/serverguard
+mkdir -p "$LOG_DIR"
+chown -R "$SERVICE_USER:$SERVICE_USER" "$LOG_DIR"
+chmod 750 "$LOG_DIR"
+
+runuser -u "$SERVICE_USER" -- test -r "$APP_DIR/$AUTH_MODULE.py" \
+  || die "Пользователь $SERVICE_USER не может читать $APP_DIR. Разрешите чтение: chmod -R a+rX $APP_DIR"
+
 cat > "/etc/systemd/system/$SERVICE.service" <<EOF
 [Unit]
 Description=ServerGuard Central API
@@ -115,6 +150,21 @@ After=network-online.target postgresql.service
 Wants=network-online.target
 
 [Service]
+User=$SERVICE_USER
+Group=$SERVICE_USER
+Environment=PYTHONDONTWRITEBYTECODE=1
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+ReadWritePaths=$LOG_DIR
 WorkingDirectory=$APP_DIR
 ExecStart=$APP_DIR/venv/bin/uvicorn $AUTH_MODULE:app --host 127.0.0.1 --port $LOCAL_PORT
 Restart=always
