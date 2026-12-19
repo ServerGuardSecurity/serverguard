@@ -1118,13 +1118,18 @@ void AdministratorWindow::registerAdministrator()
     QString resultMessage;
     QString errorMessage;
 
-    bool success = performRegistration(
-        resultMessage,
-        errorMessage
-        );
+    // When only the download failed, the next click repeats only the download:
+    // the server refuses to create the first administrator twice.
+    bool success = administratorRegistered
+                   || performRegistration(resultMessage, errorMessage);
 
     if (success)
     {
+        administratorRegistered = true;
+
+        if (resultMessage.isEmpty())
+            resultMessage = "Super Administrator registered successfully.";
+
         registerButton->setText("Downloading configuration...");
         QCoreApplication::processEvents();
 
@@ -1160,6 +1165,14 @@ void AdministratorWindow::registerAdministrator()
 
         close();
         return;
+    }
+
+    if (administratorRegistered)
+    {
+        errorMessage =
+            "The administrator has been created, but the configuration was not "
+            "downloaded. Press the button again to repeat the download.\n\n"
+            + errorMessage;
     }
 
     QMessageBox::critical(

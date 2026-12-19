@@ -3,12 +3,14 @@
 #include "secureconfig.h"
 
 #include <QApplication>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QStringList>
 
 namespace
 {
@@ -41,7 +43,101 @@ QString fingerprintOf(ssh_session session)
     return result;
 }
 
+QString entryName(const QString& host, unsigned int port)
+{
+    return QStringLiteral("[%1]:%2").arg(host.trimmed().toLower()).arg(port);
+}
+
+bool loadKnown(const QString& path, QJsonObject& known, QString& error)
+{
+    known = {};
+    if (!QFileInfo::exists(path))
+        return true;
+
+    QByteArray data;
+    if (!SecureConfig::loadDecrypted(path, data, error))
+    {
+        error = QStringLiteral("Список известных SSH-серверов повреждён или изменён:\n%1\n\n%2\n\n"
+                               "Если это ожидаемо, удалите файл: ключи серверов будут запрошены снова.")
+                    .arg(QDir::toNativeSeparators(path), error);
+        return false;
+    }
+    known = QJsonDocument::fromJson(data).object();
+    return true;
+}
+
+// Output of a short command; empty when it could not be run.
+QByteArray readCommand(ssh_session session, const char *command)
+{
+    ssh_channel channel = ssh_channel_new(session);
+    if (!channel)
+        return {};
+
+    QByteArray output;
+    if (ssh_channel_open_session(channel) == SSH_OK && ssh_channel_request_exec(channel, command) == SSH_OK)
+    {
+        char buffer[4096];
+        int size = 0;
+        while (output.size() < 64 * 1024
+               && (size = ssh_channel_read_timeout(channel, buffer, sizeof(buffer), 0, 30000)) > 0)
+            output.append(buffer, size);
+    }
+    ssh_channel_close(channel);
+    ssh_channel_free(channel);
+    return output;
+}
+
+// The key connectVerified() will be shown, from the lines "host type key" of
+// ssh-keyscan. The order is that of SSH_OPTIONS_HOSTKEYS.
+QString preferredFingerprint(const QByteArray& scan)
+{
+    for (const char *type : {"ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384",
+                             "ecdsa-sha2-nistp521", "ssh-rsa"})
+    {
+        for (const QByteArray& line : scan.split('\n'))
+        {
+            const QList<QByteArray> fields = line.simplified().split(' ');
+            if (fields.size() < 3 || fields.at(0).startsWith('#') || fields.at(1) != type)
+                continue;
+            const auto key = QByteArray::fromBase64Encoding(fields.at(2), QByteArray::AbortOnBase64DecodingErrors);
+            if (key && !(*key).isEmpty())
+                return QStringLiteral("SHA256:")
+                       + QString::fromLatin1(QCryptographicHash::hash(*key, QCryptographicHash::Sha256)
+                                                 .toBase64(QByteArray::OmitTrailingEquals));
+        }
+    }
+    return {};
+}
+
 } // namespace
+
+bool SshHostKey::rememberCurrentKey(ssh_session session, const QString& host, unsigned int port,
+                                    bool& changed, QString& error)
+{
+    changed = false;
+
+    // SSH_CONNECTION: client address, client port, server address, server port.
+    const QString actual = preferredFingerprint(readCommand(
+        session, "set -- $SSH_CONNECTION; ssh-keyscan -T 10 -t ed25519,ecdsa,rsa -p \"$4\" \"$3\" 2>/dev/null"));
+    if (actual.isEmpty())
+    {
+        error = QStringLiteral("Сервер не сообщил свой текущий ключ SSH.");
+        return false;
+    }
+
+    const QString path = storePath();
+    QJsonObject known;
+    if (path.isEmpty() || !loadKnown(path, known, error))
+        return false;
+
+    const QString name = entryName(host, port);
+    if (known.value(name).toString() == actual)
+        return true;
+
+    changed = true;
+    known.insert(name, actual);
+    return SecureConfig::saveEncrypted(path, QJsonDocument(known).toJson(QJsonDocument::Compact), error);
+}
 
 bool SshHostKey::connectVerified(ssh_session session, const QString& host, unsigned int port, QString& error)
 {
@@ -53,18 +149,8 @@ bool SshHostKey::connectVerified(ssh_session session, const QString& host, unsig
     }
 
     QJsonObject known;
-    if (QFileInfo::exists(path))
-    {
-        QByteArray data;
-        if (!SecureConfig::loadDecrypted(path, data, error))
-        {
-            error = QStringLiteral("Список известных SSH-серверов повреждён или изменён:\n%1\n\n%2\n\n"
-                                   "Если это ожидаемо, удалите файл: ключи серверов будут запрошены снова.")
-                        .arg(QDir::toNativeSeparators(path), error);
-            return false;
-        }
-        known = QJsonDocument::fromJson(data).object();
-    }
+    if (!loadKnown(path, known, error))
+        return false;
 
     // Always offer the same key types in the same order: the files of the
     // OpenSSH client must not change which key the server shows.
@@ -88,7 +174,7 @@ bool SshHostKey::connectVerified(ssh_session session, const QString& host, unsig
         return false;
     }
 
-    const QString name = QStringLiteral("[%1]:%2").arg(host.trimmed().toLower()).arg(port);
+    const QString name = entryName(host, port);
     const QString expected = known.value(name).toString();
     if (expected == actual)
         return true;

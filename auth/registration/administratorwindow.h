@@ -61,4 +61,7 @@ private:
     unsigned int serverPort;
     QString serverUsername;
     QString serverPassword;
+
+    // The account exists on the server; only the configuration is missing.
+    bool administratorRegistered = false;
 };

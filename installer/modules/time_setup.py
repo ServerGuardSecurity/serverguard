@@ -19,7 +19,7 @@ Modes:
 Safety:
     - Never manually changes the system clock.
     - Does not modify unrelated services.
-    - Does not install or remove system packages.
+    - Installs systemd-timesyncd only if the server has no NTP service.
     - --verify performs no system modifications.
 """
 
@@ -29,7 +29,12 @@ import os
 import shutil
 import subprocess
 import sys
+import time
+import urllib.error
+import urllib.request
 
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Optional, Any
 
 
@@ -40,6 +45,19 @@ EXPECTED_TIMEZONE = "Etc/UTC"
 NTP_SERVICE = "systemd-timesyncd.service"
 
 COMMAND_TIMEOUT = 30
+
+# The first synchronization takes a moment after NTP has been switched on.
+SYNC_WAIT_SECONDS = 120
+SYNC_POLL_SECONDS = 5
+
+# Some providers block NTP (UDP 123). The clock is then compared with the
+# time these sites report over HTTPS.
+TIME_REFERENCE_URLS = (
+    "https://www.cloudflare.com",
+    "https://www.google.com",
+    "https://api.ipify.org",
+)
+MAX_CLOCK_OFFSET_SECONDS = 10
 
 logger = logging.getLogger("serverguard.time_setup")
 
@@ -147,6 +165,47 @@ def check_system() -> bool:
     return True
 
 
+def is_container() -> bool:
+    """In a container the clock belongs to the host and cannot be set here."""
+
+    if not command_exists("systemd-detect-virt"):
+        return False
+
+    try:
+        return run_command(
+            ["systemd-detect-virt", "--container", "--quiet"]
+        ).returncode == 0
+
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def get_clock_offset() -> Optional[float]:
+    """Seconds between this clock and the time of a public HTTPS site."""
+
+    for url in TIME_REFERENCE_URLS:
+        request = urllib.request.Request(url, method="HEAD")
+
+        try:
+            try:
+                with urllib.request.urlopen(request, timeout=8) as response:
+                    header = response.headers.get("Date")
+
+            except urllib.error.HTTPError as error:
+                header = error.headers.get("Date")
+
+            if header:
+                return (
+                    datetime.now(timezone.utc)
+                    - parsedate_to_datetime(header)
+                ).total_seconds()
+
+        except (OSError, ValueError, TypeError) as error:
+            logger.debug("Cannot read the time of %s: %s", url, error)
+
+    return None
+
+
 def get_timedatectl_properties() -> dict:
     result = run_command([
         "timedatectl",
@@ -220,6 +279,23 @@ def configure_timezone() -> bool:
 def configure_ntp() -> bool:
     logger.info("Enabling NTP synchronization...")
 
+    if is_container():
+        logger.info(
+            "The server is a container: its clock is set by the host."
+        )
+        return True
+
+    try:
+        can_ntp = get_timedatectl_properties().get("CanNTP", "yes")
+
+    except Exception as error:
+        logger.error("Cannot read the NTP state: %s", error)
+        return False
+
+    # Minimal images come without any NTP service.
+    if can_ntp.lower() == "no" and not install_timesyncd():
+        return False
+
     return execute_command(
         [
             "timedatectl",
@@ -233,6 +309,40 @@ def configure_ntp() -> bool:
 # ============================================================
 # SYSTEMD TIMESYNCD
 # ============================================================
+
+def install_timesyncd() -> bool:
+    logger.info("The server has no NTP service. Installing systemd-timesyncd...")
+
+    environment = os.environ.copy()
+    environment["DEBIAN_FRONTEND"] = "noninteractive"
+
+    try:
+        result = subprocess.run(
+            [
+                "apt-get",
+                "-o", "DPkg::Lock::Timeout=600",
+                "install", "-y",
+                "systemd-timesyncd",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=1200,
+            env=environment,
+            check=False
+        )
+
+    except (OSError, subprocess.TimeoutExpired) as error:
+        logger.error("Cannot install systemd-timesyncd: %s", error)
+        return False
+
+    if result.returncode != 0:
+        logger.error(
+            "Cannot install systemd-timesyncd: %s",
+            (result.stderr or result.stdout).strip()[-2000:]
+        )
+        return False
+
+    return True
 
 def is_timesyncd_installed() -> Optional[bool]:
     try:
@@ -250,7 +360,9 @@ def is_timesyncd_installed() -> Optional[bool]:
         )
         return None
 
-    if result.returncode != 0:
+    # Newer systemd versions also return an error code, without any message,
+    # when the unit simply does not exist (the server uses chrony).
+    if result.returncode != 0 and result.stderr.strip():
         logger.error(
             "Cannot check systemd-timesyncd: %s",
             result.stderr.strip()
@@ -262,6 +374,9 @@ def is_timesyncd_installed() -> Optional[bool]:
 
 def configure_timesyncd() -> bool:
     logger.info("Checking systemd-timesyncd...")
+
+    if is_container():
+        return True
 
     installed = is_timesyncd_installed()
 
@@ -310,6 +425,10 @@ def check_timezone(properties: dict) -> bool:
 
 
 def check_ntp_enabled(properties: dict) -> bool:
+    if is_container():
+        logger.info("NTP is managed by the host of this container.")
+        return True
+
     ntp_enabled = properties.get("NTP", "no")
 
     logger.info(
@@ -326,6 +445,30 @@ def check_ntp_enabled(properties: dict) -> bool:
 
 
 def check_clock_synchronization(properties: dict) -> bool:
+    deadline = time.monotonic() + SYNC_WAIT_SECONDS
+    waiting = False
+
+    while (
+        properties.get("NTPSynchronized", "no").lower() != "yes"
+        and not is_container()
+        and time.monotonic() < deadline
+    ):
+        if not waiting:
+            logger.info(
+                "Waiting for the first clock synchronization "
+                "(up to %d seconds)...",
+                SYNC_WAIT_SECONDS
+            )
+            waiting = True
+
+        time.sleep(SYNC_POLL_SECONDS)
+
+        try:
+            properties = get_timedatectl_properties()
+
+        except Exception as error:
+            logger.warning("Cannot read the clock state: %s", error)
+
     synchronized = properties.get(
         "NTPSynchronized",
         "no"
@@ -337,8 +480,21 @@ def check_clock_synchronization(properties: dict) -> bool:
     )
 
     if synchronized.lower() != "yes":
+        offset = get_clock_offset()
+
+        if offset is not None and abs(offset) <= MAX_CLOCK_OFFSET_SECONDS:
+            logger.warning(
+                "NTP has not confirmed the synchronization, but the clock "
+                "is correct (checked over HTTPS, difference %.0f s). "
+                "The provider may be blocking NTP (UDP port 123).",
+                abs(offset)
+            )
+            return True
+
         logger.error(
-            "System clock is not synchronized yet."
+            "System clock is not synchronized and %s.",
+            "could not be checked over HTTPS" if offset is None
+            else "is wrong by {:.0f} seconds".format(abs(offset))
         )
         return False
 
@@ -349,6 +505,9 @@ def check_clock_synchronization(properties: dict) -> bool:
 
 
 def check_timesyncd_status() -> bool:
+    if is_container():
+        return True
+
     installed = is_timesyncd_installed()
 
     if installed is None:

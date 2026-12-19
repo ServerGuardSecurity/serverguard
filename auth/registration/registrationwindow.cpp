@@ -24,6 +24,7 @@
 #include <QThread>
 #include <QElapsedTimer>
 #include <QStringList>
+#include <QTcpSocket>
 #include <QList>
 #include <QPair>
 
@@ -62,6 +63,9 @@ const QString REMOTE_SETUP_HTTPS_STAGING_PATH =
 // AdministratorWindow runs server.py from here.
 const QString REMOTE_FASTAPI_DIRECTORY =
     REMOTE_INSTALLER_ROOT + "/fastapi";
+
+// nginx listens here, see HTTPS_PORT in setup_https.py.
+constexpr quint16 CENTRAL_API_PORT = 8000;
 
 const QString REMOTE_FASTAPI_PYTHON =
     REMOTE_FASTAPI_DIRECTORY + "/.venv/bin/python";
@@ -764,6 +768,33 @@ bool resetRemoteStagingDirectory(
 
 
 // ============================================================
+// REACHABILITY FROM THIS COMPUTER
+// ============================================================
+//
+// setup_https.py can check the API only on the server itself. A firewall
+// of the hosting provider is visible only from outside.
+
+bool isPortReachable(const QString& host, quint16 port)
+{
+    QString address = host;
+
+    if (address.startsWith('[') && address.endsWith(']'))
+        address = address.mid(1, address.size() - 2);
+
+    for (int attempt = 0; attempt < 3; ++attempt)
+    {
+        QTcpSocket socket;
+        socket.connectToHost(address, port);
+
+        if (socket.waitForConnected(5000))
+            return true;
+    }
+
+    return false;
+}
+
+
+// ============================================================
 // FINAL VERIFICATION TABLE
 // ============================================================
 
@@ -931,6 +962,13 @@ bool RegistrationWindow::executePythonScript(
     QElapsedTimer elapsedTimer;
     elapsedTimer.start();
 
+    // A long silent step (system updates) must not look like an idle
+    // connection to routers and firewalls on the way.
+    QElapsedTimer keepaliveTimer;
+    keepaliveTimer.start();
+
+    constexpr qint64 KEEPALIVE_INTERVAL_MS = 30LL * 1000LL;
+
     constexpr qint64 MAX_EXECUTION_TIME_MS =
         40LL * 60LL * 1000LL;
 
@@ -993,6 +1031,12 @@ bool RegistrationWindow::executePythonScript(
         {
             timedOut = true;
             break;
+        }
+
+        if (keepaliveTimer.elapsed() > KEEPALIVE_INTERVAL_MS)
+        {
+            ssh_send_ignore(session, "");
+            keepaliveTimer.restart();
         }
 
         QCoreApplication::processEvents();
@@ -1800,9 +1844,11 @@ void RegistrationWindow::connectToServer()
     banner("HTTPS/SSL Setup",
            "SERVERGUARD CENTRAL - HTTPS/SSL SETUP");
 
+    // The address entered here is the one known to work, also in a private
+    // network. Agents and invitations receive it.
     if (!executeStep(
             REMOTE_SETUP_HTTPS_STAGING_PATH,
-            {},
+            {"--api-host", host},
             "HTTPS/SSL Setup (nginx + certificate + systemd service)"))
         return;
 
@@ -1885,6 +1931,40 @@ void RegistrationWindow::connectToServer()
     summary += "\n============================================================\n";
 
     console->appendOutput(summary);
+
+    // The administrator window opens a new connection. A fresh system may have
+    // replaced its SSH keys since this one was opened.
+    bool hostKeyChanged = false;
+    QString hostKeyError;
+
+    if (!SshHostKey::rememberCurrentKey(
+            session.get(), host, port, hostKeyChanged, hostKeyError))
+    {
+        console->appendError(
+            "\nWARNING: the current SSH key of the server could not be checked: "
+            + hostKeyError + "\n"
+            );
+    }
+    else if (hostKeyChanged)
+    {
+        console->appendOutput(
+            "\nThe server has replaced its SSH key during the setup. "
+            "The new key was received through the verified connection.\n"
+            );
+    }
+
+    const bool apiReachable = isPortReachable(host, CENTRAL_API_PORT);
+
+    if (!apiReachable)
+    {
+        console->appendError(
+            QString("\nWARNING: TCP port %1 of %2 is not reachable from this "
+                    "computer. Open it in the firewall of the hosting provider.\n")
+                .arg(CENTRAL_API_PORT)
+                .arg(host)
+            );
+    }
+
     console->finish(0);
 
     ui->registration_vps_Button->setEnabled(true);
@@ -1893,6 +1973,22 @@ void RegistrationWindow::connectToServer()
     // ========================================================
     // 12. OPEN ADMINISTRATOR REGISTRATION
     // ========================================================
+
+    if (!apiReachable)
+    {
+        QMessageBox::warning(
+            this,
+            "Port Is Closed",
+            QString("ServerGuard Central is installed, but TCP port %1 of %2 "
+                    "is not reachable from this computer.\n\n"
+                    "Open this port in the firewall (security group) of the "
+                    "hosting provider. Until then nobody can sign in and "
+                    "agents cannot connect.\n\n"
+                    "The administrator can already be registered: this uses SSH.")
+                .arg(CENTRAL_API_PORT)
+                .arg(host)
+            );
+    }
 
     QMessageBox::information(
         this,

@@ -1,7 +1,7 @@
 
 cmake_minimum_required(VERSION 3.21)
 
-project(Server VERSION 1.2.0 LANGUAGES CXX)
+project(Server VERSION 1.2.1 LANGUAGES CXX)
 
 # ==================================================
 # GENERAL SETTINGS

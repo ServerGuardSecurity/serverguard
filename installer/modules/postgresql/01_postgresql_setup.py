@@ -40,6 +40,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -56,7 +57,9 @@ REQUIRED_PACKAGES = [
     "postgresql-client",
 ]
 
-APT_LOCK_TIMEOUT = 180
+APT_LOCK_TIMEOUT = 600
+APT_UPDATE_ATTEMPTS = 5
+APT_UPDATE_PAUSE = 30
 
 LOG_FORMAT = (
     "%(asctime)s [%(levelname)s] %(message)s"
@@ -374,17 +377,36 @@ def install_postgresql():
         "Updating APT package indexes."
     )
 
-    if not run_command(
-        [
-            "apt-get",
-            "-o",
-            "DPkg::Lock::Timeout={}".format(
-                APT_LOCK_TIMEOUT
-            ),
-            "update",
-        ],
-        "APT package index update",
-    ):
+    # The lock of the package lists is not covered by DPkg::Lock::Timeout,
+    # and mirrors are sometimes unavailable for a moment.
+    updated = False
+
+    for attempt in range(1, APT_UPDATE_ATTEMPTS + 1):
+        updated = run_command(
+            [
+                "apt-get",
+                "-o",
+                "DPkg::Lock::Timeout={}".format(
+                    APT_LOCK_TIMEOUT
+                ),
+                "update",
+            ],
+            "APT package index update",
+        )
+
+        if updated or attempt == APT_UPDATE_ATTEMPTS:
+            break
+
+        logger.warning(
+            "Trying again in %s seconds (attempt %s of %s).",
+            APT_UPDATE_PAUSE,
+            attempt,
+            APT_UPDATE_ATTEMPTS,
+        )
+
+        time.sleep(APT_UPDATE_PAUSE)
+
+    if not updated:
         logger.error(
             "APT package index update failed."
         )
