@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Automated ServerGuard Auth API + HTTPS/Nginx bootstrap for Ubuntu 24.04."""
 
+import argparse
 import grp
 import hashlib
+import ipaddress
 import json
 import os
 import pwd
+import re
 import secrets
 import shutil
 import socket
@@ -16,6 +19,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit
 
 
 ENV_FILE = Path("/etc/serverguard/database.env")
@@ -47,7 +51,8 @@ HTTPS_PORT = 8000
 # connection_map, notifications, security_keys).
 # If one of those modules needs another library, add it here.
 # Versions the API was tested with. Change them deliberately, not by chance
-# on the day of the installation.
+# on the day of the installation. They need Python 3.11 or newer, therefore
+# SUPPORTED_UBUNTU_RELEASES in modules/updates_setup.py starts with 24.04.
 PYTHON_PACKAGES = [
     "fastapi==0.168.3",
     "uvicorn==0.58.0",
@@ -86,6 +91,36 @@ def run(cmd, check=True):
             f"{process.stdout[-5000:]}"
         )
     return process
+
+
+def run_apt(*arguments, attempts=5, pause=30):
+    """Run apt-get without questions; wait for other package operations."""
+    command = [
+        "env", "DEBIAN_FRONTEND=noninteractive", "apt-get",
+        "-o", "DPkg::Lock::Timeout=600",
+        "-o", "Dpkg::Options::=--force-confdef",
+        "-o", "Dpkg::Options::=--force-confold",
+        *arguments,
+    ]
+    for attempt in range(1, attempts + 1):
+        result = run(command, check=attempt == attempts)
+        if result.returncode == 0:
+            return
+        print(f"apt-get {arguments[0]} failed, trying again in {pause} seconds "
+              f"(attempt {attempt} of {attempts}).", flush=True)
+        time.sleep(pause)
+
+
+def run_pip(*arguments, attempts=3, pause=15):
+    """pip needs the internet: one lost connection must not stop the setup."""
+    command = [VENV_PIP, "install", "--disable-pip-version-check", *arguments]
+    for attempt in range(1, attempts + 1):
+        result = run(command, check=attempt == attempts)
+        if result.returncode == 0:
+            return
+        print(f"pip install failed, trying again in {pause} seconds "
+              f"(attempt {attempt} of {attempts}).", flush=True)
+        time.sleep(pause)
 
 
 def service_logs(lines=100):
@@ -336,16 +371,8 @@ def stop_old_service():
 
 def install_packages():
     print("Installing system packages...")
-    run(["apt-get", "update"])
-    run([
-        "apt-get",
-        "install",
-        "-y",
-        "nginx",
-        "openssl",
-        "python3-venv",
-        "python3-pip",
-    ])
+    run_apt("update")
+    run_apt("install", "-y", "nginx", "openssl", "python3-venv", "python3-pip")
 
     INSTALL_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -366,13 +393,13 @@ def install_packages():
             raise SetupError(f"Virtual environment is incomplete; missing: {required_path}")
 
     print("Installing Python packages...")
-    run([VENV_PIP, "install", "--upgrade", "pip"])
-    run([VENV_PIP, "install", *PYTHON_PACKAGES])
+    run_pip("--upgrade", "pip")
+    run_pip(*PYTHON_PACKAGES)
 
     requirements_file = INSTALL_DIR / "requirements.txt"
     if requirements_file.is_file():
         print(f"Installing additional project dependencies from {requirements_file}...")
-        run([VENV_PIP, "install", "-r", str(requirements_file)])
+        run_pip("-r", str(requirements_file))
 
     failed = []
     for package_name, import_code in IMPORT_CHECKS.items():
@@ -536,6 +563,42 @@ def get_public_ip():
     raise SetupError("Cannot detect the public IPv4 address.")
 
 
+def normalize_host(value):
+    """Check an address given by the administrator: IPv4, IPv6 or a name."""
+    host = value.strip()
+    if host.startswith("[") and host.endswith("]"):
+        host = host[1:-1]
+    try:
+        return str(ipaddress.ip_address(host))
+    except ValueError:
+        pass
+    if len(host) > 253 or not re.fullmatch(
+        r"[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*", host
+    ):
+        raise SetupError(f"Invalid server address: {value!r}")
+    return host.lower()
+
+
+def choose_api_host(requested):
+    """The address at which administrators and agents reach this Central.
+
+    The address the administrator entered is known to work, also in a private
+    network or behind NAT. A repeated setup without it keeps the configured
+    one, because the clients already use it. Asking the internet is the last
+    resort.
+    """
+    if requested:
+        return normalize_host(requested)
+    configured = urlsplit(read_env().get("SERVERGUARD_PUBLIC_API_URL", "")).hostname
+    if configured:
+        return normalize_host(configured)
+    return get_public_ip()
+
+
+def build_api_url(host):
+    return f"https://[{host}]:{HTTPS_PORT}" if ":" in host else f"https://{host}:{HTTPS_PORT}"
+
+
 def local_ips():
     addresses = {"127.0.0.1"}
     result = run(["hostname", "-I"], check=False)
@@ -548,7 +611,7 @@ def local_ips():
     return sorted(addresses)
 
 
-def create_certificate(public_ip):
+def create_certificate(api_host):
     SSL_DIR.mkdir(parents=True, exist_ok=True)
     grant_to_service(SSL_DIR, 0o750)
 
@@ -561,11 +624,17 @@ def create_certificate(public_ip):
             if path.exists():
                 path.rename(path.with_suffix(path.suffix + ".broken-backup"))
 
-    ips = sorted(set([public_ip] + local_ips()))
+    ips = set(local_ips())
+    names = {"localhost"}
+    try:
+        ips.add(str(ipaddress.ip_address(api_host)))
+    except ValueError:
+        names.add(api_host)
+    ips = sorted(ips)
     openssl_config = SSL_DIR / "openssl.cnf"
     alt_names = "\n".join(
-        f"IP.{index} = {ip_address}"
-        for index, ip_address in enumerate(ips, start=1)
+        [f"IP.{index} = {address}" for index, address in enumerate(ips, start=1)]
+        + [f"DNS.{index} = {name}" for index, name in enumerate(sorted(names), start=1)]
     )
 
     openssl_config.write_text(
@@ -613,18 +682,23 @@ extendedKeyUsage=serverAuth
 
     os.chmod(KEY, 0o600)
     os.chmod(CERT, 0o644)
-    print(f"Certificate created with SAN: {', '.join(ips)}")
+    print(f"Certificate created with SAN: {', '.join(ips + sorted(names))}")
 
 
 def configure_nginx():
+    # nginx refuses to start with an IPv6 address when the server has no IPv6.
+    ipv6 = Path("/proc/net/if_inet6")
+    listen_ipv6 = (
+        f"\n    listen [::]:{HTTPS_PORT} ssl;"
+        if ipv6.exists() and ipv6.read_text().strip() else ""
+    )
     nginx_config = f"""# Slows down password guessing and floods; one address, short bursts allowed.
 limit_req_zone $binary_remote_addr zone=serverguard_auth:10m rate=30r/m;
 limit_req_zone $binary_remote_addr zone=serverguard_api:10m rate=50r/s;
 limit_req_status 429;
 
 server {{
-    listen {HTTPS_PORT} ssl;
-    listen [::]:{HTTPS_PORT} ssl;
+    listen {HTTPS_PORT} ssl;{listen_ipv6}
     server_name _;
 
     ssl_certificate {CERT};
@@ -702,13 +776,13 @@ def certificate_fingerprint():
     return hashlib.sha256(certificate_der).hexdigest().upper()
 
 
-def save_config(public_ip):
+def save_config(api_host):
     fingerprint = certificate_fingerprint()
-    api_base_url = f"https://{public_ip}:{HTTPS_PORT}"
+    api_base_url = build_api_url(api_host)
     config = {
         "https_enabled": True,
         "api_base_url": api_base_url,
-        "api_host": public_ip,
+        "api_host": api_host,
         "api_port": HTTPS_PORT,
         "certificate": str(CERT),
         "certificate_sha256": ":".join(
@@ -733,8 +807,22 @@ def save_config(public_ip):
     print("Invitation settings saved to database.env.")
 
 
+def parse_arguments():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--api-host",
+        help="address of this server as administrators and agents see it "
+             "(default: the configured one, otherwise the public IPv4 address)",
+    )
+    return parser.parse_args()
+
+
 def main():
+    arguments = parse_arguments()
     require_root()
+    # Before anything is changed: a wrong address must not stop a half-done setup.
+    if arguments.api_host:
+        normalize_host(arguments.api_host)
     print("=== ServerGuard automatic Auth API + HTTPS setup ===")
 
     values = ensure_secret()
@@ -765,15 +853,15 @@ def main():
     install_service()
     wait_api()
 
-    public_ip = get_public_ip()
-    create_certificate(public_ip)
+    api_host = choose_api_host(arguments.api_host)
+    create_certificate(api_host)
     configure_nginx()
     configure_firewall()
     verify_https()
-    save_config(public_ip)
+    save_config(api_host)
 
     print("Setup completed successfully.")
-    print(f"HTTPS API endpoint: https://{public_ip}:{HTTPS_PORT}")
+    print(f"HTTPS API endpoint: {build_api_url(api_host)}")
     print(f"Local Auth API: http://127.0.0.1:{API_PORT}")
     print(f"Config file: {HTTPS_CONFIG}")
 

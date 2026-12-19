@@ -23,7 +23,7 @@ MODES:
 
 SAFETY:
 
-    - Ubuntu Server LTS 22.04, 24.04 and 26.04.
+    - Ubuntu Server LTS 24.04 and 26.04.
     - Root privileges required.
     - Uses ordinary apt update.
     - Uses ordinary apt upgrade -y.
@@ -62,6 +62,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 from pathlib import Path
 
@@ -72,8 +73,9 @@ from pathlib import Path
 
 VERSION = "1.2.1"
 
+# The API needs Python 3.11 or newer (see PYTHON_PACKAGES in setup_https.py).
+# Ubuntu 22.04 has Python 3.10: say so now, not at the end of the setup.
 SUPPORTED_UBUNTU_RELEASES = {
-    "22.04",
     "24.04",
     "26.04",
 }
@@ -87,6 +89,27 @@ LOG_FILE = LOG_DIR / "updates_setup.log"
 COMMAND_TIMEOUT = 14400
 VERIFY_COMMAND_TIMEOUT = 600
 DPKG_AUDIT_TIMEOUT = 120
+
+# A new VPS installs its own updates right after the first start (cloud-init,
+# apt-daily, unattended-upgrades). Wait for them instead of failing.
+PACKAGE_MANAGER_WAIT_SECONDS = 1200
+PACKAGE_MANAGER_POLL_SECONDS = 10
+CLOUD_INIT_TIMEOUT = 600
+
+# Covers a package operation that starts between the check and our command.
+APT_LOCK_OPTIONS = [
+    "-o",
+    "DPkg::Lock::Timeout=600",
+]
+
+# Nobody is there to answer questions about changed configuration files:
+# keep the current file, use the new default only for untouched ones.
+DPKG_CONFFILE_OPTIONS = [
+    "-o",
+    "Dpkg::Options::=--force-confdef",
+    "-o",
+    "Dpkg::Options::=--force-confold",
+]
 
 # Processes which can perform actual package operations.
 #
@@ -304,7 +327,8 @@ def check_ubuntu():
     if version not in SUPPORTED_UBUNTU_RELEASES:
 
         raise RuntimeError(
-            f"Unsupported Ubuntu version: {version}"
+            f"Unsupported Ubuntu version: {version}. "
+            "Install ServerGuard Central on Ubuntu Server 24.04 or 26.04."
         )
 
     logger.info(
@@ -593,15 +617,83 @@ def find_locked_package_files():
 # PACKAGE MANAGER IDLE CHECK
 # ============================================================
 
+def wait_for_cloud_init():
+
+    if shutil.which("cloud-init") is None:
+        return
+
+    logger.info(
+        "Waiting until the first start of the server (cloud-init) is finished."
+    )
+
+    try:
+
+        # The result does not matter here, only that it is over.
+        subprocess.run(
+            ["cloud-init", "status", "--wait"],
+            cwd="/",
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=CLOUD_INIT_TIMEOUT,
+            check=False,
+        )
+
+    except (OSError, subprocess.TimeoutExpired) as exc:
+
+        logger.warning(
+            "[WARNING] cloud-init did not finish in time: %s",
+            exc,
+        )
+
+
+def wait_for_package_manager():
+    """
+    Wait until other package operations are over.
+
+    Returns the processes and lock files that are still busy when the time
+    runs out; both are empty when the package manager is free.
+    """
+
+    deadline = time.monotonic() + PACKAGE_MANAGER_WAIT_SECONDS
+    last_report = None
+
+    while True:
+
+        active_processes = find_active_package_manager_processes()
+        locked_files = find_locked_package_files()
+
+        if not active_processes and not locked_files:
+            return [], []
+
+        now = time.monotonic()
+
+        if now >= deadline:
+            return active_processes, locked_files
+
+        # Also shows in the console of the program that work goes on.
+        if last_report is None or now - last_report >= 60:
+
+            logger.info(
+                "The server is installing its own updates. Waiting "
+                "(up to %d more minutes)...",
+                int((deadline - now) // 60) + 1,
+            )
+
+            last_report = now
+
+        time.sleep(PACKAGE_MANAGER_POLL_SECONDS)
+
+
 def check_package_manager_idle():
 
     logger.info("=" * 60)
     logger.info("CHECKING ACTIVE APT/DPKG OPERATIONS")
     logger.info("=" * 60)
 
-    active_processes = (
-        find_active_package_manager_processes()
-    )
+    wait_for_cloud_init()
+
+    active_processes, locked_files = wait_for_package_manager()
 
     if active_processes:
 
@@ -632,8 +724,6 @@ def check_package_manager_idle():
     # lock, fuser detects that.
     # --------------------------------------------------------
 
-    locked_files = find_locked_package_files()
-
     if locked_files:
 
         for lock_file in locked_files:
@@ -661,16 +751,50 @@ def check_package_manager_idle():
 # APT UPDATE
 # ============================================================
 
+def repair_interrupted_installation():
+
+    # A connection or power loss may have left packages half configured;
+    # apt refuses to work until this is finished. Does nothing otherwise.
+    run_command(
+        [
+            "dpkg",
+            "--force-confdef",
+            "--force-confold",
+            "--configure",
+            "-a",
+        ],
+        env={"DEBIAN_FRONTEND": "noninteractive"},
+    )
+
+
 def update_package_indexes():
 
     logger.info("=" * 60)
     logger.info("UPDATING APT PACKAGE INDEXES")
     logger.info("=" * 60)
 
-    run_command([
-        "apt-get",
-        "update",
-    ])
+    # DPkg::Lock::Timeout does not cover the lock of the package lists.
+    for attempt in range(1, 6):
+
+        result = run_command(
+            [
+                "apt-get",
+                *APT_LOCK_OPTIONS,
+                "update",
+            ],
+            check=attempt == 5,
+        )
+
+        if result.returncode == 0:
+            break
+
+        logger.warning(
+            "Package indexes could not be updated, trying again "
+            "in 30 seconds (attempt %d of 5).",
+            attempt,
+        )
+
+        time.sleep(30)
 
     logger.info(
         "APT package indexes updated successfully."
@@ -713,6 +837,8 @@ def install_updates():
     run_command(
         [
             "apt-get",
+            *APT_LOCK_OPTIONS,
+            *DPKG_CONFFILE_OPTIONS,
             "upgrade",
             "-y",
         ],
@@ -1271,6 +1397,9 @@ def main():
         # UPDATE APT INDEXES
         # ----------------------------------------------------
 
+        if options.apply:
+            repair_interrupted_installation()
+
         update_package_indexes()
 
         # ----------------------------------------------------
@@ -1337,9 +1466,10 @@ def main():
 
         return 1
 
-    except Exception:
+    except Exception as error:
 
-        if logger.handlers:
+        # The handlers belong to the root logger, see setup_logging().
+        if logger.hasHandlers():
 
             logger.exception(
                 "UBUNTU SYSTEM UPDATE FAILED."
@@ -1348,7 +1478,7 @@ def main():
         else:
 
             print(
-                "ERROR: Ubuntu update failed.",
+                f"ERROR: Ubuntu update failed: {error}",
                 file=sys.stderr,
             )
 

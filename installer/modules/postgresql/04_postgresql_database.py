@@ -26,8 +26,9 @@ Safety:
     - Never drops a database, table, schema or PostgreSQL role.
     - Never silently changes an existing role password.
     - An explicit SERVERGUARD_DB_PASSWORD intentionally changes it.
-    - Refuses to apply the baseline to a non-empty existing database.
-    - Use --verify for an existing installation.
+    - Never applies the baseline to a non-empty existing database.
+    - Can be repeated: a complete database is only verified, and an
+      installation interrupted before the schema existed is continued.
     - Existing installations must be upgraded with separate migrations.
     - SQL execution stops on the first error.
 
@@ -428,6 +429,23 @@ def prepare_database_password():
         return supplied_password
 
     if role_exists():
+        if not CONFIG_FILE.is_file() and not database_has_tables():
+            # An earlier installation stopped before the schema was created,
+            # so this password was never saved or used anywhere.
+            logger.warning(
+                "Continuing an interrupted installation: setting a new "
+                "password for the unused application role."
+            )
+            password = generate_database_password()
+            run_as_postgres(
+                ["-d", "postgres"],
+                input_text="ALTER ROLE {} WITH PASSWORD {};\n".format(
+                    sql_identifier(DATABASE_USER),
+                    sql_literal(password),
+                ),
+            )
+            return password
+
         if not CONFIG_FILE.is_file():
             raise RuntimeError(
                 "The PostgreSQL role already exists but database.env is "
@@ -491,6 +509,10 @@ def public_table_count():
         database=DATABASE_NAME,
     )
     return int(result)
+
+
+def database_has_tables():
+    return database_exists() and public_table_count() > 0
 
 
 def refuse_nonempty_database_for_fresh_install():
@@ -795,6 +817,17 @@ def install():
     check_postgresql_service()
     check_postgresql_version()
     validate_sql_file()
+
+    # schema.sql is one transaction: tables exist only if all of it succeeded.
+    # A repeated installation therefore keeps the database and its data.
+    if database_has_tables() and CONFIG_FILE.is_file():
+        logger.info(
+            "The database is already installed. It is verified and "
+            "left unchanged."
+        )
+        verify_installation(read_existing_password())
+        logger.info("[OK] The existing database is complete.")
+        return
 
     password = prepare_database_password()
 

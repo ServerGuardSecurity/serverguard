@@ -245,11 +245,7 @@ def check_operating_system(report):
 
     supported = (
         "Ubuntu" in distribution
-        and version.split(".")[0] == "22"
-        or (
-            "Ubuntu" in distribution
-            and version.split(".")[0] in ("24", "26")
-        )
+        and version.split(".")[0] in ("24", "26")
     )
 
     report.add_result(
@@ -282,7 +278,7 @@ def check_operating_system(report):
     report.add_result(
         "system",
         "Python",
-        "passed" if sys.version_info >= (3, 10) else "failed",
+        "passed" if sys.version_info >= (3, 11) else "failed",
         platform.python_version()
     )
 
