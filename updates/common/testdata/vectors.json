@@ -1,0 +1,938 @@
+{
+ "comment": "Written by updates/tests/make_vectors.py. The keys are public and worth nothing.",
+ "release_keys": {
+  "schema": 1,
+  "keys": {
+   "7ab6b86cb2c9684b0ddc10896153aa2595decf4d4327a5ff1a8ab7422c828b12": {
+    "alg": "ed25519",
+    "public": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w="
+   },
+   "c3f860ca5da4454d33496ca33bb48f0cdcd5b731be7316b67ca191db0185aa26": {
+    "alg": "ed25519",
+    "public": "gTl3Dqh9F19Wo1Rmw0x+zMuNipG07jeiXfYPW4/Js5Q="
+   }
+  },
+  "channels": {
+   "stable": [
+    "7ab6b86cb2c9684b0ddc10896153aa2595decf4d4327a5ff1a8ab7422c828b12"
+   ],
+   "beta": [
+    "c3f860ca5da4454d33496ca33bb48f0cdcd5b731be7316b67ca191db0185aa26"
+   ]
+  }
+ },
+ "key_id": "7ab6b86cb2c9684b0ddc10896153aa2595decf4d4327a5ff1a8ab7422c828b12",
+ "domain": "ServerGuard-Release-v1\n",
+ "signed_bytes": "U2VydmVyR3VhcmQtUmVsZWFzZS12MQp7ImFydGlmYWN0cyI6W3siYXJjaCI6ImFueSIsImZpbGVfY291bnQiOjMsIm9zIjoibGludXgiLCJvc192ZXJzaW9ucyI6WyJhbnkiXSwic2hhMjU2IjoiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYiIsInNpemUiOjEwMDAsInVucGFja2VkX3NpemUiOjIwMDAsInVybCI6InBhY2thZ2VzL2FnZW50L3N0YWJsZS8xLjUuMC9hZ2VudC1jb3JlLTEuNS4wLnppcCJ9XSwiY2hhbm5lbCI6InN0YWJsZSIsImNvbXBvbmVudCI6ImNvcmUiLCJkZXBlbmRlbmNpZXMiOltdLCJpbmZvIjp7ImNoYW5nZWxvZyI6eyJydSI6WyLQntCx0L3QvtCy0LvQtdC90LjQtSDQuNC3IENlbnRyYWwsIFwi0LrQsNCy0YvRh9C60LhcIiDQuCBcXCDRh9C10YDRgtCwLiJdfX0sIm1hbmRhdG9yeSI6ZmFsc2UsInByb2R1Y3QiOiJhZ2VudCIsInJlbGVhc2VfaWQiOiJhZ2VudC1jb3JlLTEuNS4wIiwicmVsZWFzZWRfYXQiOiIyMDI3LTAyLTEwVDEwOjAwOjAwWiIsInJlcXVpcmVzIjp7ImNlbnRyYWwiOiIxLjguMCIsIm9wZW5zc2wiOiIzLjAiLCJweXRob24iOiIzLjEwIiwidXBkYXRlciI6IjEuMC4wIn0sInNldmVyaXR5Ijoibm9ybWFsIiwic291cmNlX2NvbW1pdCI6ImFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEiLCJ2ZXJzaW9uIjoiMS41LjAifQ==",
+ "documents": [
+  {
+   "json": "{\"b\":1,\"a\":[true,false,null]}",
+   "canonical": "{\"a\":[true,false,null],\"b\":1}"
+  },
+  {
+   "json": "{ \"\u044f\" : \"\\u044f\" , \"a\" : \"\\\"\\\\\\/\" }",
+   "canonical": "{\"a\":\"\\\"\\\\/\",\"\u044f\":\"\u044f\"}"
+  },
+  {
+   "json": "[-5,9007199254740991]",
+   "canonical": "[-5,9007199254740991]"
+  },
+  {
+   "json": "{\"\u00e9\":1,\"z\":2,\"\ud83d\ude00\":3,\"\uffee\":4}",
+   "canonical": "{\"z\":2,\"\u00e9\":1,\"\uffee\":4,\"\ud83d\ude00\":3}"
+  },
+  {
+   "json": "{\"a\":1,\"a\":2}",
+   "canonical": null
+  },
+  {
+   "json": "{\"a\":{\"b\":1,\"b\":1}}",
+   "canonical": null
+  },
+  {
+   "json": "1.5",
+   "canonical": null
+  },
+  {
+   "json": "1e3",
+   "canonical": null
+  },
+  {
+   "json": "NaN",
+   "canonical": null
+  },
+  {
+   "json": "-Infinity",
+   "canonical": null
+  },
+  {
+   "json": "9007199254740992",
+   "canonical": null
+  },
+  {
+   "json": "-0",
+   "canonical": null
+  },
+  {
+   "json": "11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+   "canonical": null
+  },
+  {
+   "json": "\"\\u0000\"",
+   "canonical": null
+  },
+  {
+   "json": "\"\\n\"",
+   "canonical": null
+  },
+  {
+   "json": "\"\\ud800\"",
+   "canonical": null
+  },
+  {
+   "json": "\"\\u007f\"",
+   "canonical": null
+  },
+  {
+   "json": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
+   "canonical": null
+  },
+  {
+   "json": "{\"a\":1} x",
+   "canonical": null
+  },
+  {
+   "json": "",
+   "canonical": null
+  },
+  {
+   "json": "{'a':1}",
+   "canonical": null
+  },
+  {
+   "json": "01",
+   "canonical": null
+  }
+ ],
+ "signatures": [
+  {
+   "name": "good",
+   "release": {
+    "release_id": "agent-core-1.5.0",
+    "product": "agent",
+    "component": "core",
+    "version": "1.5.0",
+    "channel": "stable",
+    "released_at": "2027-02-10T10:00:00Z",
+    "source_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mandatory": false,
+    "severity": "normal",
+    "requires": {
+     "updater": "1.0.0",
+     "central": "1.8.0",
+     "python": "3.10",
+     "openssl": "3.0"
+    },
+    "dependencies": [],
+    "artifacts": [
+     {
+      "os": "linux",
+      "os_versions": [
+       "any"
+      ],
+      "arch": "any",
+      "url": "packages/agent/stable/1.5.0/agent-core-1.5.0.zip",
+      "size": 1000,
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "unpacked_size": 2000,
+      "file_count": 3
+     }
+    ],
+    "info": {
+     "changelog": {
+      "ru": [
+       "\u041e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0435 \u0438\u0437 Central, \"\u043a\u0430\u0432\u044b\u0447\u043a\u0438\" \u0438 \\ \u0447\u0435\u0440\u0442\u0430."
+      ]
+     }
+    }
+   },
+   "signature": {
+    "keyid": "7ab6b86cb2c9684b0ddc10896153aa2595decf4d4327a5ff1a8ab7422c828b12",
+    "alg": "ed25519",
+    "sig": "kfjjGnUzRhPUDcJEv1ftzpZtNmyqspa2FWBaPwaJfwsObXZVb8iFj3CfQc3hoWqr4MwNqYMpsEVoC/l4cA0uBw=="
+   },
+   "expect": "ok"
+  },
+  {
+   "name": "version changed",
+   "release": {
+    "release_id": "agent-core-1.5.0",
+    "product": "agent",
+    "component": "core",
+    "version": "1.5.0",
+    "channel": "stable",
+    "released_at": "2027-02-10T10:00:00Z",
+    "source_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mandatory": true,
+    "severity": "normal",
+    "requires": {
+     "updater": "1.0.0",
+     "central": "1.8.0",
+     "python": "3.10",
+     "openssl": "3.0"
+    },
+    "dependencies": [],
+    "artifacts": [
+     {
+      "os": "linux",
+      "os_versions": [
+       "any"
+      ],
+      "arch": "any",
+      "url": "packages/agent/stable/1.5.0/agent-core-1.5.0.zip",
+      "size": 1000,
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "unpacked_size": 2000,
+      "file_count": 3
+     }
+    ],
+    "info": {
+     "changelog": {
+      "ru": [
+       "\u041e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0435 \u0438\u0437 Central, \"\u043a\u0430\u0432\u044b\u0447\u043a\u0438\" \u0438 \\ \u0447\u0435\u0440\u0442\u0430."
+      ]
+     }
+    }
+   },
+   "signature": {
+    "keyid": "7ab6b86cb2c9684b0ddc10896153aa2595decf4d4327a5ff1a8ab7422c828b12",
+    "alg": "ed25519",
+    "sig": "kfjjGnUzRhPUDcJEv1ftzpZtNmyqspa2FWBaPwaJfwsObXZVb8iFj3CfQc3hoWqr4MwNqYMpsEVoC/l4cA0uBw=="
+   },
+   "expect": "release_signature_invalid"
+  },
+  {
+   "name": "beta key for stable",
+   "release": {
+    "release_id": "agent-core-1.5.0",
+    "product": "agent",
+    "component": "core",
+    "version": "1.5.0",
+    "channel": "stable",
+    "released_at": "2027-02-10T10:00:00Z",
+    "source_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mandatory": false,
+    "severity": "normal",
+    "requires": {
+     "updater": "1.0.0",
+     "central": "1.8.0",
+     "python": "3.10",
+     "openssl": "3.0"
+    },
+    "dependencies": [],
+    "artifacts": [
+     {
+      "os": "linux",
+      "os_versions": [
+       "any"
+      ],
+      "arch": "any",
+      "url": "packages/agent/stable/1.5.0/agent-core-1.5.0.zip",
+      "size": 1000,
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "unpacked_size": 2000,
+      "file_count": 3
+     }
+    ],
+    "info": {
+     "changelog": {
+      "ru": [
+       "\u041e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0435 \u0438\u0437 Central, \"\u043a\u0430\u0432\u044b\u0447\u043a\u0438\" \u0438 \\ \u0447\u0435\u0440\u0442\u0430."
+      ]
+     }
+    }
+   },
+   "signature": {
+    "keyid": "c3f860ca5da4454d33496ca33bb48f0cdcd5b731be7316b67ca191db0185aa26",
+    "alg": "ed25519",
+    "sig": "1JiI++ZU04jX5yw0R7iYqgctiRuNL/bLhpJnHEv3FBz76gPhdDMPwmiAieer1CAA1AylIZIDGj8sPC6WGq2YAA=="
+   },
+   "expect": "release_signature_invalid"
+  },
+  {
+   "name": "unknown key",
+   "release": {
+    "release_id": "agent-core-1.5.0",
+    "product": "agent",
+    "component": "core",
+    "version": "1.5.0",
+    "channel": "stable",
+    "released_at": "2027-02-10T10:00:00Z",
+    "source_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mandatory": false,
+    "severity": "normal",
+    "requires": {
+     "updater": "1.0.0",
+     "central": "1.8.0",
+     "python": "3.10",
+     "openssl": "3.0"
+    },
+    "dependencies": [],
+    "artifacts": [
+     {
+      "os": "linux",
+      "os_versions": [
+       "any"
+      ],
+      "arch": "any",
+      "url": "packages/agent/stable/1.5.0/agent-core-1.5.0.zip",
+      "size": 1000,
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "unpacked_size": 2000,
+      "file_count": 3
+     }
+    ],
+    "info": {
+     "changelog": {
+      "ru": [
+       "\u041e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0435 \u0438\u0437 Central, \"\u043a\u0430\u0432\u044b\u0447\u043a\u0438\" \u0438 \\ \u0447\u0435\u0440\u0442\u0430."
+      ]
+     }
+    }
+   },
+   "signature": {
+    "keyid": "8bf5a507dc237a32c90c0a23b34bab6b386826145a5b726da75c91d466e4bf33",
+    "alg": "ed25519",
+    "sig": "sr55e5MYOHWfixkivEUnfjuLHWUWvmFjNVW6VH5mzYlIqm/TKj0x/e0yvSRrWBdUeE+1Hqujz5lMhFwvGbkaCQ=="
+   },
+   "expect": "release_signature_invalid"
+  },
+  {
+   "name": "other key under a known id",
+   "release": {
+    "release_id": "agent-core-1.5.0",
+    "product": "agent",
+    "component": "core",
+    "version": "1.5.0",
+    "channel": "stable",
+    "released_at": "2027-02-10T10:00:00Z",
+    "source_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mandatory": false,
+    "severity": "normal",
+    "requires": {
+     "updater": "1.0.0",
+     "central": "1.8.0",
+     "python": "3.10",
+     "openssl": "3.0"
+    },
+    "dependencies": [],
+    "artifacts": [
+     {
+      "os": "linux",
+      "os_versions": [
+       "any"
+      ],
+      "arch": "any",
+      "url": "packages/agent/stable/1.5.0/agent-core-1.5.0.zip",
+      "size": 1000,
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "unpacked_size": 2000,
+      "file_count": 3
+     }
+    ],
+    "info": {
+     "changelog": {
+      "ru": [
+       "\u041e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0435 \u0438\u0437 Central, \"\u043a\u0430\u0432\u044b\u0447\u043a\u0438\" \u0438 \\ \u0447\u0435\u0440\u0442\u0430."
+      ]
+     }
+    }
+   },
+   "signature": {
+    "keyid": "7ab6b86cb2c9684b0ddc10896153aa2595decf4d4327a5ff1a8ab7422c828b12",
+    "alg": "ed25519",
+    "sig": "sr55e5MYOHWfixkivEUnfjuLHWUWvmFjNVW6VH5mzYlIqm/TKj0x/e0yvSRrWBdUeE+1Hqujz5lMhFwvGbkaCQ=="
+   },
+   "expect": "release_signature_invalid"
+  },
+  {
+   "name": "without the domain",
+   "release": {
+    "release_id": "agent-core-1.5.0",
+    "product": "agent",
+    "component": "core",
+    "version": "1.5.0",
+    "channel": "stable",
+    "released_at": "2027-02-10T10:00:00Z",
+    "source_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mandatory": false,
+    "severity": "normal",
+    "requires": {
+     "updater": "1.0.0",
+     "central": "1.8.0",
+     "python": "3.10",
+     "openssl": "3.0"
+    },
+    "dependencies": [],
+    "artifacts": [
+     {
+      "os": "linux",
+      "os_versions": [
+       "any"
+      ],
+      "arch": "any",
+      "url": "packages/agent/stable/1.5.0/agent-core-1.5.0.zip",
+      "size": 1000,
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "unpacked_size": 2000,
+      "file_count": 3
+     }
+    ],
+    "info": {
+     "changelog": {
+      "ru": [
+       "\u041e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0435 \u0438\u0437 Central, \"\u043a\u0430\u0432\u044b\u0447\u043a\u0438\" \u0438 \\ \u0447\u0435\u0440\u0442\u0430."
+      ]
+     }
+    }
+   },
+   "signature": {
+    "keyid": "7ab6b86cb2c9684b0ddc10896153aa2595decf4d4327a5ff1a8ab7422c828b12",
+    "alg": "ed25519",
+    "sig": "3bdqc08LAAK2/yjSNtDntMJnBKaHNfO8hvyrRzC6wYIEvHiWJGXBEx9oTtXN3CeAb+LM5E3FO8SStj38a53wCA=="
+   },
+   "expect": "release_signature_invalid"
+  },
+  {
+   "name": "development build",
+   "release": {
+    "release_id": "agent-core-1.5.0",
+    "product": "agent",
+    "component": "core",
+    "version": "1.5.0",
+    "channel": "stable",
+    "released_at": "2027-02-10T10:00:00Z",
+    "source_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mandatory": false,
+    "severity": "normal",
+    "requires": {
+     "updater": "1.0.0",
+     "central": "1.8.0",
+     "python": "3.10",
+     "openssl": "3.0"
+    },
+    "dependencies": [],
+    "artifacts": [
+     {
+      "os": "linux",
+      "os_versions": [
+       "any"
+      ],
+      "arch": "any",
+      "url": "packages/agent/stable/1.5.0/agent-core-1.5.0.zip",
+      "size": 1000,
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "unpacked_size": 2000,
+      "file_count": 3
+     }
+    ],
+    "info": {
+     "changelog": {
+      "ru": [
+       "\u041e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0435 \u0438\u0437 Central, \"\u043a\u0430\u0432\u044b\u0447\u043a\u0438\" \u0438 \\ \u0447\u0435\u0440\u0442\u0430."
+      ]
+     }
+    },
+    "dev": true
+   },
+   "signature": {
+    "keyid": "7ab6b86cb2c9684b0ddc10896153aa2595decf4d4327a5ff1a8ab7422c828b12",
+    "alg": "ed25519",
+    "sig": "kfjjGnUzRhPUDcJEv1ftzpZtNmyqspa2FWBaPwaJfwsObXZVb8iFj3CfQc3hoWqr4MwNqYMpsEVoC/l4cA0uBw=="
+   },
+   "expect": "manifest_invalid"
+  },
+  {
+   "name": "other algorithm",
+   "release": {
+    "release_id": "agent-core-1.5.0",
+    "product": "agent",
+    "component": "core",
+    "version": "1.5.0",
+    "channel": "stable",
+    "released_at": "2027-02-10T10:00:00Z",
+    "source_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mandatory": false,
+    "severity": "normal",
+    "requires": {
+     "updater": "1.0.0",
+     "central": "1.8.0",
+     "python": "3.10",
+     "openssl": "3.0"
+    },
+    "dependencies": [],
+    "artifacts": [
+     {
+      "os": "linux",
+      "os_versions": [
+       "any"
+      ],
+      "arch": "any",
+      "url": "packages/agent/stable/1.5.0/agent-core-1.5.0.zip",
+      "size": 1000,
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "unpacked_size": 2000,
+      "file_count": 3
+     }
+    ],
+    "info": {
+     "changelog": {
+      "ru": [
+       "\u041e\u0431\u043d\u043e\u0432\u043b\u0435\u043d\u0438\u0435 \u0438\u0437 Central, \"\u043a\u0430\u0432\u044b\u0447\u043a\u0438\" \u0438 \\ \u0447\u0435\u0440\u0442\u0430."
+      ]
+     }
+    }
+   },
+   "signature": {
+    "keyid": "7ab6b86cb2c9684b0ddc10896153aa2595decf4d4327a5ff1a8ab7422c828b12",
+    "alg": "rsa",
+    "sig": "kfjjGnUzRhPUDcJEv1ftzpZtNmyqspa2FWBaPwaJfwsObXZVb8iFj3CfQc3hoWqr4MwNqYMpsEVoC/l4cA0uBw=="
+   },
+   "expect": "manifest_invalid"
+  }
+ ],
+ "release_id": "agent-core-1.5.0",
+ "archives": [
+  {
+   "name": "good",
+   "expect": "ok",
+   "artifact": {
+    "size": 591,
+    "sha256": "665dd2ca2fadc70123ded1ff472f489439c33a8ac3a0b35f77ab7c9bb00ec74a",
+    "unpacked_size": 328,
+    "file_count": 3
+   },
+   "data": "UEsDBBQAAAAIAAAAIQBv9Y/e0gAAADEBAAAMAAAAcGFja2FnZS5qc29uVc7LasMwEIXhVxFaO65uo4tfpQQx0oxsQ5oE2w20we9e3G6a3Sw+5j9PudaJP1AOQndCLnxhXDnPJAchceTrdqq3hU+6h17JTsg2X3iVg3h/yjtu08HWMf/Kt5zn67zl3N+/DrrO33z8jcc9oQF/aGAVElGoKQC1qCmU6qtDVwDBUQTniYMj36IlZSrZaHXwNWqAwhrl3ol/bV4evIyfuNDfiNc2vKRTA8/BawqpNCrWWeVQaQPR16IcaV+cBW5eW6WSxhSCMgyQjFdompH7ef8BUEsDBBQAAAAIAAAAIQBGacpGFAAAABIAAAAUAAAAc2dfYWdlbnQvX19pbml0X18ucHkLcw0K9vT3U7BVUDfUM9UzUOcCAFBLAwQUAAAACAAAACEAlpIaDgcAAAAFAAAAFAAAAHNlcnZlcmd1YXJkX2FnZW50LnB5K0gsLuYCAFBLAQIUAxQAAAAIAAAAIQBv9Y/e0gAAADEBAAAMAAAAAAAAAAAAAACkgQAAAABwYWNrYWdlLmpzb25QSwECFAMUAAAACAAAACEARmnKRhQAAAASAAAAFAAAAAAAAAAAAAAApIH8AAAAc2dfYWdlbnQvX19pbml0X18ucHlQSwECFAMUAAAACAAAACEAlpIaDgcAAAAFAAAAFAAAAAAAAAAAAAAApIFCAQAAc2VydmVyZ3VhcmRfYWdlbnQucHlQSwUGAAAAAAMAAwC+AAAAewEAAAAA"
+  },
+  {
+   "name": "one byte changed",
+   "expect": "package_invalid",
+   "artifact": {
+    "size": 591,
+    "sha256": "665dd2ca2fadc70123ded1ff472f489439c33a8ac3a0b35f77ab7c9bb00ec74a",
+    "unpacked_size": 328,
+    "file_count": 3
+   },
+   "data": "UEsDBBQAAAAIAAAAIQBv9Y/e0gAAADEBAAAMAAAAcGFja2FnZS5qc29uVc7LasMwEIXhVxFaO65uo4tfpQQx0oxsQ5oE2w20we9e3G6a3Sw+5j9PudaJP1AOQndCLnxhXDnPJAchceTrdqq3hU+6h17JTsg2X3iVg3h/yjtu08HWMf/Kt5zn67zl3N+/DrrO33z8jcc9oQF/aGAVElGoKQC1qCmU6qtDVwDBUQTniYMj36IlZSrZaHXwNWqAwhrl3ol/bV4evIyfuNDfiNc2vKRTA8/BawqpNCrWWeVQaQPR16IcaV+cBW5eW6WSxhSCMgyQjFdompH7ef8BUEsDBBQAAAAIAAAAIQBGacpGFAAAABIAAAAUAAAAc2dfYWdlbnQvX19pbml0X18ucHkLcw0K9vT3U7BVUDfUM9UzUOcCAFBLAwQUAAAACAAAACEAlpIaDgcAAAAFAAAAFAAAAHNlcnZlcmd1YXJkX2FnZW50LnB5K0gsLuYCAFBLAQIUAxQAAAAIAAAAIQBv9Y/e0gAAADEBAAAMAAAAAAAAAAAAAACkgQAAAABwYWNrYWdlLmpzb25QSwECFAMUAAAACAAAACEARmnKRhQAAAASAAAAFAAAAAAAAAAAAAAApIH8AAAAc2dfYWdlbnQvX19pbml0X18ucHlQSwECFAMUAAAACAAAACEAlpIaDgcAAAAFAAAAFAAAAAAAAAAAAAAApIFCAQAAc2VydmVyZ3VhcmRfYWdlbnQucHlQSwUGAAAAAAMAAwC+AAAAewEAAAAB"
+  },
+  {
+   "name": "damaged data, correct hash",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 591,
+    "sha256": "dc62d99a7e29eff6d724a3541bd058260e076eaba5dcbc4e2990458f4530de22",
+    "unpacked_size": 328,
+    "file_count": 3
+   },
+   "data": "UEsDBBQAAAAIAAAAIQBv9Y/e0gAAADEBAAAMAAAAcGFja2FnZS5qc29uVc7LasMwEIXhVxFaO65uo4tfWgQx0oxsQ5oE2w20we9e3G6a3Sw+5j9PudaJP1AOQndCLnxhXDnPJAchceTrdqq3hU+6h17JTsg2X3iVg3h/yjtu08HWMf/Kt5zn67zl3N+/DrrO33z8jcc9oQF/aGAVElGoKQC1qCmU6qtDVwDBUQTniYMj36IlZSrZaHXwNWqAwhrl3ol/bV4evIyfuNDfiNc2vKRTA8/BawqpNCrWWeVQaQPR16IcaV+cBW5eW6WSxhSCMgyQjFdompH7ef8BUEsDBBQAAAAIAAAAIQBGacpGFAAAABIAAAAUAAAAc2dfYWdlbnQvX19pbml0X18ucHkLcw0K9vT3U7BVUDfUM9UzUOcCAFBLAwQUAAAACAAAACEAlpIaDgcAAAAFAAAAFAAAAHNlcnZlcmd1YXJkX2FnZW50LnB5K0gsLuYCAFBLAQIUAxQAAAAIAAAAIQBv9Y/e0gAAADEBAAAMAAAAAAAAAAAAAACkgQAAAABwYWNrYWdlLmpzb25QSwECFAMUAAAACAAAACEARmnKRhQAAAASAAAAFAAAAAAAAAAAAAAApIH8AAAAc2dfYWdlbnQvX19pbml0X18ucHlQSwECFAMUAAAACAAAACEAlpIaDgcAAAAFAAAAFAAAAAAAAAAAAAAApIFCAQAAc2VydmVyZ3VhcmRfYWdlbnQucHlQSwUGAAAAAAMAAwC+AAAAewEAAAAA"
+  },
+  {
+   "name": "expands to more than announced",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 354,
+    "sha256": "37e638d76d5d742832f6a64fcf75eeb73c96b93d0234b941d5954552d1e17b6e",
+    "unpacked_size": 175,
+    "file_count": 2
+   },
+   "data": "UEsDBBQAAAAIAAAAIQCv+67IhAAAAKUAAAAMAAAAcGFja2FnZS5qc29uHYpLCoMwEECvEmatko/5XqWUMslMqmBrMa4q3r3Y5fsc0MrEL4QkVCdg44Wx8WMmSALwye+9L+vGvRrsIKETUOeFGyRxO+CD+/TfLt/mL0MSVkp50YTauiv6gjZT8LGaaCgSSZvVWE1AolhkLS47H3WovmrSTmXNo0ejmYNWkQ2c9/MHUEsDBBQAAAAIAAAAIQCoDuXYFgAAAAoAAAABAAAAYe3BMQEAAADCoPVPbQo/oAAAAACAzgZQSwECFAMUAAAACAAAACEAr/uuyIQAAAClAAAADAAAAAAAAAAAAAAApIEAAAAAcGFja2FnZS5qc29uUEsBAhQDFAAAAAgAAAAhAKgO5dgWAAAACgAAAAEAAAAAAAAAAAAAAKSBrgAAAGFQSwUGAAAAAAIAAgBpAAAA4wAAAAAA"
+  },
+  {
+   "name": "wrong file count",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 591,
+    "sha256": "665dd2ca2fadc70123ded1ff472f489439c33a8ac3a0b35f77ab7c9bb00ec74a",
+    "unpacked_size": 328,
+    "file_count": 4
+   },
+   "data": "UEsDBBQAAAAIAAAAIQBv9Y/e0gAAADEBAAAMAAAAcGFja2FnZS5qc29uVc7LasMwEIXhVxFaO65uo4tfpQQx0oxsQ5oE2w20we9e3G6a3Sw+5j9PudaJP1AOQndCLnxhXDnPJAchceTrdqq3hU+6h17JTsg2X3iVg3h/yjtu08HWMf/Kt5zn67zl3N+/DrrO33z8jcc9oQF/aGAVElGoKQC1qCmU6qtDVwDBUQTniYMj36IlZSrZaHXwNWqAwhrl3ol/bV4evIyfuNDfiNc2vKRTA8/BawqpNCrWWeVQaQPR16IcaV+cBW5eW6WSxhSCMgyQjFdompH7ef8BUEsDBBQAAAAIAAAAIQBGacpGFAAAABIAAAAUAAAAc2dfYWdlbnQvX19pbml0X18ucHkLcw0K9vT3U7BVUDfUM9UzUOcCAFBLAwQUAAAACAAAACEAlpIaDgcAAAAFAAAAFAAAAHNlcnZlcmd1YXJkX2FnZW50LnB5K0gsLuYCAFBLAQIUAxQAAAAIAAAAIQBv9Y/e0gAAADEBAAAMAAAAAAAAAAAAAACkgQAAAABwYWNrYWdlLmpzb25QSwECFAMUAAAACAAAACEARmnKRhQAAAASAAAAFAAAAAAAAAAAAAAApIH8AAAAc2dfYWdlbnQvX19pbml0X18ucHlQSwECFAMUAAAACAAAACEAlpIaDgcAAAAFAAAAFAAAAAAAAAAAAAAApIFCAQAAc2VydmVyZ3VhcmRfYWdlbnQucHlQSwUGAAAAAAMAAwC+AAAAewEAAAAA"
+  },
+  {
+   "name": "wrong unpacked size",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 591,
+    "sha256": "665dd2ca2fadc70123ded1ff472f489439c33a8ac3a0b35f77ab7c9bb00ec74a",
+    "unpacked_size": 1,
+    "file_count": 3
+   },
+   "data": "UEsDBBQAAAAIAAAAIQBv9Y/e0gAAADEBAAAMAAAAcGFja2FnZS5qc29uVc7LasMwEIXhVxFaO65uo4tfpQQx0oxsQ5oE2w20we9e3G6a3Sw+5j9PudaJP1AOQndCLnxhXDnPJAchceTrdqq3hU+6h17JTsg2X3iVg3h/yjtu08HWMf/Kt5zn67zl3N+/DrrO33z8jcc9oQF/aGAVElGoKQC1qCmU6qtDVwDBUQTniYMj36IlZSrZaHXwNWqAwhrl3ol/bV4evIyfuNDfiNc2vKRTA8/BawqpNCrWWeVQaQPR16IcaV+cBW5eW6WSxhSCMgyQjFdompH7ef8BUEsDBBQAAAAIAAAAIQBGacpGFAAAABIAAAAUAAAAc2dfYWdlbnQvX19pbml0X18ucHkLcw0K9vT3U7BVUDfUM9UzUOcCAFBLAwQUAAAACAAAACEAlpIaDgcAAAAFAAAAFAAAAHNlcnZlcmd1YXJkX2FnZW50LnB5K0gsLuYCAFBLAQIUAxQAAAAIAAAAIQBv9Y/e0gAAADEBAAAMAAAAAAAAAAAAAACkgQAAAABwYWNrYWdlLmpzb25QSwECFAMUAAAACAAAACEARmnKRhQAAAASAAAAFAAAAAAAAAAAAAAApIH8AAAAc2dfYWdlbnQvX19pbml0X18ucHlQSwECFAMUAAAACAAAACEAlpIaDgcAAAAFAAAAFAAAAAAAAAAAAAAApIFCAQAAc2VydmVyZ3VhcmRfYWdlbnQucHlQSwUGAAAAAAMAAwC+AAAAewEAAAAA"
+  },
+  {
+   "name": "another release",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 591,
+    "sha256": "6603c4e21369fde60dc624c8427a72fe880f221449333cfba3776eee376f0bbb",
+    "unpacked_size": 328,
+    "file_count": 3
+   },
+   "data": "UEsDBBQAAAAIAAAAIQAZu/ig0gAAADEBAAAMAAAAcGFja2FnZS5qc29uVc7LasMwEIXhVxFaO65uo4tfpQQx0oxsQ5oE2w20we9e3G6a3Sw+5j9PudaJP1AOQndCLnxhXDnPJAchceTrdqq3hU+6d72SnZBtvvAqB/H+lHfcpoOtY/6VbznP13nLub9/HXSdv/n4G497QgP+0MAqJKJQUwBqUVMo1VeHrgCCowjOEwdHvkVLylSy0erga9QAhTXKvRP/2rw8eBk/caG/Ea9teEmnBp6D1xRSaVSss8qh0gair0U50r44C9y8tkoljSkEZRggGa/QNCP38/4DUEsDBBQAAAAIAAAAIQBGacpGFAAAABIAAAAUAAAAc2dfYWdlbnQvX19pbml0X18ucHkLcw0K9vT3U7BVUDfUM9UzUOcCAFBLAwQUAAAACAAAACEAlpIaDgcAAAAFAAAAFAAAAHNlcnZlcmd1YXJkX2FnZW50LnB5K0gsLuYCAFBLAQIUAxQAAAAIAAAAIQAZu/ig0gAAADEBAAAMAAAAAAAAAAAAAACkgQAAAABwYWNrYWdlLmpzb25QSwECFAMUAAAACAAAACEARmnKRhQAAAASAAAAFAAAAAAAAAAAAAAApIH8AAAAc2dfYWdlbnQvX19pbml0X18ucHlQSwECFAMUAAAACAAAACEAlpIaDgcAAAAFAAAAFAAAAAAAAAAAAAAApIFCAQAAc2VydmVyZ3VhcmRfYWdlbnQucHlQSwUGAAAAAAMAAwC+AAAAewEAAAAA"
+  },
+  {
+   "name": "file not listed",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 443,
+    "sha256": "2dcf4fc42dc47a7c8c8777a466ff1a35e257287db600ed762fd7a9774ec6b053",
+    "unpacked_size": 83,
+    "file_count": 3
+   },
+   "data": "UEsDBBQAAAAIAAAAIQC4Wii6PgAAADwAAAAMAAAAcGFja2FnZS5qc29uq1YqTs5IzU1UslIw1FFQKkrNSU0sTo3PTFGyUlBKTE/NK9FNzi9K1TXUM9UzUNJRUErLzEktVrJSiI6tBQBQSwMEFAAAAAgAAAAhAEZpykYUAAAAEgAAABQAAABzZ19hZ2VudC9fX2luaXRfXy5weQtzDQr29PdTsFVQN9Qz1TNQ5wIAUEsDBBQAAAAIAAAAIQCWkhoOBwAAAAUAAAAUAAAAc2VydmVyZ3VhcmRfYWdlbnQucHkrSCwu5gIAUEsBAhQDFAAAAAgAAAAhALhaKLo+AAAAPAAAAAwAAAAAAAAAAAAAAKSBAAAAAHBhY2thZ2UuanNvblBLAQIUAxQAAAAIAAAAIQBGacpGFAAAABIAAAAUAAAAAAAAAAAAAACkgWgAAABzZ19hZ2VudC9fX2luaXRfXy5weVBLAQIUAxQAAAAIAAAAIQCWkhoOBwAAAAUAAAAUAAAAAAAAAAAAAACkga4AAABzZXJ2ZXJndWFyZF9hZ2VudC5weVBLBQYAAAAAAwADAL4AAADnAAAAAAA="
+  },
+  {
+   "name": "listed file missing",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 212,
+    "sha256": "d17db2d6645b92f633f1c6ae030261e7c11d8620da1461e8c73cb0d64a9c6c6f",
+    "unpacked_size": 162,
+    "file_count": 1
+   },
+   "data": "UEsDBBQAAAAIAAAAIQAnzpHnWgAAAKIAAAAMAAAAcGFja2FnZS5qc29uq1YqTs5IzU1UslIw1FFQKkrNSU0sTo3PTFGyUlBKTE/NK9FNzi9K1TXUM9UzUNJRUErLzEktVrJSiK5WKkgsyQArA4kXZ1alQg0pzkg0MjUDyRhQCJRqY2sBUEsBAhQDFAAAAAgAAAAhACfOkedaAAAAogAAAAwAAAAAAAAAAAAAAKSBAAAAAHBhY2thZ2UuanNvblBLBQYAAAAAAQABADoAAACEAAAAAAA="
+  },
+  {
+   "name": "wrong hash in listing",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 293,
+    "sha256": "30c1212d4cbab633e2f0ea1919bfbf3e8b00df33b21e875e8b55589930b72bca",
+    "unpacked_size": 163,
+    "file_count": 2
+   },
+   "data": "UEsDBBQAAAAIAAAAIQAnzpHnWgAAAKIAAAAMAAAAcGFja2FnZS5qc29uq1YqTs5IzU1UslIw1FFQKkrNSU0sTo3PTFGyUlBKTE/NK9FNzi9K1TXUM9UzUNJRUErLzEktVrJSiK5WKkgsyQArA4kXZ1alQg0pzkg0MjUDyRhQCJRqY2sBUEsDBBQAAAAIAAAAIQCDFtyMAwAAAAEAAAABAAAAYasAAFBLAQIUAxQAAAAIAAAAIQAnzpHnWgAAAKIAAAAMAAAAAAAAAAAAAACkgQAAAABwYWNrYWdlLmpzb25QSwECFAMUAAAACAAAACEAgxbcjAMAAAABAAAAAQAAAAAAAAAAAAAApIGEAAAAYVBLBQYAAAAAAgACAGkAAACmAAAAAAA="
+  },
+  {
+   "name": "symbolic link",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 345,
+    "sha256": "e3ef13869608ec92cc23b9761f4e38c327581c01c32d52e5badbe9ddd8b8c7ea",
+    "unpacked_size": 174,
+    "file_count": 2
+   },
+   "data": "UEsDBBQAAAAIAAAAIQCr1H8ShAAAAKMAAAAMAAAAcGFja2FnZS5qc29uHYzLCoMwEAB/JexZJbtm4+NXSimbuKmCrcV4qvjvJb3ODHNCjrO+BEaDlYFdV5Wsj2WC0YA89X3Ucdu1xoYbC5WBtKyaYTS3Ez5yzP+s8Lx8tUzKJc9C7IvqnMTUYu8ct+Q7G9QhRc+hJ0ZV5sl2xG6wvQ0YU5qCig8oOBC1Vixc9+sHUEsDBBQAAAAIAAAAIQAKuR8pDQAAAAsAAAABAAAAYdNPLUnWL0gsLi5PAQBQSwECFAMUAAAACAAAACEAq9R/EoQAAACjAAAADAAAAAAAAAAAAAAApIEAAAAAcGFja2FnZS5qc29uUEsBAhQDFAAAAAgAAAAhAAq5HykNAAAACwAAAAEAAAAAAAAAAAAAAP+hrgAAAGFQSwUGAAAAAAIAAgBpAAAA2gAAAAAA"
+  },
+  {
+   "name": "device",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 333,
+    "sha256": "7d9c197a9dca53faf274e43977a3c13b9188fb0b104d6ca8abc246b63083f385",
+    "unpacked_size": 162,
+    "file_count": 2
+   },
+   "data": "UEsDBBQAAAAIAAAAIQAFZSyHgwAAAKIAAAAMAAAAcGFja2FnZS5qc29uHYrLCoMwEAB/JexZxcSNZvMrpZTNdlMF+8B4qvjvJb0NM3NAkVmfDNHYxsCmq3LR23KHaIAf+tpbeW/a2s53PTQG8rJqgWguB3x4n/9b9WX5KkTTV5zZ+bEWHVIviI5CFisWiXPKKIFozIkcuokVreKIlGhAYSRPZNMUvEvBeziv5w9QSwMEFAAAAAgAAAAhAAAAAAACAAAAAAAAAAEAAABhAwBQSwECFAMUAAAACAAAACEABWUsh4MAAACiAAAADAAAAAAAAAAAAAAApIEAAAAAcGFja2FnZS5qc29uUEsBAhQDFAAAAAgAAAAhAAAAAAACAAAAAAAAAAEAAAAAAAAAAAAAALYhrQAAAGFQSwUGAAAAAAIAAgBpAAAAzgAAAAAA"
+  },
+  {
+   "name": "directory entry",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 336,
+    "sha256": "22607fed15e8b2cc7ae4c12f5326476f11f661cb207de907b306789b1914ed92",
+    "unpacked_size": 163,
+    "file_count": 2
+   },
+   "data": "UEsDBBQAAAAIAAAAIQA0fHB9hAAAAKMAAAAMAAAAcGFja2FnZS5qc29uHcpBDoIwEEDRqzSzBqRlCp1exRgzHadCgmgoKwl3N7j7yfs7FBn1xRCNrQysOisXvU8PiAb4qctWy3vV2ja+aaEykKdZC0Rz3eHD2/jfLieU6asQTXvmyM73J2mXWkF0FLJYsUicU0YJRH1O5NANrGgVe6REHQojeSKbhuBdCt7DcTt+UEsDBBQAAAAIAAAAIQAAAAAAAgAAAAAAAAACAAAAYS8DAFBLAQIUAxQAAAAIAAAAIQA0fHB9hAAAAKMAAAAMAAAAAAAAAAAAAACkgQAAAABwYWNrYWdlLmpzb25QSwECFAMUAAAACAAAACEAAAAAAAIAAAAAAAAAAgAAAAAAAAAAAAAA7UGuAAAAYS9QSwUGAAAAAAIAAgBqAAAA0AAAAAAA"
+  },
+  {
+   "name": "same name in other case",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 481,
+    "sha256": "9f1844ed3a221c26ffda77a568bddbd3bd7f0b6a8b4e47ee0c9ae3a1fb5a186c",
+    "unpacked_size": 274,
+    "file_count": 3
+   },
+   "data": "UEsDBBQAAAAIAAAAIQBHwZZvuQAAABABAAAMAAAAcGFja2FnZS5qc29ufY3LasMwEAB/RezZMXqtHr71O0oou9JubUjTEOXSBP97SSn01vMMMw8YbZUPgsW4ycBVTkJD3rYOiwF6l/Pt0D6vcnAzzhYmA7qdZMBiXh9wodv6o82Xryca211+O2Mlj+kJE5fEPgfVELWJqz1xsVFUkYJijpk6RSHyXl2PtVkn6HvnXDJyZNgn87d6+W/VYw4ogXxCcUlEbFCs2RWujN0G62qzuRdODZ1W2ylQSkmkuUAcEPbj/g1QSwMEFAAAAAgAAAAhALfv3IMDAAAAAQAAAAQAAABhLnB5MwQAUEsDBBQAAAAIAAAAIQANvtUaAwAAAAEAAAAEAAAAQS5weTMCAFBLAQIUAxQAAAAIAAAAIQBHwZZvuQAAABABAAAMAAAAAAAAAAAAAACkgQAAAABwYWNrYWdlLmpzb25QSwECFAMUAAAACAAAACEAt+/cgwMAAAABAAAABAAAAAAAAAAAAAAApIHjAAAAYS5weVBLAQIUAxQAAAAIAAAAIQANvtUaAwAAAAEAAAAEAAAAAAAAAAAAAACkgQgBAABBLnB5UEsFBgAAAAADAAMAngAAAC0BAAAAAA=="
+  },
+  {
+   "name": "directory in other case",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 479,
+    "sha256": "d5fcee587b8e486137413ba6dd3114edef0d2eac8170cc74ebb0a82538cf0a08",
+    "unpacked_size": 272,
+    "file_count": 3
+   },
+   "data": "UEsDBBQAAAAIAAAAIQBDaWOWuwAAAA4BAAAMAAAAcGFja2FnZS5qc29udY3LTgMxDAB/JfJ52yZxnMfe+I4KITtx2JVaQE0PhWr/HRUhceI8o5k7jLromWE2bjJw0ZPy0Je1wWyAX/XtuqvvF925Pe0tTAb6etIBszne4YOvy492uD3IWL/0NzMW9hQfLEqO4hP2jqFXdaVFyTZo78TYKYXEjYMye99dC6Vap+Rbk5QTSRDYJvN3ejp8/ntqISEpso+kLqqqxU4luSxFqFm0rlSbWpZYyfViGyPHGFWrQxYk2J63b1BLAwQUAAAACAAAACEAt+/cgwMAAAABAAAAAwAAAGEveDMEAFBLAwQUAAAACAAAACEADb7VGgMAAAABAAAAAwAAAEEveTMCAFBLAQIUAxQAAAAIAAAAIQBDaWOWuwAAAA4BAAAMAAAAAAAAAAAAAACkgQAAAABwYWNrYWdlLmpzb25QSwECFAMUAAAACAAAACEAt+/cgwMAAAABAAAAAwAAAAAAAAAAAAAApIHlAAAAYS94UEsBAhQDFAAAAAgAAAAhAA2+1RoDAAAAAQAAAAMAAAAAAAAAAAAAAKSBCQEAAEEveVBLBQYAAAAAAwADAJwAAAAtAQAAAAA="
+  },
+  {
+   "name": "file used as directory",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 471,
+    "sha256": "577d7a5bf7ee1c2fd64afaf5720751914a32d20c75a6f34ace458baac36d0c62",
+    "unpacked_size": 270,
+    "file_count": 3
+   },
+   "data": "UEsDBBQAAAAIAAAAIQB8wVHXtwAAAAwBAAAMAAAAcGFja2FnZS5qc29udY1BTgMxDEWvEnk9LXESO5O5CqqQnTjMSKWgpiuquXtVxIIN2/ef/rvDqKt9CCwOJwdXO5sMe9saLA7k3S63Q/282gGPdPQwOejb2QYs7vUOX3Jbf7QnH9u3/Z6MVQLxc2GdWUOOvcfUq2FprLNP1jtJ7JRTlibJRELo2FKpHo1Ca5rnTJoU9sn96bzov6WWciSLEpgM2cx87FQyzlqUmo8eS/W5zcqVsBffJAozm1WMopFgP+0PUEsDBBQAAAAIAAAAIQC379yDAwAAAAEAAAABAAAAYTMEAFBLAwQUAAAACAAAACEADb7VGgMAAAABAAAAAwAAAGEvYjMCAFBLAQIUAxQAAAAIAAAAIQB8wVHXtwAAAAwBAAAMAAAAAAAAAAAAAACkgQAAAABwYWNrYWdlLmpzb25QSwECFAMUAAAACAAAACEAt+/cgwMAAAABAAAAAQAAAAAAAAAAAAAApIHhAAAAYVBLAQIUAxQAAAAIAAAAIQANvtUaAwAAAAEAAAADAAAAAAAAAAAAAACkgQMBAABhL2JQSwUGAAAAAAMAAwCaAAAAJwEAAAAA"
+  },
+  {
+   "name": "name '../a'",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 343,
+    "sha256": "8685a11af83ac00b5a9fed511b665b2fcaef524804e7a8c9476591228e8a2b89",
+    "unpacked_size": 166,
+    "file_count": 2
+   },
+   "data": "UEsDBBQAAAAIAAAAIQBpsDcchgAAAKUAAAAMAAAAcGFja2FnZS5qc29uLczLCoMwEEDRXwmz1jQz5qW/UkqZxEkV7APjquK/F6Hrc7k71DzJk2FQ2ChYZRGucp9HGBTwQ15bm9+rtKidNtAoKPMiFQZ13eHD23RmWl/4pDp/5f+pE5PzJ9IYEL2lFMgnY61BTyFzXxLnjorL0XWmJOxNl7MdkyFyMWDoCdnGiHDcjh9QSwMEFAAAAAgAAAAhAIMW3IwDAAAAAQAAAAQAAAAuLi9hqwAAUEsBAhQDFAAAAAgAAAAhAGmwNxyGAAAApQAAAAwAAAAAAAAAAAAAAKSBAAAAAHBhY2thZ2UuanNvblBLAQIUAxQAAAAIAAAAIQCDFtyMAwAAAAEAAAAEAAAAAAAAAAAAAACkgbAAAAAuLi9hUEsFBgAAAAACAAIAbAAAANUAAAAAAA=="
+  },
+  {
+   "name": "name 'a/../../b'",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 355,
+    "sha256": "f07b59c558526e5d7170bfb1c1ce2a1ec29985bf5f83057f23c33ecfe5d32dce",
+    "unpacked_size": 171,
+    "file_count": 2
+   },
+   "data": "UEsDBBQAAAAIAAAAIQBFLAVEiAAAAKoAAAAMAAAAcGFja2FnZS5qc29uLYzLCoMwEAB/Jey5ptk1L/2VUsombqpgHxhPFf+9WApzm2E2qHmUB0Ov8KRgkVm4ym0aoFfAd3muTX4t0qB22sBJQZlmqdCrywZvXsdfdtb6IB2+Th/5z+rI5PxR0BAQvaUUyCdjrUFPIXNXEueWisvRtaYk7Eybsx2SIXIxYOgI2caIsF/3L1BLAwQUAAAACAAAACEAgxbcjAMAAAABAAAACQAAAGEvLi4vLi4vYqsAAFBLAQIUAxQAAAAIAAAAIQBFLAVEiAAAAKoAAAAMAAAAAAAAAAAAAACkgQAAAABwYWNrYWdlLmpzb25QSwECFAMUAAAACAAAACEAgxbcjAMAAAABAAAACQAAAAAAAAAAAAAApIGyAAAAYS8uLi8uLi9iUEsFBgAAAAACAAIAcQAAANwAAAAAAA=="
+  },
+  {
+   "name": "name '/etc/a'",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 349,
+    "sha256": "87abb7969d9eac9045f277d5967f0c6477b7a270460a225ee5a8a7b81ee86e5c",
+    "unpacked_size": 168,
+    "file_count": 2
+   },
+   "data": "UEsDBBQAAAAIAAAAIQALApviiAAAAKcAAAAMAAAAcGFja2FnZS5qc29uLczLCoNADEDRXxmyrjqJ81B/pZSSiZkq2AeOq4r/XoSuz+XuUGTSJ8Ng8GJg1UW56H0eYTDAD31tlbxXrbD2tYWLgTwvWmAw1x0+vE1n1ugmDZ9Y5q/+T2Vi8uFkGiNicJQihWSdsxgoCvc5sbSUvXS+tTlhb1sRNyZL5LuIsSdk13UIx+34AVBLAwQUAAAACAAAACEAgxbcjAMAAAABAAAABgAAAC9ldGMvYasAAFBLAQIUAxQAAAAIAAAAIQALApviiAAAAKcAAAAMAAAAAAAAAAAAAACkgQAAAABwYWNrYWdlLmpzb25QSwECFAMUAAAACAAAACEAgxbcjAMAAAABAAAABgAAAAAAAAAAAAAApIGyAAAAL2V0Yy9hUEsFBgAAAAACAAIAbgAAANkAAAAAAA=="
+  },
+  {
+   "name": "name 'C:/a'",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 345,
+    "sha256": "96ec0ca56a1b4377b1b2fe5b291e0d2f5ecb5e4d7b1164f4b03350c4ece72f44",
+    "unpacked_size": 166,
+    "file_count": 2
+   },
+   "data": "UEsDBBQAAAAIAAAAIQAvytWfiAAAAKUAAAAMAAAAcGFja2FnZS5qc29uLczLCoMwEEDRXwmzrjYz5mW2/YxSyiROqmAfGFcV/70IXZ/L3aDmUZ4MUeFJwSKzcJX7NEBUwA95rU1+L9Jga1sNJwVlmqVCVNcNPryOR3aJZz6oTl/5f+rIZN2BNHhEZyh5ckkbo9GRz9yXxLmjYnOwnS4Je93lbIakiWzw6HtCNiEg7Lf9B1BLAwQUAAAACAAAACEAgxbcjAMAAAABAAAABAAAAEM6L2GrAABQSwECFAMUAAAACAAAACEAL8rVn4gAAAClAAAADAAAAAAAAAAAAAAApIEAAAAAcGFja2FnZS5qc29uUEsBAhQDFAAAAAgAAAAhAIMW3IwDAAAAAQAAAAQAAAAAAAAAAAAAAKSBsgAAAEM6L2FQSwUGAAAAAAIAAgBsAAAA1wAAAAAA"
+  },
+  {
+   "name": "name 'C:a'",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 342,
+    "sha256": "d9a2121acaa03c05d71ac0a19e2da6025f210671080ac24aa00e976620389829",
+    "unpacked_size": 165,
+    "file_count": 2
+   },
+   "data": "UEsDBBQAAAAIAAAAIQDhy05DhwAAAKQAAAAMAAAAcGFja2FnZS5qc29uLczLCoMwEEDRXwmzVsmMeZltP6OUMomTKtgHxlXFfy9C1+dyd6h5kidDVNgoWGURrnKfR4gK+CGvrc3vVVrsbKehUVDmRSpEdd3hw9t0ZpfIp9T5K/9NnZisO41Gj+gMJU8uaWM0OvKZh5I491RsDrbXJeGg+5zNmDSRDR79QMgmBITjdvwAUEsDBBQAAAAIAAAAIQCDFtyMAwAAAAEAAAADAAAAQzphqwAAUEsBAhQDFAAAAAgAAAAhAOHLTkOHAAAApAAAAAwAAAAAAAAAAAAAAKSBAAAAAHBhY2thZ2UuanNvblBLAQIUAxQAAAAIAAAAIQCDFtyMAwAAAAEAAAADAAAAAAAAAAAAAACkgbEAAABDOmFQSwUGAAAAAAIAAgBrAAAA1QAAAAAA"
+  },
+  {
+   "name": "name '..\\\\a'",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 344,
+    "sha256": "406a6c463fef4ebcc71ef9542d2fdf3067c918b0d27727749441775c0be7c84e",
+    "unpacked_size": 167,
+    "file_count": 2
+   },
+   "data": "UEsDBBQAAAAIAAAAIQA5maNXhwAAAKYAAAAMAAAAcGFja2FnZS5qc29uLczLCoMwEEDRXwmzriEz5qW/UkuZxEkV7APjquK/F6Hrc7k71DzJk6FXeFGwyiJc5T6P0Cvgh7y2Jr9XaVA7beCioMyLVOjVdYcPb9OZaT0MfFqdv/If1YnJ+VNpDIjeUgrkk7HWoKeQuSuJc0vF5ehaUxJ2ps3ZjskQuRgwdIRsY0Q4bscPUEsDBBQAAAAIAAAAIQCDFtyMAwAAAAEAAAAEAAAALi5cYasAAFBLAQIUAxQAAAAIAAAAIQA5maNXhwAAAKYAAAAMAAAAAAAAAAAAAACkgQAAAABwYWNrYWdlLmpzb25QSwECFAMUAAAACAAAACEAgxbcjAMAAAABAAAABAAAAAAAAAAAAAAApIGxAAAALi5cYVBLBQYAAAAAAgACAGwAAADWAAAAAAA="
+  },
+  {
+   "name": "name 'a\\\\b'",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 341,
+    "sha256": "547be450ccfca177f4fb475d0ffe833057e96bc5597fd4197a91f5a7da9a63c9",
+    "unpacked_size": 166,
+    "file_count": 2
+   },
+   "data": "UEsDBBQAAAAIAAAAIQDWznoWhgAAAKUAAAAMAAAAcGFja2FnZS5qc29uLczLCoMwEEDRXwmzVsmMeemv1FImcVIF+8C4qvjvxdL1udwdSprkwdArrBSssggXuc0j9Ar4Ls+tTq9Vamxso6FSkOdFCvTqssObt+mXDUM8qcwf+X/KxGTdiTR6RGcoenJRG6PRkU/c5cippWxTsK3OETvdpmTGqIls8Og7QjYhIBzX4wtQSwMEFAAAAAgAAAAhAIMW3IwDAAAAAQAAAAMAAABhXGKrAABQSwECFAMUAAAACAAAACEA1s56FoYAAAClAAAADAAAAAAAAAAAAAAApIEAAAAAcGFja2FnZS5qc29uUEsBAhQDFAAAAAgAAAAhAIMW3IwDAAAAAQAAAAMAAAAAAAAAAAAAAKSBsAAAAGFcYlBLBQYAAAAAAgACAGsAAADUAAAAAAA="
+  },
+  {
+   "name": "name 'a//b'",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 343,
+    "sha256": "bb11edb59b8f747f41f53a6d77a424eecaa2478a8c8983485d4be2e3c59e73b4",
+    "unpacked_size": 166,
+    "file_count": 2
+   },
+   "data": "UEsDBBQAAAAIAAAAIQCp7zA9hgAAAKUAAAAMAAAAcGFja2FnZS5qc29uLcxJDoMwDEDRq0ReM8QmE1ylqionOAWJDiKsirh7RdX1+/o7lDTJg2FQWClYZREucptHGBTwXZ5bnV6r1NjYRkOlIM+LFBjUZYc3b9Mva9t4Upk/8v+Uicm6E2n0iM5Q9OSiNkajI5+4z5FTR9mmYDudI/a6S8mMURPZ4NH3hGxCQDiuxxdQSwMEFAAAAAgAAAAhAIMW3IwDAAAAAQAAAAQAAABhLy9iqwAAUEsBAhQDFAAAAAgAAAAhAKnvMD2GAAAApQAAAAwAAAAAAAAAAAAAAKSBAAAAAHBhY2thZ2UuanNvblBLAQIUAxQAAAAIAAAAIQCDFtyMAwAAAAEAAAAEAAAAAAAAAAAAAACkgbAAAABhLy9iUEsFBgAAAAACAAIAbAAAANUAAAAAAA=="
+  },
+  {
+   "name": "name './a'",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 340,
+    "sha256": "0150c8d95d95a1365f42019cf2a1fe39eda5939184a0fd7a44d30cfb3f8d878a",
+    "unpacked_size": 165,
+    "file_count": 2
+   },
+   "data": "UEsDBBQAAAAIAAAAIQBaS9MUhQAAAKQAAAAMAAAAcGFja2FnZS5qc29uLczLCoMwEEDRXwmzVpsZ8/RXSimTOKmCfWBcVfz3InR9LneHmid5MgwKGwWrLMJV7vMIgwJ+yGtr83uVFjvbaWgUlHmRCoO67vDhbTqz7sKn1Pkr/02dmKw7jUaP6AwlTy5pYzQ68pljSZx7KjYH2+uSMOo+ZzMmTWSDRx8J2YSAcNyOH1BLAwQUAAAACAAAACEAgxbcjAMAAAABAAAAAwAAAC4vYasAAFBLAQIUAxQAAAAIAAAAIQBaS9MUhQAAAKQAAAAMAAAAAAAAAAAAAACkgQAAAABwYWNrYWdlLmpzb25QSwECFAMUAAAACAAAACEAgxbcjAMAAAABAAAAAwAAAAAAAAAAAAAApIGvAAAALi9hUEsFBgAAAAACAAIAawAAANMAAAAAAA=="
+  },
+  {
+   "name": "name 'CON'",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 344,
+    "sha256": "84f60153ed4c0bd903746550e8d1c4e96013c0969171ed7be6d2031ac0fbc9c9",
+    "unpacked_size": 165,
+    "file_count": 2
+   },
+   "data": "UEsDBBQAAAAIAAAAIQB6Nx14iQAAAKQAAAAMAAAAcGFja2FnZS5qc29uLczLCoMwEEDRXwmzVsmMeem2+/YDSimTOKmCfWBcVfz3InR9LneDkkZ5MvQKKwWLzMJF7tMAvQJ+yGut03uRGhvbaKgU5GmWAr26bvDhdTyy0+V8SJm+8t+Ukcm6w2jwiM5Q9OSiNkajI5+4y5FTS9mmYFudI3a6TckMURPZ4NF3hGxCQNhv+w9QSwMEFAAAAAgAAAAhAIMW3IwDAAAAAQAAAAMAAABDT06rAABQSwECFAMUAAAACAAAACEAejcdeIkAAACkAAAADAAAAAAAAAAAAAAApIEAAAAAcGFja2FnZS5qc29uUEsBAhQDFAAAAAgAAAAhAIMW3IwDAAAAAQAAAAMAAAAAAAAAAAAAAKSBswAAAENPTlBLBQYAAAAAAgACAGsAAADXAAAAAAA="
+  },
+  {
+   "name": "name 'nul.txt'",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 353,
+    "sha256": "627d9d3690e469675c089855939e91e1a5ed1e09bfd219adec1b8a5463fef872",
+    "unpacked_size": 169,
+    "file_count": 2
+   },
+   "data": "UEsDBBQAAAAIAAAAIQD28dYJigAAAKgAAAAMAAAAcGFja2FnZS5qc29uLcxbCoMwEEDRrYT5VsmMeahbKaVM4qQK1haTQqm49yL0+1zuDjlO8mAYFFYKNlmEs9zmEQYFfJe11PG5SY2NbTRUCtK8SIZBXXZ4cZnObH0vTfmUU/P8lf8qT0zWnU6jR3SGgicXtDEaHfnIfQocW0o2drbVKWCv2xjNGDSR7Tz6npBN1yEc1+MHUEsDBBQAAAAIAAAAIQCDFtyMAwAAAAEAAAAHAAAAbnVsLnR4dKsAAFBLAQIUAxQAAAAIAAAAIQD28dYJigAAAKgAAAAMAAAAAAAAAAAAAACkgQAAAABwYWNrYWdlLmpzb25QSwECFAMUAAAACAAAACEAgxbcjAMAAAABAAAABwAAAAAAAAAAAAAApIG0AAAAbnVsLnR4dFBLBQYAAAAAAgACAG8AAADcAAAAAAA="
+  },
+  {
+   "name": "name 'a/LPT1.py'",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 362,
+    "sha256": "b982a6493f3b52dffaa4c902cebc2b764579fb9fd656e5cde3a7125db7e50d7a",
+    "unpacked_size": 171,
+    "file_count": 2
+   },
+   "data": "UEsDBBQAAAAIAAAAIQDPROvbjwAAAKoAAAAMAAAAcGFja2FnZS5qc29uLcxNDoIwEEDhqzSzBuwM/YMzuHDhzhgzLa2QoBLKRgl3NxjX78tbIYc+PhhagYWAOY6Rc7wNHbQC+B6fSxlecyyx0pWEQkAaxpihFZcVJl76HzscT2espvfe8/CJ/1numbTZBXUW0SjyloyXSkk0ZAM3yXOoKengdC2Tx0bWIajOSyLtLNqGkJVzCNt1+wJQSwMEFAAAAAgAAAAhAIMW3IwDAAAAAQAAAAkAAABhL0xQVDEucHmrAABQSwECFAMUAAAACAAAACEAz0Tr248AAACqAAAADAAAAAAAAAAAAAAApIEAAAAAcGFja2FnZS5qc29uUEsBAhQDFAAAAAgAAAAhAIMW3IwDAAAAAQAAAAkAAAAAAAAAAAAAAKSBuQAAAGEvTFBUMS5weVBLBQYAAAAAAgACAHEAAADjAAAAAAA="
+  },
+  {
+   "name": "name 'a.'",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 337,
+    "sha256": "086ac60bc0c3e1a143c63ff16d08a18451afa5cd27349bc343fb753a8c7ec671",
+    "unpacked_size": 164,
+    "file_count": 2
+   },
+   "data": "UEsDBBQAAAAIAAAAIQDJhiRwhAAAAKMAAAAMAAAAcGFja2FnZS5qc29uLczLCoMwEEDRXwmzVsmMeZlfKaVM4qQK9oFxVfHfi6Xrc7k71DzJgyEqbBSssghXuc0jRAV8l+fW5tcqLXa209AoKPMiFaK67PDmbfpl3Ql1/sj/Uicm606i0SM6Q8mTS9oYjY585qEkzj0Vm4PtdUk46D5nMyZNZINHPxCyCQHhuB5fUEsDBBQAAAAIAAAAIQCDFtyMAwAAAAEAAAACAAAAYS6rAABQSwECFAMUAAAACAAAACEAyYYkcIQAAACjAAAADAAAAAAAAAAAAAAApIEAAAAAcGFja2FnZS5qc29uUEsBAhQDFAAAAAgAAAAhAIMW3IwDAAAAAQAAAAIAAAAAAAAAAAAAAKSBrgAAAGEuUEsFBgAAAAACAAIAagAAANEAAAAAAA=="
+  },
+  {
+   "name": "name 'a '",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 337,
+    "sha256": "8ecf2513bf28c77cd3e30065150d7889c7d181248511a1ab5c98d524eda2e367",
+    "unpacked_size": 164,
+    "file_count": 2
+   },
+   "data": "UEsDBBQAAAAIAAAAIQAG7PlkhAAAAKMAAAAMAAAAcGFja2FnZS5qc29uLczLCoMwEEDRXwmzVsmMeZlfKaVM4qQK9oFxVfHfi6Xrc7k71DzJgyEqbBSssghXuc0jRAV8l+fW5tcqLXa209AoKPMiFaK67PDmbfpl6oQ6f+R/qROTdSfR6BGdoeTJJW2MRkc+81AS556KzcH2uiQcdJ+zGZMmssGjHwjZhIBwXI8vUEsDBBQAAAAIAAAAIQCDFtyMAwAAAAEAAAACAAAAYSCrAABQSwECFAMUAAAACAAAACEABuz5ZIQAAACjAAAADAAAAAAAAAAAAAAApIEAAAAAcGFja2FnZS5qc29uUEsBAhQDFAAAAAgAAAAhAIMW3IwDAAAAAQAAAAIAAAAAAAAAAAAAAKSBrgAAAGEgUEsFBgAAAAACAAIAagAAANEAAAAAAA=="
+  },
+  {
+   "name": "name ' a'",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 337,
+    "sha256": "5c655de829332ee9b1d0f875b52b613743d95e58e848b42ec036ff9cba0f0dea",
+    "unpacked_size": 164,
+    "file_count": 2
+   },
+   "data": "UEsDBBQAAAAIAAAAIQDwVrjwhAAAAKMAAAAMAAAAcGFja2FnZS5qc29uLczLCoNADEDRXxmyrjKJ89JfKaVkYqYK9oHjquK/F6Hrc7k7VJn0yTAYvBhYdVGuep9HGAzwQ19bI+9VG2x9a+FioMyLVhjMdYcPb9OZGT6hzl/9X+rE5MNJNEbE4ChHCtk6ZzFQFO5LZumoeEm+syVjbzsRN2ZL5FPE2BOySwnhuB0/UEsDBBQAAAAIAAAAIQCDFtyMAwAAAAEAAAACAAAAIGGrAABQSwECFAMUAAAACAAAACEA8Fa48IQAAACjAAAADAAAAAAAAAAAAAAApIEAAAAAcGFja2FnZS5qc29uUEsBAhQDFAAAAAgAAAAhAIMW3IwDAAAAAQAAAAIAAAAAAAAAAAAAAKSBrgAAACBhUEsFBgAAAAACAAIAagAAANEAAAAAAA=="
+  },
+  {
+   "name": "name 'a\\x00.py'",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 349,
+    "sha256": "ad44f3d4d4b25c8d932c9e4a744dc0c8b64680fd489aab50cc502016745fb455",
+    "unpacked_size": 172,
+    "file_count": 2
+   },
+   "data": "UEsDBBQAAAAIAAAAIQA1kjLIigAAAKsAAAAMAAAAcGFja2FnZS5qc29uLcxLDoIwEADQqzSzBjIz9ANcRY2ZllZIUAnFhRLubjDuX94GOQzxLtApKhQscYqS43XsoVMgt/hYy/BcYkmVqRAKBWmcYoZOnTaYZR1+7PxCRKzm9wHy+In/LQ/Cxh6Ee0dkNXvH1qPWSJZdkDZ5CTUnExpTY/LUYh2C7j0ym8aRa5lENw3Bftm/UEsDBBQAAAAIAAAAIQCDFtyMAwAAAAEAAAAFAAAAYQAucHmrAABQSwECFAMUAAAACAAAACEANZIyyIoAAACrAAAADAAAAAAAAAAAAAAApIEAAAAAcGFja2FnZS5qc29uUEsBAhQDFAAAAAgAAAAhAIMW3IwDAAAAAQAAAAUAAAAAAAAAAAAAAKSBtAAAAGEALnB5UEsFBgAAAAACAAIAbQAAANoAAAAAAA=="
+  },
+  {
+   "name": "name 'a:stream'",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 353,
+    "sha256": "ed3ad2c839dba0ef0945033cfd50d079ed11b27f74215ef0288199df80cb5b30",
+    "unpacked_size": 170,
+    "file_count": 2
+   },
+   "data": "UEsDBBQAAAAIAAAAIQBQK2pyiAAAAKkAAAAMAAAAcGFja2FnZS5qc29uLcxNDoIwEEDhqzSzFtIZ+kevYoyZlqmQgBrKSsLdDcb1+/J2qHmUhSEqvChYZRaucp8GiAr4Ic+tya9VGmxtq+GioEyzVIjqusObt/HHYt1W4eXMdfrI/1VHJutOQINHdIaSJ5e0MRod+cx9SZw7KjYH2+mSsNddzmZImsgGj74nZBMCwnE7vlBLAwQUAAAACAAAACEAgxbcjAMAAAABAAAACAAAAGE6c3RyZWFtqwAAUEsBAhQDFAAAAAgAAAAhAFAranKIAAAAqQAAAAwAAAAAAAAAAAAAAKSBAAAAAHBhY2thZ2UuanNvblBLAQIUAxQAAAAIAAAAIQCDFtyMAwAAAAEAAAAIAAAAAAAAAAAAAACkgbIAAABhOnN0cmVhbVBLBQYAAAAAAgACAHAAAADbAAAAAAA="
+  },
+  {
+   "name": "name '\u0444\u0430\u0439\u043b'",
+   "expect": "archive_unsafe",
+   "artifact": {
+    "size": 361,
+    "sha256": "8a4cdd4e0c69d02ee5a22351e6adffac0d52d3380977fb12199080e562fd859d",
+    "unpacked_size": 186,
+    "file_count": 2
+   },
+   "data": "UEsDBBQAAAAIAAAAIQD0KjBzkAAAALkAAAAMAAAAcGFja2FnZS5qc29uLczLDoIwEIXhV2lmLaQzvcKrqDFtmQoJXkJxI+HdTYmbb/Wfs0FJIz8C9AJPAhaeORS+TQP0AsKdn2uTXgs32JpWwklAnmYu0IvzBu+wjjW7fKTWuqrkYXcYa16mL/+/yxjI2DqgwSFaTdGRjVJriZZcCl2OISnKJnmjZI7YSZWSHqIkMt6h6wiD9h5hv+4/UEsDBBQAAAgIAAAAIQCDFtyMAwAAAAEAAAAIAAAA0YTQsNC50LurAABQSwECFAMUAAAACAAAACEA9Cowc5AAAAC5AAAADAAAAAAAAAAAAAAApIEAAAAAcGFja2FnZS5qc29uUEsBAhQDFAAACAgAAAAhAIMW3IwDAAAAAQAAAAgAAAAAAAAAAAAAAKSBugAAANGE0LDQudC7UEsFBgAAAAACAAIAcAAAAOMAAAAAAA=="
+  }
+ ],
+ "versions_ascending": [
+  "0.0.1",
+  "0.9.0",
+  "0.10.0",
+  "1.0.0-beta.2",
+  "1.0.0-beta.10",
+  "1.0.0",
+  "1.0.1-beta.1",
+  "1.0.1",
+  "2.0.0"
+ ],
+ "versions_invalid": [
+  "1.0",
+  "1.0.0.0",
+  "01.0.0",
+  "1.0.0-beta",
+  "1.0.0-beta.0",
+  "1.0.0-rc.1",
+  "v1.0.0",
+  "1.0.0 ",
+  "1.0.0\n",
+  "",
+  "\u0661.0.0",
+  "1.0.9999999999"
+ ],
+ "ranges": [
+  [
+   ">=1.0.0,<2.0.0",
+   "1.0.0",
+   true
+  ],
+  [
+   ">=1.0.0,<2.0.0",
+   "2.0.0",
+   false
+  ],
+  [
+   ">=1.0.0,<2.0.0",
+   "1.0.0-beta.1",
+   false
+  ],
+  [
+   ">=1.5.0,<1.5.1",
+   "1.5.0",
+   true
+  ]
+ ],
+ "ranges_invalid": [
+  "*",
+  ">=1.0.0",
+  "<2.0.0",
+  ">=2.0.0,<1.0.0",
+  ">=1.0.0,<1.0.0",
+  ">1.0.0,<2.0.0",
+  ">=1.0.0, <2.0.0",
+  "^1.0.0"
+ ]
+}

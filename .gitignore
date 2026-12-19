@@ -117,3 +117,6 @@ venv/
 *.p12
 *.pfx
 central_config.dat
+
+# Built releases
+/dist/

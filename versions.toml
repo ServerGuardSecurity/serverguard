@@ -1,0 +1,34 @@
+# The only place where the version of a release is defined. The build refuses to
+# work when the sources name another one. See updates/README.md.
+#
+# Components without an entry (updaters, launcher) do not exist yet.
+
+[desktop.app]
+version = "1.2.1"
+severity = "normal"          # normal or security
+mandatory = false
+requires = { updater = "1.0.0", central = "1.7.0" }
+platforms = [{ os = "windows", os_min = "10.0.19045", arch = "x86_64" }]
+# The desktop still installs Central and agents over SSH from its own copy of
+# installer/. Becomes false with sg_bootstrap.py (stage 6).
+bundled_installer = true
+changelog = ["Исправления первой установки Central."]
+
+[central.api]
+version = "1.7.0"
+severity = "normal"
+mandatory = false
+requires = { updater = "1.0.0", central = "1.6.0" }
+platforms = [
+    { os = "ubuntu", os_versions = ["24.04"], arch = "x86_64", python = "3.12" },
+]
+migration = { schema_from = ["1.6.0"], schema_to = "1.7.0", class = "reversible", expected_minutes = 2 }
+changelog = ["Защищённые операции и ключи безопасности."]
+
+[agent.core]
+version = "1.4.0"
+severity = "normal"
+mandatory = false
+requires = { updater = "1.0.0", python = "3.10", openssl = "3.0" }
+platforms = [{ os = "linux", os_versions = ["any"], arch = "any" }]
+changelog = ["Независимые модули с переключателями."]

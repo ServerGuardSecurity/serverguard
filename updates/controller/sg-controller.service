@@ -1,0 +1,42 @@
+[Unit]
+Description=ServerGuard Update Controller
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=sg-controller
+Group=sg-controller
+WorkingDirectory=/opt/sg-controller/updates/controller
+ExecStart=/opt/sg-controller/venv/bin/python -m sg_controller run
+Restart=on-failure
+RestartSec=30
+StateDirectory=sg-controller
+StateDirectoryMode=0700
+# Written once with systemd-creds encrypt, see README.md.
+LoadCredentialEncrypted=online-passphrase:/etc/sg-controller/online-passphrase.cred
+LoadCredentialEncrypted=github-token:/etc/sg-controller/github-token.cred
+
+UMask=0077
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

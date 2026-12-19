@@ -1,0 +1,33 @@
+# Example for /etc/sg-controller/controller.toml. No secrets belong into this file.
+
+[controller]
+state_dir = "/var/lib/sg-controller"
+poll_seconds = 300
+
+# Online key: beta streams, snapshot and timestamp. It cannot sign a release.
+[signing]
+key_file = "/etc/sg-controller/online.key.pem"
+passphrase_file = "/run/credentials/sg-controller.service/online-passphrase"
+
+[[sources]]
+type = "github"
+enabled = true
+repository = "ServerGuardSecurity/serverguard"
+token_file = "/run/credentials/sg-controller.service/github-token"
+
+# The own website: set enabled = true here and later enabled = false above.
+[[sources]]
+type = "website"
+enabled = false
+index_url = "https://serverguard.site/releases/index.json"
+
+# For tests and work without the internet: type = "directory", path = "..."
+
+[publish]
+type = "ssh"
+host = "sg-publish@updates.serverguard.site"
+key = "/etc/sg-controller/publish.key"
+known_hosts = "/etc/sg-controller/known_hosts"
+
+# Betas are published automatically. Stable releases never are: approving one
+# means signing it on the signing computer.
