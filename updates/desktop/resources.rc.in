@@ -1,0 +1,26 @@
+#include <windows.h>
+
+1 RT_MANIFEST "@CMAKE_CURRENT_SOURCE_DIR@/app.manifest"
+
+1 VERSIONINFO
+FILEVERSION @CMAKE_MATCH_1@,@CMAKE_MATCH_2@,@CMAKE_MATCH_3@,0
+PRODUCTVERSION @CMAKE_MATCH_1@,@CMAKE_MATCH_2@,@CMAKE_MATCH_3@,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "ServerGuard"
+            VALUE "FileDescription", "ServerGuard Central"
+            VALUE "FileVersion", "@SERVERGUARD_UPDATER_VERSION@"
+            VALUE "ProductName", "ServerGuard Central"
+            VALUE "ProductVersion", "@SERVERGUARD_UPDATER_VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

@@ -1,0 +1,10 @@
+[Unit]
+Description=ServerGuard Central updater: look for an approved update
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=30s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

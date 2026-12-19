@@ -1,4 +1,4 @@
-"""Writes updates/common/testdata/vectors.json: the same good and bad examples for Python, C++ and the agent.
+"""Writes updates/testdata/vectors.json: the same good and bad examples for Python, C++ and the agent.
 
     py updates/tests/make_vectors.py
 
@@ -15,13 +15,13 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "updates/common"))
+sys.path.insert(0, str(ROOT / "installer"))
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: E402
 
 from sg_trust import archive, canonical, release as releases, schema  # noqa: E402
 
-TARGET = ROOT / "updates/common/testdata/vectors.json"
+TARGET = ROOT / "updates/testdata/vectors.json"
 STABLE, BETA, OTHER = (Ed25519PrivateKey.from_private_bytes(bytes([number]) * 32) for number in (1, 2, 3))
 KEYS = releases.make_release_keys([STABLE.public_key().public_bytes_raw()], [BETA.public_key().public_bytes_raw()])
 RELEASE_ID = "agent-core-1.5.0"
@@ -112,24 +112,29 @@ def signatures() -> list[dict]:
             for name, item, signature, expect in cases]
 
 
+def encode(data: bytes) -> str:
+    return base64.b64encode(data).decode()
+
+
 def documents() -> list[dict]:
+    """In base64, so that the file itself stays valid for a strict parser."""
     good = ['{"b":1,"a":[true,false,null]}', '{ "я" : "\\u044f" , "a" : "\\"\\\\\\/" }', '[-5,9007199254740991]', '{"é":1,"z":2,"😀":3,"\uffee":4}']
     bad = ['{"a":1,"a":2}', '{"a":{"b":1,"b":1}}', '1.5', '1e3', 'NaN', '-Infinity', '9007199254740992', '-0', '1' * 5000,
            '"\\u0000"', '"\\n"', '"\\ud800"', '"\\u007f"', '[' * 40 + ']' * 40, '[' * 100000, '{"a":1} x', '', '{\'a\':1}', '01']
-    return [{"json": text, "canonical": canonical.dumps(canonical.loads(text.encode())).decode()} for text in good] \
-        + [{"json": text, "canonical": None} for text in bad if len(text) < 10000]
+    return [{"json": encode(text.encode()), "canonical": encode(canonical.dumps(canonical.loads(text.encode())))} for text in good] \
+        + [{"json": encode(text.encode()), "canonical": None} for text in bad if len(text) < 10000]
 
 
 def make() -> bytes:
     key = releases.key_id(STABLE.public_key().public_bytes_raw())
     vectors = {
         "comment": "Written by updates/tests/make_vectors.py. The keys are public and worth nothing.",
-        "release_keys": KEYS, "key_id": key, "domain": releases.DOMAIN.decode(),
+        "release_keys": KEYS, "key_id": key, "domain": releases.DOMAIN.decode().strip(),
         "signed_bytes": base64.b64encode(releases.signed_bytes(example_release())).decode(),
         "documents": documents(), "signatures": signatures(), "release_id": RELEASE_ID, "archives": archives(),
         "versions_ascending": ["0.0.1", "0.9.0", "0.10.0", "1.0.0-beta.2", "1.0.0-beta.10", "1.0.0", "1.0.1-beta.1", "1.0.1", "2.0.0"],
-        "versions_invalid": ["1.0", "1.0.0.0", "01.0.0", "1.0.0-beta", "1.0.0-beta.0", "1.0.0-rc.1", "v1.0.0", "1.0.0 ", "1.0.0\n",
-                             "", "١.0.0", "1.0.9999999999"],
+        "versions_invalid": [encode(text.encode()) for text in ["1.0", "1.0.0.0", "01.0.0", "1.0.0-beta", "1.0.0-beta.0", "1.0.0-rc.1", "v1.0.0", "1.0.0 ", "1.0.0\n",
+                             "", "١.0.0", "1.0.9999999999"]],
         "ranges": [[">=1.0.0,<2.0.0", "1.0.0", True], [">=1.0.0,<2.0.0", "2.0.0", False], [">=1.0.0,<2.0.0", "1.0.0-beta.1", False],
                    [">=1.5.0,<1.5.1", "1.5.0", True]],
         "ranges_invalid": ["*", ">=1.0.0", "<2.0.0", ">=2.0.0,<1.0.0", ">=1.0.0,<1.0.0", ">1.0.0,<2.0.0", ">=1.0.0, <2.0.0", "^1.0.0"],

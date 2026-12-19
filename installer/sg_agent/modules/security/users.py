@@ -6,6 +6,8 @@ import pwd
 
 from sg_agent.core.module import Module
 
+VERSION = "1.0.0"
+
 FIELDS = ("uid", "gid", "home", "shell")
 
 

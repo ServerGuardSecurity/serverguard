@@ -6,7 +6,7 @@ import sys
 import time
 from typing import Callable
 
-from sg_agent.core import storage
+from sg_agent.core import storage, updates
 from sg_agent.core.central import Central
 from sg_agent.core.events import EventQueue
 from sg_agent.core.module import Context, discover
@@ -94,10 +94,13 @@ class Runner:
                          "error": self.errors.get(name, "")[:500] or None}
                         for name, title in sorted(self.titles.items())],
             **{key: self._interval(key) for key in INTERVAL_DEFAULTS},
+            "update": updates.state(),
         }
 
     def heartbeat(self) -> None:
-        configuration = self.central.heartbeat(self.state()).get("configuration")
+        answer = self.central.heartbeat(self.state())
+        self.attempt("updates", lambda: self.update(answer.get("update")))
+        configuration = answer.get("configuration")
         if not configuration:
             return
         self.apply(configuration)
@@ -105,6 +108,11 @@ class Runner:
         if configuration.get("restart") is True:
             log("Restart requested by Central")
             raise SystemExit(0)  # systemd starts the agent again
+
+    def update(self, job: object) -> None:
+        updates.note_heartbeat({module.name for module in self.modules})
+        updates.accept(job)
+        updates.send_report(self.central)
 
     def apply(self, configuration: dict) -> None:
         """Apply changes made in the client. Anything unknown is ignored."""

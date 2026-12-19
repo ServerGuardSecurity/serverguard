@@ -63,6 +63,9 @@ EVENT_CATEGORIES: dict[str, str] = {
     "invitation_recreated": "administration", "agent_settings_changed": "administration",
     "agent_revoked": "administration", "sessions_revoked": "administration",
     "protected_operation_bypass": "administration", "super_admin_appointed": "administration",
+    "update_settings_changed": "administration", "update_started": "administration", "update_paused": "administration",
+    "update_resumed": "administration", "update_cancelled": "administration", "update_completed": "administration",
+    "update_failed": "administration", "agent_update_failed": "administration",
     "map_settings_changed": "administration", "notification_policy_changed": "administration",
     "central_started": "system", "agent_module_failed": "system", "agent_module_ok": "system",
 }

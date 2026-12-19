@@ -88,16 +88,17 @@ class CentralTest(unittest.TestCase):
         from tests.authenticator import der
 
         with self.connect() as conn:
-            protected = ("audit_logs", "operation_history", "security_assertions")
+            protected = ("audit_logs", "operation_history", "security_assertions", "update_job_events")
             for table in protected:  # only a superuser or the owner can do this
                 conn.execute(f"ALTER TABLE {table} DISABLE TRIGGER USER")
-            conn.execute("""TRUNCATE protected_operations, operation_history, security_keys, security_assertions,
+            conn.execute("""TRUNCATE update_job_events, update_jobs, update_plan_releases, update_plans, update_releases, protected_operations, operation_history, security_keys, security_assertions,
                          security_challenges, security_key_models, sessions, session_refresh_tokens, login_attempts, idempotency_keys,
                          security_events, server_agents, server_agent_enrollment_tokens, servers,
                          admin_access_grants, user_roles, admin_invitations, audit_logs CASCADE""")
             for table in protected:
                 conn.execute(f"ALTER TABLE {table} ENABLE TRIGGER USER")
             conn.execute("UPDATE protected_settings SET keys_required=FALSE")  # as after the installation
+            conn.execute("UPDATE update_settings SET updated_by=NULL")
             conn.execute("DELETE FROM organization_members")
             conn.execute("DELETE FROM organizations WHERE slug='foreign'")
             conn.execute("DELETE FROM users")

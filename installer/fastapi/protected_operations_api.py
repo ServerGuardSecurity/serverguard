@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 
 from protected_operations import OperationWorker, central_allows, run_request
 
-ObjectType = Literal["data_center", "network_zone", "server_group", "server", "administrator"]
+ObjectType = Literal["data_center", "network_zone", "server_group", "server", "administrator", "update_plan"]
 
 
 class OperationTarget(BaseModel):

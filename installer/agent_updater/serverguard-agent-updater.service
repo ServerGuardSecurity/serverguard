@@ -1,0 +1,21 @@
+[Unit]
+Description=ServerGuard agent updater
+After=network-online.target serverguard-agent.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/serverguard-agent/updater/current/serverguard_agent_updater.py run
+TimeoutStartSec=30min
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/usr/local/lib /etc/systemd/system /var/lib/serverguard-agent
+StateDirectory=serverguard-agent-updater
+StateDirectoryMode=0700
+NoNewPrivileges=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+# At every start of the server: an update that was interrupted is finished or undone.
+WantedBy=multi-user.target

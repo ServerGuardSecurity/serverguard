@@ -12,6 +12,8 @@ from pathlib import Path
 
 from sg_agent.core.module import Module
 
+VERSION = "1.0.0"
+
 KEY_FILES = (".ssh/authorized_keys", ".ssh/authorized_keys2")
 KEY_PREFIXES = ("ssh-", "ecdsa-", "sk-", "rsa-sha2-")
 

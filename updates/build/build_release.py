@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / "updates/common"), str(Path(__file__).resolve().parent)]
+sys.path[:0] = [str(ROOT / "installer"), str(Path(__file__).resolve().parent)]
 
 import layouts  # noqa: E402
 from sg_trust import TrustError, archive, schema, versions  # noqa: E402
@@ -72,7 +72,8 @@ def find_entry(source: Path, product: str, component: str) -> dict:
 def build(options, root: Path = ROOT) -> Path:
     product, component = parse_component(options.component)
     layout = {("desktop", "app"): layouts.desktop, ("central", "api"): layouts.central,
-              ("agent", "core"): layouts.agent_core}.get((product, component))
+              ("agent", "core"): layouts.agent_core, ("agent", "updater"): layouts.agent_updater,
+              ("desktop", "updater"): layouts.desktop_updater, ("central", "updater"): layouts.central_updater}.get((product, component))
     if component.startswith("module:"):
         layout = layouts.agent_module
     if layout is None:
@@ -99,6 +100,7 @@ def build(options, root: Path = ROOT) -> Path:
         result = work / "result"
         result.mkdir()
 
+        options.released_at = moment.strftime("%Y-%m-%dT%H:%M:%SZ")
         artifacts = []
         for platform in entry["platforms"]:
             system = platform["os"] + "".join(platform.get("os_versions", []))
@@ -110,7 +112,7 @@ def build(options, root: Path = ROOT) -> Path:
 
         release = {
             "release_id": release_id, "product": product, "component": component, "version": version,
-            "channel": channel, "released_at": moment.strftime("%Y-%m-%dT%H:%M:%SZ"), "source_commit": commit,
+            "channel": channel, "released_at": options.released_at, "source_commit": commit,
             "mandatory": entry["mandatory"], "severity": entry["severity"], "requires": entry["requires"],
             "dependencies": [{"component": name, "range": text} for name, text in entry.get("dependencies", {}).items()],
             "artifacts": artifacts, "info": {"changelog": {"ru": entry["changelog"]}},

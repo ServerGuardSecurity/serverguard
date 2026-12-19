@@ -50,8 +50,6 @@ signals:
     void logoutRequested();
 
 private slots:
-    void downloadApi();
-
     void openServerItem(QTreeWidgetItem* item);
 
     void onInstallAgentRequested(
@@ -77,9 +75,6 @@ private:
     void connectNavigation();
     void showError(const QString& message);
     void updateNotificationsButton(int unreadCount);
-
-    bool uploadApplication(const QString& password, QString& errorMessage);
-    bool executeRemoteDeployment(const QString& password, QString& output, QString& errorMessage);
 
     bool testSshConnection(
         const QString& host,

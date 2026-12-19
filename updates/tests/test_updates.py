@@ -18,7 +18,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / "updates" / name) for name in ("common", "build", "signing", "tests")]
+sys.path[:0] = [str(ROOT / name) for name in ("installer", "updates/build", "updates/signing", "updates/tests")]
 
 import build_release
 import layouts
@@ -49,12 +49,13 @@ class VectorTest(Case):
 
     def test_documents(self):
         for case in VECTORS["documents"]:
-            with self.subTest(case["json"][:40]):
+            data = base64.b64decode(case["json"])
+            with self.subTest(data[:40]):
                 if case["canonical"] is None:
                     with self.refused("manifest_invalid"):
-                        canonical.loads(case["json"].encode("utf-8"))
+                        canonical.loads(data)
                 else:
-                    self.assertEqual(canonical.dumps(canonical.loads(case["json"].encode())).decode(), case["canonical"])
+                    self.assertEqual(canonical.dumps(canonical.loads(data)), base64.b64decode(case["canonical"]))
         with self.refused("manifest_invalid"):
             canonical.loads(b"[" * 100000)
         with self.refused("manifest_invalid"):
@@ -88,7 +89,7 @@ class VectorTest(Case):
         self.assertEqual(parsed, sorted(set(parsed)))
         for text in VECTORS["versions_invalid"]:
             with self.subTest(text), self.refused("manifest_invalid"):
-                versions.parse(text)
+                versions.parse(base64.b64decode(text).decode())
         for text, version, expected in VECTORS["ranges"]:
             self.assertEqual(versions.in_range(version, text), expected, (text, version))
         for text in VECTORS["ranges_invalid"]:
@@ -250,7 +251,7 @@ class BuildTest(BuildCase):
         with self.refused("build_refused"):
             self.build(tag="agent-v1.0.0")
         with self.refused("build_refused", "cannot be built yet"):
-            self.build("agent.updater", tag="agent-v1.5.0-beta.1")
+            self.build("desktop.launcher", tag="agent-v1.5.0-beta.1")
         self.set_version("1.5.0", in_source="1.4.0")
         with self.refused("build_refused", "says 1.4.0"):
             self.build(tag="agent-v1.5.0")
@@ -269,7 +270,7 @@ class BuildTest(BuildCase):
         with self.refused("build_refused", "separately versioned"):
             self.build("agent.module.security.users")
         for path in layouts.agent_modules(self.root).values():
-            path.write_text(path.read_text(encoding="utf-8") + '\nVERSION = "1.1.0"\n', encoding="utf-8", newline="\n")
+            path.write_text(path.read_text(encoding="utf-8").replace('VERSION = "1.0.0"', 'VERSION = "1.1.0"'), encoding="utf-8", newline="\n")
         self.set_version("1.5.0", extra="MODULE_API = 1\n")
         self.git("tag", "agent-module-security.users-v1.1.0")
         release, content = bundle.check(self.build("agent.module.security.users", tag="agent-module-security.users-v1.1.0"))
@@ -394,7 +395,7 @@ class SignTest(BuildCase):
         self.assert_refused(self.sign(stable, "beta-release", "--beta", beta), "release_signature_invalid")
         code, output = self.sign(stable, "stable", "--beta", beta, "--repo", self.root)
         self.assertEqual(code, 0, output)
-        self.assertIn("2 of 17 files differ", output)
+        self.assertIn("2 of 18 files differ", output)
         self.assertIn("changed sg_agent/core/events.py", output)
         self.assertIn("+# changed after the beta", output)
         self.assertEqual(self.run_tool("verify", stable, "--trust", self.trust)[0], 0)

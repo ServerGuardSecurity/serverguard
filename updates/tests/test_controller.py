@@ -20,7 +20,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / "updates" / name) for name in ("common", "controller", "server", "signing", "tests")]
+sys.path[:0] = [str(ROOT / name) for name in ("installer", "updates/controller", "updates/server", "updates/signing", "updates/tests")]
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from tuf.api.exceptions import RepositoryError

@@ -16,6 +16,7 @@ from typing import Any
 import uvicorn
 from fastapi import Body
 
+from tests import test_updates_api
 from tests.authenticator import SoftKey
 from tests.test_protected_operations import ProtectedOperationsTest
 
@@ -34,6 +35,7 @@ def main() -> None:
     test.sql("INSERT INTO admin_access_grants (user_id, scope_type, target_id) VALUES (%s,'data_center',%s)",
              test.users["olga"][0], places[1]["ids"]["data_center_id"])
     test.sql("UPDATE data_centers SET name='Завод' WHERE id=%s", places[1]["ids"]["data_center_id"])
+    test_updates_api.fill(test, places)
     app = test.api.app
 
     @app.post("/test/places")

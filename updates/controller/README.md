@@ -53,27 +53,16 @@ python -m sg_controller --config controller.toml <команда>
 
 ## Установка
 
-Ещё не выполнялась. Нужны Ubuntu 24.04 или новее и готовые ключи ([KEY_CEREMONY.md](../signing/KEY_CEREMONY.md)).
-
 ```bash
-sudo useradd --system --home-dir /var/lib/sg-controller --shell /usr/sbin/nologin sg-controller
-sudo mkdir -p /opt/sg-controller /etc/sg-controller
-sudo cp -r updates /opt/sg-controller/
-sudo python3 -m venv /opt/sg-controller/venv
-sudo /opt/sg-controller/venv/bin/pip install -r updates/requirements.txt
-sudo cp updates/controller/controller.toml /etc/sg-controller/
-sudo install -o root -g sg-controller -m 0640 online.key.pem publish.key known_hosts /etc/sg-controller/
-systemd-ask-password "Passphrase:" | sudo systemd-creds encrypt --name=online-passphrase - /etc/sg-controller/online-passphrase.cred
-systemd-ask-password "GitHub token:" | sudo systemd-creds encrypt --name=github-token - /etc/sg-controller/github-token.cred
-sudo cp updates/controller/sg-controller.service /etc/systemd/system/
-sudo systemctl enable --now sg-controller
+sudo python3 updates/controller/setup_controller.py --server updates.serverguard.site
 ```
 
-- Токен GitHub: fine-grained, один репозиторий, право `Contents: Read-only`.
-- `ssh` не принимает ключ, который может читать группа. Поэтому `publish.key` принадлежит `sg-controller` с правами `0600`: `sudo chown sg-controller /etc/sg-controller/publish.key && sudo chmod 600 /etc/sg-controller/publish.key`.
-- Команды вручную запускайте от имени службы: `sudo systemd-run --pty --uid=sg-controller -p LoadCredentialEncrypted=online-passphrase:/etc/sg-controller/online-passphrase.cred -p LoadCredentialEncrypted=github-token:/etc/sg-controller/github-token.cred …` и укажите в `controller.toml` путь из `$CREDENTIALS_DIRECTORY`. Удобную обёртку добавит Этап 4 вместе с настройкой сервера.
+Команду можно повторять, так же ставится новая версия. Весь порядок от ключей до первого выпуска: [UPDATE_RELEASE_GUIDE.md](../../docs/UPDATE_RELEASE_GUIDE.md).
+
+- Все команды выше запускайте как `sudo sg-controller <команда>`. Папки, которые вы ему передаёте, должны быть доступны для чтения: `sudo chmod -R a+rX <папка>`.
+- Секреты лежат в `/etc/sg-controller`, читает их только пользователь `sg-controller`.
 - Делайте копию `/var/lib/sg-controller`. Если вернуть старую копию, сервер обновлений откажет: версии не могут уменьшаться.
 
 ## На сервере обновлений
 
-Controller подключается по SSH ключом, которому разрешена одна программа [sg_receive.py](../server/sg_receive.py). Она не перезаписывает опубликованные файлы, проверяет, что состояние полное и версии не уменьшились, и открывает новую версию последним шагом. Настройка сервера: Этап 4.
+Controller подключается по SSH ключом, которому разрешена одна программа [sg_receive.py](../server/sg_receive.py). Она не перезаписывает опубликованные файлы, проверяет, что состояние полное и версии не уменьшились, и открывает новую версию последним шагом. Настройка сервера: [setup_server.py](../server/setup_server.py).

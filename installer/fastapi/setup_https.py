@@ -168,10 +168,31 @@ def resolve_staging_dir():
     )
 
 
+def read_version(directory):
+    """(1, 8, 0). Versions before 1.8.0 have no version.py."""
+    path = directory / "version.py"
+    match = path.is_file() and re.search(r'^VERSION = "(\d+)\.(\d+)\.(\d+)', path.read_text(encoding="utf-8"), re.MULTILINE)
+    return tuple(map(int, match.groups())) if match else (0, 0, 0)
+
+
+def install_updater():
+    """From now on Central is updated with signed packages (central_updater)."""
+    program = INSTALL_DIR / "central_updater" / "serverguard_central_updater.py"
+    if not program.is_file():
+        print("WARNING: the updater was not brought along. Central cannot be updated from the program.")
+        return
+    print(run(["python3", "-B", program, "install"]).stdout)
+
+
 def deploy_application_sources():
     """Copy the complete staged project, preserving package directories."""
     source_dir = resolve_staging_dir()
     INSTALL_DIR.mkdir(parents=True, exist_ok=True)
+    present, offered = read_version(INSTALL_DIR), read_version(source_dir)
+    if present > offered:
+        raise SetupError(
+            f"Central {'.'.join(map(str, present))} is installed here, this program brings {'.'.join(map(str, offered))}. "
+            "Update the ServerGuard program on your computer first.")
     ignored = shutil.ignore_patterns(
         ".venv", "__pycache__", "*.pyc", "*.pyo",
         ".pytest_cache", ".mypy_cache", ".ruff_cache",
@@ -859,6 +880,7 @@ def main():
     configure_firewall()
     verify_https()
     save_config(api_host)
+    install_updater()
 
     print("Setup completed successfully.")
     print(f"HTTPS API endpoint: {build_api_url(api_host)}")

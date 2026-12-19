@@ -1,0 +1,8 @@
+[Unit]
+Description=ServerGuard agent updater: wait for a job
+
+[Path]
+PathExists=/var/lib/serverguard-agent-updater/jobs/pending.json
+
+[Install]
+WantedBy=multi-user.target

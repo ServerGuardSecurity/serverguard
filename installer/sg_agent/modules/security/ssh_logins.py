@@ -9,6 +9,8 @@ import time
 
 from sg_agent.core.module import Module
 
+VERSION = "1.0.0"
+
 MAX_ENTRIES = 5000
 MAX_USERNAMES = 20
 

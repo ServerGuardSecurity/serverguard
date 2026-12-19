@@ -37,6 +37,7 @@ from notifications import record_event, record_login, register_notification_rout
 from protected_operations import block, install_refusal_handler
 from protected_operations_api import register_protected_operation_routes
 from security_keys_api import register_security_key_routes
+from version import VERSION
 
 CONFIG_FILE = Path("/etc/serverguard/database.env")
 MAX_FAILED_ATTEMPTS = 5
@@ -52,7 +53,7 @@ logger = logging.getLogger("serverguard.auth")
 
 app = FastAPI(
     title="ServerGuard Central Authentication API",
-    version="1.7.0",
+    version=VERSION,
     # The description of all routes is of no use to clients, only to attackers.
     docs_url=None,
     redoc_url=None,
@@ -1874,17 +1875,21 @@ def server_certificate(authorization: str | None = Header(default=None)):
 
 
 @app.get("/health")
-def health_check():
+def health_check(request: Request):
     try:
         load_database_config()
         with get_database_connection() as conn:
             with conn.cursor() as cur:
-                cur.execute("SELECT 1")
-                cur.fetchone()
-        return {
+                cur.execute("SELECT version FROM schema_versions ORDER BY id DESC LIMIT 1")
+                database = cur.fetchone()[0]
+        answer = {
             "success": True,
             "message": "Authentication API and database are operational.",
         }
+        # Only for the updater on this computer: nginx adds this header to every request from outside.
+        if "x-real-ip" not in request.headers:
+            answer |= {"version": VERSION, "database": database}
+        return answer
     except Exception:
         logger.exception("Health check failed")
         return JSONResponse(

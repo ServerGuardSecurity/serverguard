@@ -4,6 +4,7 @@ import hashlib
 import re
 import shutil
 import stat
+import tempfile
 import zipfile
 import zlib
 from pathlib import Path
@@ -65,9 +66,12 @@ def write(target: Path, release_id: str, files: dict[str, bytes]) -> dict:
 
 
 def measure(path: Path) -> tuple[int, str]:
+    digest, size = hashlib.sha256(), 0
     with open(path, "rb") as source:
-        digest = hashlib.file_digest(source, "sha256").hexdigest()
-        return source.tell(), digest
+        while data := source.read(1024 * 1024):
+            digest.update(data)
+            size += len(data)
+    return size, digest.hexdigest()
 
 
 def read(path: Path, artifact: dict, release_id: str, target: Path | None = None) -> list[dict]:
@@ -88,6 +92,14 @@ def read(path: Path, artifact: dict, release_id: str, target: Path | None = None
     except BaseException:
         _cleanup(target)
         raise
+
+
+def contents(path: Path, artifact: dict, release_id: str) -> dict[str, bytes]:
+    """Like read(), but returns the files instead of writing them."""
+    with tempfile.TemporaryDirectory(prefix="sg-package-") as directory:
+        target = Path(directory) / "content"
+        listing = read(path, artifact, release_id, target)
+        return {item["path"]: target.joinpath(*item["path"].split("/")).read_bytes() for item in listing}
 
 
 def _cleanup(target: Path | None) -> None:

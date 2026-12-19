@@ -11,6 +11,8 @@ import subprocess
 
 from sg_agent.core.module import Context, Module
 
+VERSION = "1.0.0"
+
 # A single lost packet is not a lost connection.
 FAILURES_BEFORE_REPORT = 2
 ANSWER_SECONDS = 2

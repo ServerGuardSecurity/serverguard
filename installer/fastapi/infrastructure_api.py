@@ -30,6 +30,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 from uuid import UUID
 
+import psycopg
 from fastapi import FastAPI, Header, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StrictBool
@@ -127,8 +128,18 @@ class AgentModuleState(BaseModel):
     error: str | None = Field(default=None, max_length=500)
 
 
+class AgentUpdateState(BaseModel):
+    updater_version: str = Field(max_length=64)
+    set_id: str = Field(max_length=64)
+    previous_set_id: str | None = Field(default=None, max_length=64)
+    python: str = Field(max_length=32)
+    openssl: str | None = Field(default=None, max_length=32)
+    modules: dict[str, str] = Field(max_length=200)
+
+
 class AgentState(BaseModel):
     configuration_version: int = Field(ge=0)
+    update: AgentUpdateState | None = None  # absent in agents older than 1.5.0
     modules: list[AgentModuleState] = Field(max_length=200)
     interval_seconds: int
     security_scan_interval: int
@@ -891,11 +902,16 @@ def register_infrastructure_routes(
                          updated_at=NOW() WHERE id=%s""", (presented, agent[0]))
         return agent[:2]
 
+    import updates_api  # here, because it needs this module itself
+
     # Controller hierarchy, connection states and the map (connection_map.py).
     connections = register_connection_map_routes(
         app, get_database_connection=get_database_connection, authorize=authorize,
         agent_from_token=agent_from_token, error=_error)
     app.state.connection_map = connections
+    app.state.update_worker = updates_api.register_update_routes(
+        app, get_database_connection=get_database_connection, authorize=authorize,
+        verify_token=verify_token, agent_from_token=agent_from_token)
 
     @app.post("/api/v1/agents/enroll")
     def enroll_agent(data: EnrollmentRequest, request: Request):
@@ -949,6 +965,12 @@ def register_infrastructure_routes(
             if data.state is not None:
                 configuration = exchange_agent_state(cur, agent_id, data.state)
                 if configuration: answer["configuration"] = configuration
+                try:
+                    with conn.transaction():  # monitoring goes on without updates
+                        job = updates_api.offer(cur, server_id, data.state)
+                    if job: answer["update"] = job
+                except psycopg.Error:
+                    traceback.print_exc()
         if certificate_pins is not None:
             try:
                 answer["certificate"] = certificate_pins()

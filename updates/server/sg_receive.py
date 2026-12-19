@@ -19,11 +19,14 @@ import shutil
 import sys
 import tarfile
 import tempfile
+import zipfile
 from pathlib import Path
 
 MAX_FILE = 512 * 1024 * 1024
 MAX_TOTAL = 4 * 1024 * 1024 * 1024
 TIMESTAMP = "tuf/metadata/timestamp.json"
+SETUP = "ServerGuardSetup.exe"
+MAX_SETUP = 100 * 1024 * 1024
 AUDIT = "audit/publications.jsonl"
 NAME = r"[A-Za-z0-9_][A-Za-z0-9._-]{0,250}"
 ALLOWED = re.compile(rf"tuf/metadata/[1-9][0-9]{{0,9}}\.[a-z-]{{1,40}}\.json|{re.escape(TIMESTAMP)}|{re.escape(AUDIT)}"
@@ -94,12 +97,40 @@ def receive(root: Path, stream) -> int:
             target.parent.mkdir(parents=True, exist_ok=True)
             os.chmod(new[name], 0o644)
             os.replace(new[name], target)
-        for (product, channel), manifest in manifests.items():  # for people and scripts, not for clients
-            temporary = root / f".{product}-{channel}.json"
-            shutil.copyfile(root / manifest, temporary)
-            (root / product).mkdir(exist_ok=True)
-            os.replace(temporary, root / product / f"{channel}.json")
+        if manifests:
+            write_pages(root, manifests)
         return len(new)
+
+
+def write_pages(root: Path, manifests: dict[tuple, str]) -> None:
+    """Copies for people, scripts and the website. No client trusts or needs them."""
+    def put(name: str, data: bytes) -> None:
+        temporary = root / ".page"
+        temporary.write_bytes(data)
+        os.chmod(temporary, 0o644)
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        os.replace(temporary, root / name)
+
+    for (product, channel), path in manifests.items():
+        data = (root / path).read_bytes()
+        put(f"{product}/{channel}.json", data)
+        newest = {}
+        for entry in json.loads(data)["releases"]:
+            release = entry["release"]
+            number = [int(part) for part in re.findall(r"[0-9]+", release["version"])]
+            if number > newest.get(release["component"], ([], None))[0]:
+                newest[release["component"]] = (number, release)
+        put(f"api/v1/products/{product}/{channel}.json", json.dumps({component: {
+            "version": release["version"], "released_at": release["released_at"], "severity": release["severity"],
+            "changelog": release["info"]["changelog"]} for component, (_, release) in sorted(newest.items())}, ensure_ascii=False).encode())
+        if (product, channel) == ("desktop", "stable") and "updater" in newest:
+            artifact = newest["updater"][1]["artifacts"][0]
+            folder, _, file = artifact["url"].rpartition("/")
+            with zipfile.ZipFile(root / "tuf/targets" / folder / f"{artifact['sha256']}.{file}") as package:
+                if SETUP in package.namelist() and package.getinfo(SETUP).file_size <= MAX_SETUP:
+                    put(SETUP, package.read(SETUP))
+    timestamp = json.loads((root / TIMESTAMP).read_bytes())["signed"]
+    put("api/v1/status.json", json.dumps({"version": timestamp["version"], "expires": timestamp["expires"]}).encode())
 
 
 def check(root: Path, new: dict[str, Path]) -> dict[tuple, str]:
@@ -154,7 +185,7 @@ def main() -> int:
             print(json.dumps({"received": receive(root, sys.stdin.buffer)}))
         else:
             raise Refused("Unknown request.")
-    except (Refused, OSError, tarfile.TarError, ValueError, KeyError, TypeError) as error:
+    except (Refused, OSError, tarfile.TarError, zipfile.BadZipFile, ValueError, KeyError, TypeError) as error:
         print(f"Refused: {error}", file=sys.stderr)
         return 1
     return 0

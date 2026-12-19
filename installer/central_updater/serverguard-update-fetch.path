@@ -1,0 +1,8 @@
+[Unit]
+Description=ServerGuard: look for new releases when an administrator asks for it
+
+[Path]
+PathExists=/run/serverguard-api/check-updates
+
+[Install]
+WantedBy=multi-user.target

@@ -352,11 +352,8 @@ const char *kRemoteConfigPath = "/etc/serverguard-agent/config.json";
 const char *kInstallScript = R"sh(set -e
 umask 022
 stage=$(dirname "$0")
-install -d -m 0755 /usr/local/lib/sg_agent
-cp -R "$stage/sg_agent/." /usr/local/lib/sg_agent/
-chown -R root:root /usr/local/lib/sg_agent
-chmod -R u=rwX,go=rX /usr/local/lib/sg_agent
-install -o root -g root -m 0755 "$stage/serverguard_agent.py" /usr/local/lib/serverguard_agent.py
+# Refuses an agent older than the installed one, keeps the former one for going back.
+python3 -B "$stage/agent_updater/serverguard_agent_updater.py" install --from "$stage"
 install -d -m 0750 /etc/serverguard-agent
 chown -R root:root /etc/serverguard-agent
 if [ -f "$stage/config.json" ]; then
@@ -370,28 +367,46 @@ install -o root -g root -m 0644 "$stage/serverguard-agent.service" /etc/systemd/
 // serverguard_agent.py. New module files are picked up automatically.
 // Directories are listed parents first. Paths are relative to the upload
 // directory.
+bool collectDirectory(
+    const QString& localDirectory,
+    const QString& remoteRoot,
+    QStringList& remoteDirs,
+    QList<RemoteFile>& files,
+    QString& error);
+
 bool collectAgentPackage(
     const QString& localAgentPath,
     QStringList& remoteDirs,
     QList<RemoteFile>& files,
     QString& error)
 {
-    const QDir package(
-        QFileInfo(localAgentPath).absoluteDir().filePath("sg_agent"));
+    // The agent, the program that installs and updates it, and the check of signatures.
+    for (const QString& name : {QStringLiteral("sg_agent"), QStringLiteral("agent_updater"), QStringLiteral("sg_trust")})
+        if (!collectDirectory(QFileInfo(localAgentPath).absoluteDir().filePath(name), name, remoteDirs, files, error))
+            return false;
+    return true;
+}
 
-    if (!package.exists("__init__.py"))
+bool collectDirectory(
+    const QString& localDirectory,
+    const QString& remoteRoot,
+    QStringList& remoteDirs,
+    QList<RemoteFile>& files,
+    QString& error)
+{
+    const QDir package(localDirectory);
+
+    if (!package.exists())
     {
         error = "Agent package was not found: " + package.path();
         return false;
     }
 
-    const QString remoteRoot = QStringLiteral("sg_agent");
-
     remoteDirs.append(remoteRoot);
 
     QDirIterator iterator(
         package.path(),
-        {"*.py"},
+        {"*.py", "*.json", "*.service", "*.path"},
         QDir::Files,
         QDirIterator::Subdirectories);
 

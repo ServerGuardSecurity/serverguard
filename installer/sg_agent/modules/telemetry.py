@@ -12,6 +12,8 @@ from pathlib import Path
 from sg_agent import VERSION
 from sg_agent.core.module import Module
 
+VERSION = "1.0.0"
+
 
 def read_memory() -> dict:
     values = {}

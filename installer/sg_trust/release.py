@@ -3,10 +3,7 @@
 import base64
 import hashlib
 
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
-
-from . import TrustError, canonical, schema, versions
+from . import TrustError, canonical, ed25519, schema, versions
 
 # Keeps a signature of TUF metadata from passing as one of a release.
 DOMAIN = b"ServerGuard-Release-v1\n"
@@ -22,7 +19,8 @@ def signed_bytes(release: dict) -> bytes:
     return DOMAIN + canonical.dumps(release)
 
 
-def sign(release: dict, key: Ed25519PrivateKey) -> dict:
+def sign(release: dict, key) -> dict:
+    """key: an Ed25519PrivateKey of the library cryptography."""
     schema.check_release(release)
     return {"keyid": key_id(key.public_key().public_bytes_raw()), "alg": "ed25519",
             "sig": base64.b64encode(key.sign(signed_bytes(release))).decode()}
@@ -40,15 +38,15 @@ def verify(release, signature, release_keys: dict) -> None:
     schema.check_release(release)
     schema.check_signature(signature)
     try:
-        allowed = signature["keyid"] in release_keys["channels"][release["channel"]]
-        public = base64.b64decode(release_keys["keys"][signature["keyid"]]["public"], validate=True) if allowed else b""
-        if not allowed or key_id(public) != signature["keyid"]:
-            raise InvalidSignature
-        Ed25519PublicKey.from_public_bytes(public).verify(
-            base64.b64decode(signature["sig"], validate=True), signed_bytes(release))
-    except (InvalidSignature, KeyError, TypeError, ValueError):
+        good = signature["keyid"] in release_keys["channels"][release["channel"]]
+        public = base64.b64decode(release_keys["keys"][signature["keyid"]]["public"], validate=True) if good else b""
+        good = good and key_id(public) == signature["keyid"] and ed25519.verify(
+            public, base64.b64decode(signature["sig"], validate=True), signed_bytes(release))
+    except (KeyError, TypeError, ValueError):
+        good = False
+    if not good:
         raise TrustError("release_signature_invalid",
-                         f"{release['release_id']} is not signed by a key of channel {release['channel']}.") from None
+                         f"{release['release_id']} is not signed by a key of channel {release['channel']}.")
 
 
 def check_upgrade(version: str, installed: str | None, floor: str | None = None) -> None:

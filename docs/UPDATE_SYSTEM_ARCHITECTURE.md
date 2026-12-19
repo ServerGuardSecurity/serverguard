@@ -1688,7 +1688,7 @@ GRANT INSERT, UPDATE (revoked_at, revoke_reason) ON update_releases TO servergua
 | Работа | Файлы |
 |---|---|
 | Версии, воспроизводимая сборка | `versions.toml`, `updates/build/` |
-| Каноническая запись, схемы, проверка | `updates/common/sg_trust/` |
+| Каноническая запись, схемы, проверка | `installer/sg_trust/` |
 | Создание ключей и подпись | `updates/signing/` |
 
 **Готово, если:** две сборки одного тега побайтно равны; отклонены изменённый байт, чужой ключ, чужой канал, повторяющийся ключ JSON, все опасные архивы из набора.
@@ -1797,8 +1797,8 @@ flowchart LR
 | Файл или папка | Назначение | Этап |
 |---|---|---|
 | `versions.toml` | Единый источник версий | 2 |
-| `updates/common/sg_trust/{canonical,schema,release,archive,versions}.py` | Общая проверка | 2 |
-| `updates/common/testdata/` | Верные и испорченные примеры для всех языков | 2 |
+| `installer/sg_trust/{canonical,schema,release,archive,versions}.py` | Общая проверка | 2 |
+| `updates/testdata/` | Верные и испорченные примеры для всех языков | 2 |
 | `updates/build/build_release.py`, `layout_{desktop,central,agent}.py` | Сборка | 2 |
 | `updates/signing/sg_sign.py`, `KEY_CEREMONY.md` | Ключи и подпись | 2 |
 | `updates/controller/` | Раздел 3.3 | 3 |

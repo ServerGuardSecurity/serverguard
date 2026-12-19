@@ -1,0 +1,10 @@
+[Unit]
+Description=ServerGuard: look for new releases every hour
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1h
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

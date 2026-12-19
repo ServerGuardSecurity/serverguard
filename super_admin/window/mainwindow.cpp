@@ -10,7 +10,6 @@
 #include "common/apiclient.h"
 #include "common/authsession.h"
 #include "common/certificatepinning.h"
-#include "common/installerpath.h"
 #include "common/sessionsview.h"
 #include "common/sshhostkey.h"
 #include "super_admin/events/eventsview.h"
@@ -22,11 +21,11 @@
 #include "super_admin/access/administratormanager.h"
 #include "super_admin/operations/operationsview.h"
 #include "super_admin/operations/securitykeysview.h"
+#include "super_admin/updates/updatesview.h"
+#include "common/updates/desktopupdater.h"
 
 #include <libssh/libssh.h>
-#include <libssh/sftp.h>
 
-#include <fcntl.h>
 #include <QPointer>
 #include <QCoreApplication>
 #include <QDebug>
@@ -182,129 +181,6 @@ private:
     bool connected_ = false;
 };
 
-struct SftpHandle
-{
-    sftp_session session;
-
-    explicit SftpHandle(ssh_session ssh) : session(sftp_new(ssh)) {}
-
-    ~SftpHandle()
-    {
-        if (session)
-            sftp_free(session);
-    }
-
-    SftpHandle(const SftpHandle&) = delete;
-    SftpHandle& operator=(const SftpHandle&) = delete;
-
-    bool init() { return session && sftp_init(session) == SSH_OK; }
-};
-
-bool sftpEnsureDir(sftp_session sftp, const QString& path, int mode, QString& error)
-{
-    const QByteArray bytes = path.toUtf8();
-
-    if (sftp_attributes attributes = sftp_stat(sftp, bytes.constData()))
-    {
-        const bool isDir = attributes->type == SSH_FILEXFER_TYPE_DIRECTORY;
-        sftp_attributes_free(attributes);
-        if (!isDir)
-        {
-            error = "Remote path is not a directory: " + path;
-            return false;
-        }
-        return true;
-    }
-
-    if (sftp_mkdir(sftp, bytes.constData(), static_cast<mode_t>(mode)) != SSH_OK)
-    {
-        error = "Could not create remote directory: " + path;
-        return false;
-    }
-    return true;
-}
-
-bool sftpWrite(sftp_session sftp, const QString& remotePath, const QByteArray& data,
-               int mode, QString& error)
-{
-    const QByteArray path = remotePath.toUtf8();
-    sftp_file file = sftp_open(sftp, path.constData(), O_WRONLY | O_CREAT | O_TRUNC,
-                               static_cast<mode_t>(mode));
-    if (!file)
-    {
-        error = "Could not open remote file: " + remotePath;
-        return false;
-    }
-
-    qint64 offset = 0;
-    while (offset < data.size())
-    {
-        const ssize_t written = sftp_write(file, data.constData() + offset,
-                                           static_cast<size_t>(data.size() - offset));
-        if (written <= 0)
-        {
-            sftp_close(file);
-            error = "Could not upload remote file: " + remotePath;
-            return false;
-        }
-        offset += written;
-    }
-
-    sftp_close(file);
-    return true;
-}
-
-bool sftpContentEquals(sftp_session sftp, const QString& remotePath, const QByteArray& expected)
-{
-    const QByteArray path = remotePath.toUtf8();
-    sftp_file file = sftp_open(sftp, path.constData(), O_RDONLY, 0);
-    if (!file)
-        return false;
-
-    QByteArray actual;
-    char buffer[4096];
-    int bytes = 0;
-    while ((bytes = static_cast<int>(sftp_read(file, buffer, sizeof(buffer)))) > 0)
-        actual.append(buffer, bytes);
-
-    sftp_close(file);
-    return actual == expected;
-}
-
-bool uploadDirectory(sftp_session sftp, const QString& localDir, const QString& remoteDir,
-                     QString& error)
-{
-    if (!sftpEnsureDir(sftp, remoteDir, 0755, error))
-        return false;
-
-    const QFileInfoList entries = QDir(localDir).entryInfoList(
-        QDir::NoDotAndDotDot | QDir::AllEntries, QDir::DirsFirst | QDir::Name);
-
-    for (const QFileInfo& entry : entries)
-    {
-        const QString remotePath = remoteDir + "/" + entry.fileName();
-
-        if (entry.isDir())
-        {
-            if (!uploadDirectory(sftp, entry.absoluteFilePath(), remotePath, error))
-                return false;
-            continue;
-        }
-
-        QFile source(entry.absoluteFilePath());
-        if (!source.open(QIODevice::ReadOnly))
-        {
-            error = "Could not open local file: " + entry.absoluteFilePath();
-            return false;
-        }
-
-        if (!sftpWrite(sftp, remotePath, source.readAll(), 0644, error))
-            return false;
-        QCoreApplication::processEvents();
-    }
-    return true;
-}
-
 }
 
 MainWindow::MainWindow(
@@ -387,7 +263,6 @@ void MainWindow::setupUi()
             overviewController, &OverviewController::refreshNow);
 
     connect(ui->logoutButton, &QPushButton::clicked, this, &MainWindow::logout);
-    connect(ui->downloadsApiButton, &QPushButton::clicked, this, &MainWindow::downloadApi);
     connect(ui->notificationsButton, &QPushButton::clicked, this, &MainWindow::openNotifications);
 
     ui->accessPageLayout->addWidget(administratorManager->createView(ui->accessPage));
@@ -435,6 +310,10 @@ void MainWindow::setupUi()
             });
     ui->operationsPageLayout->addWidget(operationTabs);
 
+    ui->updatesPageLayout->addWidget(new UpdatesView(manager->api(), ui->updatesPage));
+    if (auto* layout = qobject_cast<QVBoxLayout*>(ui->centralWidget->layout()))
+        layout->insertWidget(1, new UpdateBanner(manager->api(), ui->centralWidget));
+
     ui->settingsPageText->setText(
         "Компьютеры, на которых выполнен вход под вашей учётной записью. "
         "Если вы не узнаёте сеанс, завершите его и смените пароль."_s);
@@ -460,6 +339,7 @@ void MainWindow::connectNavigation()
                               {ui->mapButton, ui->mapPage},
                               {ui->accessButton, ui->accessPage},
                               {ui->operationsButton, ui->operationsPage},
+                              {ui->updatesButton, ui->updatesPage},
                               {ui->settingsButton, ui->settingsPage},
                               };
 
@@ -696,132 +576,4 @@ bool MainWindow::testSshConnection(const QString& host, unsigned int port, const
         return false;
     }
     return true;
-}
-
-bool MainWindow::uploadApplication(const QString& password, QString& errorMessage)
-{
-    const QString localRoot = findInstallerRoot() + "/app";
-
-    if (!QDir(localRoot).exists())
-    {
-        errorMessage = "Application directory was not found:\n" + localRoot;
-        return false;
-    }
-
-    SshConnection ssh;
-    if (!ssh.open(sshHost, sshPort, sshUsername, password, errorMessage))
-        return false;
-
-    SftpHandle sftp(ssh.get());
-    if (!sftp.init())
-    {
-        errorMessage = "Could not initialize SFTP.";
-        return false;
-    }
-
-    return uploadDirectory(sftp.session, localRoot, "/opt/serverguard/app", errorMessage);
-}
-
-bool MainWindow::executeRemoteDeployment(const QString& password, QString& output,
-                                         QString& errorMessage)
-{
-    SshConnection ssh;
-    if (!ssh.open(sshHost, sshPort, sshUsername, password, errorMessage))
-        return false;
-
-    const QByteArray command =
-        "cd /opt/serverguard/app && "
-        "chmod +x install.py start.py && "
-        "python3 -u install.py && "
-        "nohup python3 -u start.py > /var/log/serverguard-app.log 2>&1 "
-        "</dev/null & "
-        "echo APPLICATION_STARTED";
-
-    int exitCode = 0;
-    if (!ssh.exec(command, output, 20 * 60 * 1000, &exitCode, errorMessage))
-    {
-        if (errorMessage == "Command timeout")
-            errorMessage = "Remote installation timed out.";
-        return false;
-    }
-
-    if (exitCode != 0)
-    {
-        errorMessage = "install.py returned exit code " + QString::number(exitCode);
-        return false;
-    }
-    return true;
-}
-
-void MainWindow::downloadApi()
-{
-    if (sshUsername.trimmed().isEmpty())
-        sshUsername = "root";
-
-    bool accepted = false;
-    QString password = QInputDialog::getText(
-        this, "SSH authentication", "Enter SSH password for user '%1':"_s.arg(sshUsername),
-        QLineEdit::Password, QString(), &accepted);
-
-    if (!accepted)
-        return;
-
-    if (password.isEmpty())
-    {
-        QMessageBox::warning(this, "SSH authentication", "SSH password cannot be empty.");
-        return;
-    }
-
-    const Busy busy(this);
-
-    auto* console = new ConsoleWindow(this);
-    console->setAttribute(Qt::WA_DeleteOnClose);
-    console->setConsoleTitle("ServerGuard Application Deployment");
-    console->show();
-    console->raise();
-    console->activateWindow();
-
-    ui->downloadsApiButton->setEnabled(false);
-
-    console->appendOutput(
-        "=== ServerGuard Application Deployment ===\n\n"
-        "Source: " + findInstallerRoot() + "/app\n"
-        "Destination: /opt/serverguard/app\n\n"
-        "[1/3] Connecting and uploading application files...\n");
-    QCoreApplication::processEvents();
-
-    QString output;
-    QString error;
-
-    if (!uploadApplication(password, error))
-    {
-        password.fill(QChar());
-        console->appendError("UPLOAD FAILED:\n" + error + "\n");
-        console->finish(-1);
-        ui->downloadsApiButton->setEnabled(true);
-        return;
-    }
-
-    console->appendOutput("Upload completed successfully.\n\n[2/3] Running install.py...\n");
-    QCoreApplication::processEvents();
-
-    const bool deployed = executeRemoteDeployment(password, output, error);
-    password.fill(QChar());
-
-    if (!deployed)
-    {
-        console->appendOutput(output);
-        console->appendError("DEPLOYMENT FAILED:\n" + error + "\n");
-        console->finish(-1);
-        ui->downloadsApiButton->setEnabled(true);
-        return;
-    }
-
-    console->appendOutput(output);
-    console->appendOutput(
-        "\n[3/3] start.py launched in background.\n"
-        "Application deployment completed successfully.\n");
-    console->finish(0);
-
-    ui->downloadsApiButton->setEnabled(true);
 }

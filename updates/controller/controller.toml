@@ -7,13 +7,13 @@ poll_seconds = 300
 # Online key: beta streams, snapshot and timestamp. It cannot sign a release.
 [signing]
 key_file = "/etc/sg-controller/online.key.pem"
-passphrase_file = "/run/credentials/sg-controller.service/online-passphrase"
+passphrase_file = "/etc/sg-controller/online.passphrase"
 
 [[sources]]
 type = "github"
 enabled = true
 repository = "ServerGuardSecurity/serverguard"
-token_file = "/run/credentials/sg-controller.service/github-token"
+token_file = "/etc/sg-controller/github.token"
 
 # The own website: set enabled = true here and later enabled = false above.
 [[sources]]

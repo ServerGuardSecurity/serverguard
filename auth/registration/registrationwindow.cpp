@@ -592,6 +592,18 @@ bool collectFastApiPythonFiles(
             hasSetupHttps = true;
     }
 
+    // The check of signatures, which the API needs, and the programs that update
+    // Central from now on. setup_https.py installs them.
+    for (const QString& name : {QStringLiteral("sg_trust"), QStringLiteral("central_updater")})
+    {
+        const QDir folder(installerRoot + '/' + name);
+        const QStringList names = folder.entryList(
+            {"*.py", "*.json", "*.service", "*.timer", "*.path"}, QDir::Files);
+
+        for (const QString& file : names)
+            files.append(qMakePair(folder.filePath(file), name + '/' + file));
+    }
+
     std::sort(
         files.begin(),
         files.end(),

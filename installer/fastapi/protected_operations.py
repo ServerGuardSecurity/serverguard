@@ -78,7 +78,7 @@ def run_request(connect: Callable[[], Any], payload: dict[str, Any] | None,
     except LookupError:
         return answer_refusal("not_found", "The requested object was not found.")
     except (psycopg.errors.UndefinedTable, psycopg.errors.UndefinedFunction):
-        return answer_refusal("unavailable", "The database is not updated to 1.7.0. Run migrate.py on Central.")
+        return answer_refusal("unavailable", "The database is not up to date. Run migrate.py on Central.")
     except psycopg.Error as error:
         found = refusal(error)
         if found:
@@ -122,7 +122,7 @@ def central_allows(cur, user_id: int, object_type: str, object_id: int) -> bool:
     access = build_access(cur, user_id, user[0], bool(user[1]))
     if not access.is_super:
         return False
-    if object_type == "administrator":
+    if object_type in ("administrator", "update_plan"):  # plans cover any server, like their author
         return True
     covers = {"data_center": access.dc_ok, "network_zone": access.zone_ok, "server_group": access.group_ok,
               "server": access.server_ok}.get(object_type)

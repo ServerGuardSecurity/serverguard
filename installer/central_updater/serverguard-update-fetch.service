@@ -1,0 +1,30 @@
+[Unit]
+Description=ServerGuard: fetch releases from the update server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=serverguard-updates
+Group=serverguard-updates
+# "+": as root, only to remove the request of the API.
+ExecStartPre=+/usr/bin/rm -f /run/serverguard-api/check-updates
+ExecStart=/usr/bin/python3 -I -B /opt/serverguard-updater/current/serverguard_update_fetch.py
+StateDirectory=serverguard-updates
+StateDirectoryMode=0755
+TimeoutStartSec=30min
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictSUIDSGID=true
+LockPersonality=true
+# The password of the database and the TLS key are none of its business.
+InaccessiblePaths=-/etc/serverguard/database.env -/etc/serverguard/ssl

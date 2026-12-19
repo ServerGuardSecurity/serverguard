@@ -190,14 +190,15 @@ void ProtectedOperationDialog::showPreview(const QJsonObject& preview)
     objects_->resizeColumnToContents(1);
 
     const bool hasChildren = preview.value("has_children").toBool();
-    children_->setText(QStringLiteral("Удалить и всё внутри, всего объектов: %1").arg(preview.value("object_count").toInt()));
+    const bool update = target_.objectType == QLatin1String("update_plan");
+    children_->setText((update ? QStringLiteral("Обновить все серверы из списка: %1") : QStringLiteral("Удалить и всё внутри, всего объектов: %1")).arg(preview.value("object_count").toInt()));
     children_->setVisible(hasChildren);
     children_->setChecked(false);  // a changed object has to be looked at again
 
     const QJsonArray blockers = preview.value("blockers").toArray();
     const QString noSecond = QStringLiteral("no_second_super_admin");
     if (!blockers.isEmpty())
-        showMessage(OperationTexts::reason(blockers.contains(noSecond) ? noSecond : QStringLiteral("blocked")), true);
+        showMessage(OperationTexts::reason(blockers.contains(noSecond) ? noSecond : update ? blockers.first().toString() : QStringLiteral("blocked")), true);
     else if (!preview.value("execution_enabled").toBool())
         showMessage(QStringLiteral("Исполнение операций на Central выключено: запрос сохранится, но выполнен не будет."), true);
     updateButtons();

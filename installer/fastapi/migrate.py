@@ -4,7 +4,7 @@
     cd /opt/serverguard/installer/fastapi
     .venv/bin/python migrate.py --check    # try everything, keep nothing
     .venv/bin/python migrate.py            # backup, then update
-    .venv/bin/python migrate.py --rollback # backup, then 1.7.0 -> 1.6.0
+    .venv/bin/python migrate.py --rollback # backup, then one version back
 
 Connects as the PostgreSQL superuser "postgres" through the local socket, which
 only root can do: the API's own role does not own the tables. The tests of
@@ -35,8 +35,14 @@ CONFIG_FILE = Path("/etc/serverguard/database.env")
 BACKUP_DIRECTORY = Path("/var/backups/serverguard")
 APP_ROLE = "serverguard_app"
 MIGRATIONS = [("1.5.0", "migration_1.5.0_notifications.sql"), ("1.6.0", "migration_1.6.0_security.sql"),
-              ("1.7.0", "migration_1.7.0_protected_operations.sql")]
-ROLLBACK = ("1.7.0", "rollback_1.7.0.sql")
+              ("1.7.0", "migration_1.7.0_protected_operations.sql"), ("1.8.0", "migration_1.8.0_updates.sql")]
+# Version -> (file, tables whose content is saved first, what has to be done afterwards).
+ROLLBACKS = {
+    "1.7.0": ("rollback_1.7.0.sql", ("protected_operations", "operation_approvals", "operation_history", "security_keys",
+                                     "security_key_models", "security_assertions", "protected_settings"), "1.6.0"),
+    "1.8.0": ("rollback_1.8.0.sql", ("update_settings", "update_releases", "update_plans", "update_plan_releases",
+                                     "update_jobs", "update_job_events"), "1.7.0"),
+}
 
 
 class CheckFinished(Exception):
@@ -92,10 +98,8 @@ def apply(cur) -> list[str]:
     return [version for version, _ in migrations]
 
 
-def export_operations(cur, target: Path) -> None:
+def export_tables(cur, tables: tuple[str, ...], target: Path) -> None:
     """The rollback removes these tables, so their contents are kept in a file."""
-    tables = ("protected_operations", "operation_approvals", "operation_history", "security_keys",
-              "security_key_models", "security_assertions", "protected_settings")
     cur = cur.connection.cursor(row_factory=dict_row)
     contents = {table: cur.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall() for table in tables}
     with open(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as output:
@@ -103,13 +107,17 @@ def export_operations(cur, target: Path) -> None:
                   default=lambda value: value.hex() if isinstance(value, bytes) else str(value))
 
 
-def roll_back(cur, export_to: Path) -> None:
+def roll_back(cur, export_to: Path) -> tuple[str, str]:
+    """One version back. Returns (from, to)."""
     cur.execute("SET LOCAL lock_timeout = '15s'")
     cur.execute("SELECT version FROM schema_versions ORDER BY id DESC LIMIT 1")
-    if cur.fetchone()[0] != ROLLBACK[0]:
-        raise RuntimeError(f"The database does not have version {ROLLBACK[0]}.")
-    export_operations(cur, export_to)
-    cur.execute((Path(__file__).resolve().parent / ROLLBACK[1]).read_text(encoding="utf-8"))
+    version = cur.fetchone()[0]
+    if version not in ROLLBACKS:
+        raise RuntimeError(f"There is no way back from version {version}.")
+    name, tables, previous = ROLLBACKS[version]
+    export_tables(cur, tables, export_to)
+    cur.execute((Path(__file__).resolve().parent / name).read_text(encoding="utf-8"))
+    return version, previous
 
 
 class SharedConnection:
@@ -130,6 +138,7 @@ def self_check(connection) -> None:
     import protected_operations
     import request_guard
     import sessions
+    import updates_api
     from fastapi import FastAPI
 
     connect_here = SharedConnection(connection)
@@ -168,7 +177,7 @@ def self_check(connection) -> None:
 
     protected_operations.OperationWorker(connect_here).run_once()
     for table in ("data_centers", "network_zones", "server_groups", "servers", "audit_logs", "operation_history",
-                  "security_keys", "security_assertions"):
+                  "security_keys", "security_assertions", "update_plans", "update_jobs", "update_job_events"):
         try:
             with connection.transaction(), connection.cursor() as cur:
                 cur.execute(f"DELETE FROM {table}")
@@ -176,6 +185,9 @@ def self_check(connection) -> None:
             continue
         raise RuntimeError(f"The API can still delete from {table}.")
     print("  protected operations: ok")
+
+    updates_api.UpdateWorker(connect_here).run_once()
+    print("  updates: ok")
 
     app = FastAPI()
     worker = notifications.register_notification_routes(
@@ -236,17 +248,17 @@ def self_check(connection) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Update the ServerGuard Central database.")
     parser.add_argument("--check", action="store_true", help="try everything and keep nothing")
-    parser.add_argument("--rollback", action="store_true", help="return from 1.7.0 to 1.6.0")
+    parser.add_argument("--rollback", action="store_true", help="return to the version before the present one")
     arguments = parser.parse_args()
     config = load_config()
 
     if arguments.rollback:
         print("Backup:", backup(config))
-        export_to = BACKUP_DIRECTORY / f"operations_{datetime.now():%Y-%m-%d_%H-%M-%S}.json"
+        export_to = BACKUP_DIRECTORY / f"removed_{datetime.now():%Y-%m-%d_%H-%M-%S}.json"
         with connect(config) as connection, connection.cursor() as cur:
-            roll_back(cur, export_to)
-        print("Operations saved:", export_to)
-        print("DONE. Install the API of version 1.6.0 now: this one does not work with the old database.")
+            version, previous = roll_back(cur, export_to)
+        print("Removed tables saved:", export_to)
+        print(f"DONE: {version} -> {previous}. Install the API of version {previous} now.")
         return 0
 
     if arguments.check:

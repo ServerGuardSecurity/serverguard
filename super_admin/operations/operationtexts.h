@@ -23,7 +23,8 @@ inline QString action(const QString& key)
         {"infrastructure.archive", QStringLiteral("Удаление в архив")},
         {"administrator.delete", QStringLiteral("Удаление администратора")},
         {"administrator.grant_global", QStringLiteral("Выдача полного доступа")},
-        {"administrator.promote_super", QStringLiteral("Назначение Super Administrator")}};
+        {"administrator.promote_super", QStringLiteral("Назначение Super Administrator")},
+        {"update.agents", QStringLiteral("Обновление агентов")}, {"update.central", QStringLiteral("Обновление Central")}};
     return lookUp(names, key);
 }
 
@@ -34,7 +35,7 @@ inline QString objectType(const QString& key)
         {"server_group", QStringLiteral("Группа")}, {"server", QStringLiteral("Сервер")},
         {"agent", QStringLiteral("Агент")}, {"administrator", QStringLiteral("Администратор")},
         {"subnet", QStringLiteral("Подсеть")}, {"gateway", QStringLiteral("Шлюз")},
-        {"vpn_network", QStringLiteral("VPN-сеть")}};
+        {"vpn_network", QStringLiteral("VPN-сеть")}, {"update_plan", QStringLiteral("План обновления")}};
     return lookUp(names, key);
 }
 
@@ -66,6 +67,10 @@ inline QString reason(const QString& code)
         {"object_changed", QStringLiteral("Объект изменился после запроса. Проверьте последствия ещё раз.")},
         {"has_children", QStringLiteral("Внутри есть другие объекты. Подтвердите, что их тоже нужно удалить.")},
         {"blocked", QStringLiteral("Удалить нельзя: от объекта зависит активная VPN-сеть.")},
+        {"release_revoked", QStringLiteral("Эта версия отозвана разработчиком. Создайте обновление заново.")},
+        {"release_unavailable", QStringLiteral("Версия отозвана. Создайте обновление заново.")},
+        {"central_update_open", QStringLiteral("Другое обновление Central ещё не завершено.")},
+        {"busy", QStringLiteral("Другое обновление Central ещё не завершено.")},
         {"operation_exists", QStringLiteral("Для этого объекта уже есть открытая операция. Она на странице Operations.")},
         {"too_many_operations", QStringLiteral("Слишком много открытых операций. Завершите или отмените часть из них.")},
         {"reason_required", QStringLiteral("Укажите причину, не короче 5 символов.")},

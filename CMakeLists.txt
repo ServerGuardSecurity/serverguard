@@ -1,7 +1,7 @@
 
 cmake_minimum_required(VERSION 3.21)
 
-project(Server VERSION 1.2.1 LANGUAGES CXX)
+project(Server VERSION 1.3.0 LANGUAGES CXX RC)
 
 # ==================================================
 # GENERAL SETTINGS
@@ -183,6 +183,14 @@ qt_add_executable(Server WIN32
     super_admin/operations/securitykeysview.h
 
     # --------------------------------------------------
+    # Administrator: Updates page
+    # --------------------------------------------------
+
+    super_admin/updates/updatesview.cpp
+    super_admin/updates/updatesview.h
+    super_admin/updates/updatetexts.h
+
+    # --------------------------------------------------
     # Viewer
     # --------------------------------------------------
 
@@ -252,6 +260,12 @@ qt_add_executable(Server WIN32
     common/sshhostkey.h
     common/uistrings.h
 
+    # Updates of this program
+    common/updates/desktopupdater.cpp
+    common/updates/desktopupdater.h
+    common/updates/updatelink.cpp
+    common/updates/updatelink.h
+
     # Notification center
     common/notifications/notificationcenter.cpp
     common/notifications/notificationcenter.h
@@ -262,6 +276,10 @@ qt_add_executable(Server WIN32
     common/notifications/notificationtexts.h
 
 )
+
+# Version in the properties of Server.exe. Not for the tests, which take over the other sources.
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/server.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/server.rc" @ONLY)
+target_sources(Server PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/server.rc")
 
 # ==================================================
 # INCLUDE DIRECTORIES
@@ -322,7 +340,7 @@ if(SERVERGUARD_TESTS)
 
     # The same program with another main() and without a real security key.
     get_target_property(SERVERGUARD_TEST_SOURCES Server SOURCES)
-    list(FILTER SERVERGUARD_TEST_SOURCES EXCLUDE REGEX "(^|/)(main|securitykeydevice)\\.cpp$")
+    list(FILTER SERVERGUARD_TEST_SOURCES EXCLUDE REGEX "(^|/)(main|securitykeydevice)\\.cpp$|\\.rc$")
 
     qt_add_executable(operations_test tests/operations_test.cpp ${SERVERGUARD_TEST_SOURCES})
     target_include_directories(operations_test PRIVATE

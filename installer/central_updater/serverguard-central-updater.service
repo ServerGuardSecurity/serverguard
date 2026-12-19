@@ -1,0 +1,22 @@
+[Unit]
+Description=ServerGuard Central updater
+After=postgresql.service serverguard-auth-api.service nginx.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /opt/serverguard-updater/current/serverguard_central_updater.py run
+TimeoutStartSec=8h
+# Root, therefore without a network: only this computer can be reached.
+IPAddressDeny=any
+IPAddressAllow=localhost
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+LockPersonality=true
+
+[Install]
+# At every start of the server: an update that was interrupted is finished or undone.
+WantedBy=multi-user.target

@@ -12,9 +12,6 @@ Restart=on-failure
 RestartSec=30
 StateDirectory=sg-controller
 StateDirectoryMode=0700
-# Written once with systemd-creds encrypt, see README.md.
-LoadCredentialEncrypted=online-passphrase:/etc/sg-controller/online-passphrase.cred
-LoadCredentialEncrypted=github-token:/etc/sg-controller/github-token.cred
 
 UMask=0077
 NoNewPrivileges=true

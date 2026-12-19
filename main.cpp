@@ -1,4 +1,5 @@
 #include "auth/startup/startwindow.h"
+#include "common/updates/updatelink.h"
 
 #include <QApplication>
 #include <QCoreApplication>
@@ -97,6 +98,7 @@ int main(int argc, char *argv[])
 
     qInfo() << "StartWindow shown, entering event loop";
     app.setQuitOnLastWindowClosed(false);
+    UpdateLink::start(app);
     const int result = app.exec();
 
     qInfo() << "Event loop finished with code" << result;

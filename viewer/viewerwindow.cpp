@@ -1,4 +1,6 @@
 #include "viewerwindow.h"
+
+#include "common/updates/desktopupdater.h"
 #include "common/notifications/notificationcenter.h"
 #include "common/notifications/notificationsview.h"
 #include "common/sessionsview.h"
@@ -75,6 +77,9 @@ ViewerWindow::ViewerWindow(
     loadServers();
     m_refreshTimer->start();
     startNotifications();
+
+    if (auto *layout = qobject_cast<QVBoxLayout *>(centralWidget()->layout()))
+        layout->insertWidget(0, new UpdateBanner(m_api, centralWidget()));
 }
 
 

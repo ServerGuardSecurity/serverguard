@@ -1,6 +1,7 @@
-"""Verification of ServerGuard releases. Used by the build, the signing tool and the Update Controller.
+"""Verification of ServerGuard releases: the build, the signing tool, the Update Controller, Central and the agent.
 
-Nothing here downloads, installs or executes anything.
+Only the standard library of Python 3.10 is needed, except by roles.py, which is
+not delivered to servers. Nothing here downloads or installs anything.
 """
 
 

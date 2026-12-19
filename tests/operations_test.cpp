@@ -2,6 +2,7 @@
 // (installer/tests/desktop_central.py):
 //
 //     operations_test https://127.0.0.1:58443 <fingerprint> [directory for pictures]
+//     operations_test https://127.0.0.1:58443 <fingerprint> --window     for trying things out by hand
 //
 // Works with and without required security keys, whatever Central was started
 // with. Everything is real except the key: SecurityKey::ask() below asks the test
@@ -536,6 +537,15 @@ int main(int argc, char *argv[])
     pictures = arguments.value(3);
 
     tools = new ApiClient(config.apiBaseUrl, config.trusted(), qApp);
+    if (pictures == QLatin1String("--window"))  // only the main window, for trying things out by hand
+    {
+        if (!signIn(QStringLiteral("boss")))
+            return 1;
+        MainWindow window(config, QStringLiteral("boss"), QString(), 22, QString());
+        window.show();
+        QApplication::setQuitOnLastWindowClosed(true);
+        return QApplication::exec();
+    }
     QTimer questions;
     QObject::connect(&questions, &QTimer::timeout, answerQuestions);
     QObject::connect(&questions, &QTimer::timeout, workOnDialogs);

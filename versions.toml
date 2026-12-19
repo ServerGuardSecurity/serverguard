@@ -1,34 +1,73 @@
 # The only place where the version of a release is defined. The build refuses to
 # work when the sources name another one. See updates/README.md.
 #
-# Components without an entry (updaters, launcher) do not exist yet.
+# The launcher of the desktop belongs to the package of desktop.updater.
 
 [desktop.app]
-version = "1.2.1"
+version = "1.3.0"
 severity = "normal"          # normal or security
 mandatory = false
 requires = { updater = "1.0.0", central = "1.7.0" }
 platforms = [{ os = "windows", os_min = "10.0.19045", arch = "x86_64" }]
-# The desktop still installs Central and agents over SSH from its own copy of
-# installer/. Becomes false with sg_bootstrap.py (stage 6).
-bundled_installer = true
-changelog = ["Исправления первой установки Central."]
+# The files for installing servers come from the update server as verified packages
+# (ServerGuardUpdater.exe --fetch-kit), so the folder installer/ is not delivered.
+bundled_installer = false
+changelog = ["Раздел Updates: обновление программы, Central и агентов.", "Программа больше не содержит файлы для серверов: она загружает их с сервера обновлений и проверяет подпись."]
 
-[central.api]
-version = "1.7.0"
+[desktop.updater]
+version = "1.0.0"
 severity = "normal"
 mandatory = false
-requires = { updater = "1.0.0", central = "1.6.0" }
+requires = {}
+platforms = [{ os = "windows", os_min = "10.0.19045", arch = "x86_64" }]
+changelog = ["Первая версия программы установки и обновления."]
+
+[central.api]
+version = "1.8.0"
+severity = "normal"
+mandatory = false
+requires = { updater = "1.0.0", central = "1.7.0" }
 platforms = [
     { os = "ubuntu", os_versions = ["24.04"], arch = "x86_64", python = "3.12" },
+    { os = "ubuntu", os_versions = ["26.04"], arch = "x86_64", python = "3.14" },
 ]
-migration = { schema_from = ["1.6.0"], schema_to = "1.7.0", class = "reversible", expected_minutes = 2 }
-changelog = ["Защищённые операции и ключи безопасности."]
+# class: none, compatible (the former code works with the new schema),
+# reversible (rollback_<schema_to>.sql exists) or irreversible.
+migration = { schema_from = ["1.7.0"], schema_to = "1.8.0", class = "compatible", expected_minutes = 2 }
+changelog = ["Обновление Central, Agent и Desktop из раздела Updates."]
+
+[central.updater]
+version = "1.0.0"
+severity = "normal"
+mandatory = false
+requires = {}
+platforms = [{ os = "ubuntu", os_versions = ["24.04", "26.04"], arch = "any" }]
+changelog = ["Первая версия программы обновления Central."]
 
 [agent.core]
-version = "1.4.0"
+version = "1.5.0"
 severity = "normal"
 mandatory = false
 requires = { updater = "1.0.0", python = "3.10", openssl = "3.0" }
 platforms = [{ os = "linux", os_versions = ["any"], arch = "any" }]
-changelog = ["Независимые модули с переключателями."]
+changelog = ["Обновление агента и отдельных модулей из Central."]
+
+[agent.updater]
+version = "1.0.0"
+severity = "normal"
+mandatory = false
+requires = { python = "3.10", openssl = "3.0" }
+platforms = [{ os = "linux", os_versions = ["any"], arch = "any" }]
+changelog = ["Первая версия программы обновления агента."]
+
+# A module that is released alone, between two versions of the core:
+#
+# [agent.module."security.users"]
+# version = "1.1.0"
+# severity = "normal"
+# mandatory = false
+# requires = { updater = "1.0.0" }
+# dependencies = { core = ">=1.5.0,<2.0.0" }
+# state_reversible = true
+# platforms = [{ os = "linux", os_versions = ["any"], arch = "any" }]
+# changelog = ["..."]

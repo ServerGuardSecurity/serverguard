@@ -921,6 +921,8 @@ class MigrationTest(unittest.TestCase):
     def test_schema_and_migration_are_the_same(self):
         migration = (INSTALLER / "fastapi/migration_1.7.0_protected_operations.sql").read_text(encoding="utf-8")
         self.assertIn(migration[migration.index("DO $$"):], SCHEMA.read_text(encoding="utf-8"))
+        migration = (INSTALLER / "fastapi/migration_1.8.0_updates.sql").read_text(encoding="utf-8")
+        self.assertIn(migration[migration.index("CREATE TABLE update_settings"):], SCHEMA.read_text(encoding="utf-8"))
 
     def test_upgrade_check_and_rollback(self):
         import sys
@@ -957,7 +959,7 @@ class MigrationTest(unittest.TestCase):
         before = state()
         connection = connect()  # migrate.py --check
         with connection.cursor() as cur:
-            self.assertEqual(migrate.apply(cur), ["1.7.0"])
+            self.assertEqual(migrate.apply(cur), ["1.7.0", "1.8.0"])
         migrate.self_check(connection)
         connection.rollback()
         connection.close()
@@ -971,9 +973,11 @@ class MigrationTest(unittest.TestCase):
             self.assertEqual(migrate.apply(cur), [])
 
         with tempfile.TemporaryDirectory() as directory:
+            with connect() as conn, conn.cursor() as cur:
+                self.assertEqual(migrate.roll_back(cur, Path(directory) / "updates.json"), ("1.8.0", "1.7.0"))
             export = Path(directory) / "operations.json"
             with connect() as conn, conn.cursor() as cur:
-                migrate.roll_back(cur, export)
+                self.assertEqual(migrate.roll_back(cur, export), ("1.7.0", "1.6.0"))
             self.assertEqual(set(json.loads(export.read_text(encoding="utf-8"))),
                              {"protected_operations", "operation_approvals", "operation_history", "security_keys",
                               "security_key_models", "security_assertions", "protected_settings"})
@@ -985,7 +989,7 @@ class MigrationTest(unittest.TestCase):
             conn.execute("CREATE TABLE later (id int)")
             conn.rollback()
         with connect() as conn, conn.cursor() as cur:
-            self.assertEqual(migrate.apply(cur), ["1.7.0"])
+            self.assertEqual(migrate.apply(cur), ["1.7.0", "1.8.0"])
 
 
 if __name__ == "__main__":
