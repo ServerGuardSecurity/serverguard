@@ -34,6 +34,7 @@ from uuid import UUID
 from fastapi import FastAPI, Header
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StrictBool
+import lifecycle
 
 logger = logging.getLogger("serverguard.connection_map")
 
@@ -602,8 +603,8 @@ def register_connection_map_routes(
     error: Callable[[int, str], Any],
 ) -> ConnectionMap:
     connections = ConnectionMap(get_database_connection)
-    app.on_event("startup")(connections.start)
-    app.on_event("shutdown")(connections.stopping.set)
+    lifecycle.on_startup(app, connections.start)
+    lifecycle.on_shutdown(app, connections.stopping.set)
 
     @app.get("/api/v1/infrastructure/map")
     def get_connection_map(authorization: str | None = Header(default=None)):

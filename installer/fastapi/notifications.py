@@ -33,6 +33,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from infrastructure_api import Access, build_access
+import lifecycle
 
 logger = logging.getLogger("serverguard.notifications")
 
@@ -822,8 +823,8 @@ def register_notification_routes(
     app: FastAPI, *, get_database_connection: Callable[[], Any], verify_token: Callable[[str | None], Any]
 ) -> Worker:
     worker = Worker(get_database_connection)
-    app.on_event("startup")(worker.start)
-    app.on_event("shutdown")(worker.stopping.set)
+    lifecycle.on_startup(app, worker.start)
+    lifecycle.on_shutdown(app, worker.stopping.set)
 
     def answer(authorization: str | None, action: Callable[[Any, Recipient], Any]):
         """Run ``action(cursor, user)`` for the signed-in user in one transaction."""

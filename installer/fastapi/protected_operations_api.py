@@ -21,6 +21,7 @@ from fastapi import FastAPI, Header, Query
 from pydantic import BaseModel, Field
 
 from protected_operations import OperationWorker, central_allows, run_request
+import lifecycle
 
 ObjectType = Literal["data_center", "network_zone", "server_group", "server", "administrator"]
 
@@ -87,8 +88,8 @@ def register_protected_operation_routes(
     app: FastAPI, *, get_database_connection: Callable[[], Any], verify_token: Callable[[str | None], Any]
 ) -> OperationWorker:
     worker = OperationWorker(get_database_connection)
-    app.on_event("startup")(worker.start)
-    app.on_event("shutdown")(worker.stopping.set)
+    lifecycle.on_startup(app, worker.start)
+    lifecycle.on_shutdown(app, worker.stopping.set)
 
     def answer(authorization: str | None, action: Callable[[Any, dict[str, Any]], dict[str, Any]]):
         return run_request(get_database_connection, verify_token(authorization), action)
