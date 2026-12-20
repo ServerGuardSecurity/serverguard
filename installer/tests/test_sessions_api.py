@@ -20,18 +20,90 @@ from tests.central import PASSWORD, CentralTest
 class SessionsApiTest(CentralTest):
     # --------------------------------------------------------------- sign in
 
-    def test_wrong_passwords_are_counted_and_lock_the_account(self):
-        answers = [self.login(password="wrong") for _ in range(5)]
+    def test_wrong_passwords_make_only_that_address_wait(self):
+        answers = [self.login("Boss", password="wrong") for _ in range(5)]  # case does not help
         unknown = self.login("nobody", "wrong")
         self.assertEqual({a.status_code for a in answers} | {unknown.status_code}, {401})
         self.assertEqual(answers[0].json(), unknown.json())  # nobody learns which names exist
-        self.assertEqual(self.scalar("SELECT failed_login_count FROM users WHERE username='boss'"), 5)
-        self.assertEqual(self.login().status_code, 401)  # even the right password has to wait
-        self.assertEqual(self.scalar("SELECT COUNT(*) FROM security_events WHERE event_type='account_locked'"), 1)
         self.assertGreaterEqual(self.scalar("SELECT COUNT(*) FROM security_events WHERE event_type='login_failed'"), 6)
+        self.assertEqual(self.login().status_code, 429)  # even the right password has to wait here
+        # A known name does not let anybody lock its owner out.
+        self.assertEqual(self.login(ip="198.51.100.9").status_code, 200)
+        self.assertIsNone(self.scalar("SELECT locked_until FROM users WHERE username='boss'"))
+        # An unknown name is refused the same way: nothing to learn from it.
+        for _ in range(4):
+            self.login("nobody", "wrong")
+        self.assertEqual(self.login("nobody", "wrong").status_code, 429)
         with self.connect() as conn:
-            conn.execute("UPDATE users SET locked_until=NOW() - INTERVAL '1 second'")
+            conn.execute("UPDATE login_attempts SET attempted_at = attempted_at - INTERVAL '16 minutes'")
         self.assertEqual(self.login().status_code, 200)
+
+    def test_success_starts_counting_again(self):
+        for _ in range(4):
+            self.login(password="wrong")
+        self.assertEqual(self.login().status_code, 200)
+        self.assertEqual(self.login(password="wrong").status_code, 401)
+        self.assertEqual(self.login().status_code, 200)
+
+    def test_brute_force_from_many_addresses_stops_the_account(self):
+        limit = self.api.MAX_FAILED_ATTEMPTS_PER_ACCOUNT
+        for number in range(limit):
+            ip = f"198.51.{100 + number // self.api.MAX_FAILED_ATTEMPTS}.{number % self.api.MAX_FAILED_ATTEMPTS + 1}"
+            self.assertEqual(self.login(password="wrong", ip=ip).status_code, 401)
+        self.assertEqual(self.login(ip="192.0.2.1").status_code, 429)
+        self.assertEqual(self.scalar("SELECT COUNT(*) FROM security_events WHERE event_type='account_locked'"), 1)
+        self.assertEqual(self.login("olga", ip="192.0.2.1").status_code, 200)  # other accounts are not affected
+
+    # ----------------------------------------------------------- invitations
+
+    def invited(self, expires="15 minutes", used=False, revoked=False):
+        """olga has been invited and has not chosen her own password yet."""
+        with self.connect() as conn:
+            conn.execute("UPDATE users SET must_change_password=TRUE WHERE username='olga'")
+            conn.execute(
+                """INSERT INTO admin_invitations (user_id, created_by, token_hash, expires_at, used_at, revoked_at)
+                VALUES (%s,%s,%s,NOW() + %s::interval,%s,%s)""",
+                (self.users["olga"][0], self.users["boss"][0], uuid.uuid4().hex, expires,
+                 "now" if used else None, "now" if revoked else None))
+
+    def change_password(self, token):
+        return self.post("/api/v1/auth/change-password", {
+            "current_password": PASSWORD, "new_password": "another long password",
+            "confirm_new_password": "another long password"}, token=token)
+
+    def test_invited_administrator_registers(self):
+        self.invited()
+        session = self.signed_in("olga")
+        self.assertEqual(self.change_password(session["token"]).status_code, 200)
+        self.assertIsNotNone(self.scalar("SELECT used_at FROM admin_invitations"))
+
+    def test_temporary_password_ends_with_the_invitation(self):
+        for state in ({"expires": "-1 minute"}, {"used": True}, {"revoked": True}):
+            with self.subTest(**state):
+                with self.connect() as conn:
+                    conn.execute("DELETE FROM admin_invitations")
+                self.invited(**state)
+                answer = self.login("olga")
+                self.assertEqual((answer.status_code, answer.json()["code"]), (403, "invitation_expired"))
+                self.assertNotIn("token", answer.json())
+
+    def test_registration_cannot_be_finished_after_the_invitation_ended(self):
+        self.invited()
+        session = self.signed_in("olga")
+        with self.connect() as conn:  # the Super Administrator made a new link
+            conn.execute("UPDATE admin_invitations SET revoked_at=NOW()")
+        answer = self.change_password(session["token"])
+        self.assertEqual((answer.status_code, answer.json()["code"]), (403, "invitation_expired"))
+        self.assertTrue(self.scalar("SELECT must_change_password FROM users WHERE username='olga'"))
+        self.assertEqual(self.scalar("SELECT status FROM sessions WHERE user_id=%s", self.users["olga"][0]), "revoked")
+
+    def test_slow_typing_at_the_last_minute_still_counts(self):
+        self.invited()
+        session = self.signed_in("olga")
+        with self.connect() as conn:  # expired after she had signed in
+            conn.execute("UPDATE admin_invitations SET expires_at=NOW() - INTERVAL '1 second'")
+            conn.execute("UPDATE sessions SET authenticated_at=NOW() - INTERVAL '1 minute'")
+        self.assertEqual(self.change_password(session["token"]).status_code, 200)
 
     def test_one_address_cannot_try_many_accounts(self):
         for number in range(20):

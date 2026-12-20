@@ -46,6 +46,9 @@ class FakeCursor:
     def fetchone(self):
         return self.row
 
+    def fetchall(self):
+        return []
+
 
 @unittest.skipUnless(api, "fastapi and psycopg are not installed")
 class RegistrationTest(unittest.TestCase):
@@ -78,6 +81,8 @@ class RegistrationTest(unittest.TestCase):
         self.assertTrue(answer["success"])
         self.assertTrue(any("SET revoked_at = NOW()" in sql for sql in statements))
         self.assertTrue(any("INSERT INTO admin_invitations" in sql for sql in statements))
+        # Whoever signed in with the old temporary password is signed out.
+        self.assertTrue(any(sql.startswith("UPDATE sessions SET status='revoked'") for sql in statements))
         # Only hashes of the token and the password are stored.
         token = answer["invitation"]["link"].removeprefix("link:")
         stored = [value for _, values in log for value in (values or ()) if isinstance(value, str)]
