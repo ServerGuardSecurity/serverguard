@@ -1,6 +1,7 @@
 #include "administratorwindow.h"
 #include "auth/login/loginwindow.h"
 #include "common/secureconfig.h"
+#include "common/sshchannel.h"
 #include "common/sshhostkey.h"
 
 #include <libssh/libssh.h>
@@ -766,7 +767,7 @@ bool AdministratorWindow::executeRemoteCommand(
         return false;
     }
 
-    exitCode = ssh_channel_get_exit_status(channel.get());
+    exitCode = SshChannel::exitStatus(channel.get());
 
     if (exitCode < 0)
     {

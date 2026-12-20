@@ -13,6 +13,7 @@
 #include "common/certificatepinning.h"
 #include "common/installerpath.h"
 #include "common/sessionsview.h"
+#include "common/sshchannel.h"
 #include "common/sshhostkey.h"
 #include "super_admin/events/eventsview.h"
 #include "common/notifications/notificationsview.h"
@@ -166,7 +167,7 @@ public:
         }
 
         if (exitCode)
-            *exitCode = timedOut ? -1 : ssh_channel_get_exit_status(channel);
+            *exitCode = timedOut ? -1 : SshChannel::exitStatus(channel);
 
         ssh_channel_close(channel);
         ssh_channel_free(channel);
