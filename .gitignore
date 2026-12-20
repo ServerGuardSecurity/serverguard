@@ -107,6 +107,12 @@ CMakeLists.txt.user*
 __pycache__/
 .venv/
 venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Reports of run_tests.ps1 and check_quality.bat
+/test-reports/
 
 # Secrets and machine-specific configuration
 .env

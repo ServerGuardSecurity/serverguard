@@ -2,8 +2,12 @@
 
 import threading
 import tempfile
+import sys
 import time
 import unittest
+
+if sys.platform != "linux":
+    raise unittest.SkipTest("the agent runs on Linux only (pwd, ping, journald)")
 from http.server import HTTPServer
 from pathlib import Path
 from unittest import mock
