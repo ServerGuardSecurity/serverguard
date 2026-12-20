@@ -9,6 +9,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMessageBox>
+#include <QObject>
 #include <QPushButton>
 #include <QStringList>
 
@@ -57,8 +58,8 @@ bool loadKnown(const QString& path, QJsonObject& known, QString& error)
     QByteArray data;
     if (!SecureConfig::loadDecrypted(path, data, error))
     {
-        error = QStringLiteral("Список известных SSH-серверов повреждён или изменён:\n%1\n\n%2\n\n"
-                               "Если это ожидаемо, удалите файл: ключи серверов будут запрошены снова.")
+        error = QObject::tr("The list of known SSH servers is damaged or was changed:\n%1\n\n%2\n\nIf this is expected, "
+                            "delete the file: the server keys will be requested again.")
                     .arg(QDir::toNativeSeparators(path), error);
         return false;
     }
@@ -121,7 +122,7 @@ bool SshHostKey::rememberCurrentKey(ssh_session session, const QString& host, un
         session, "set -- $SSH_CONNECTION; ssh-keyscan -T 10 -t ed25519,ecdsa,rsa -p \"$4\" \"$3\" 2>/dev/null"));
     if (actual.isEmpty())
     {
-        error = QStringLiteral("Сервер не сообщил свой текущий ключ SSH.");
+        error = QObject::tr("The server did not report its current SSH key.");
         return false;
     }
 
@@ -144,7 +145,7 @@ bool SshHostKey::connectVerified(ssh_session session, const QString& host, unsig
     const QString path = storePath();
     if (path.isEmpty())
     {
-        error = QStringLiteral("Не найден каталог APPDATA: ключи SSH-серверов негде хранить.");
+        error = QObject::tr("The APPDATA directory was not found: there is nowhere to keep the keys of SSH servers.");
         return false;
     }
 
@@ -169,7 +170,7 @@ bool SshHostKey::connectVerified(ssh_session session, const QString& host, unsig
     const QString actual = fingerprintOf(session);
     if (actual.isEmpty())
     {
-        error = QStringLiteral("SSH-сервер не предъявил ключ. Пароль не отправлен.");
+        error = QObject::tr("The SSH server did not present a key. The password was not sent.");
         ssh_disconnect(session);
         return false;
     }
@@ -181,33 +182,29 @@ bool SshHostKey::connectVerified(ssh_session session, const QString& host, unsig
 
     if (!expected.isEmpty())
     {
-        error = QStringLiteral("Ключ SSH-сервера %1 изменился. Пароль не отправлен.\n\n"
-                               "Был:   %2\nСтал: %3\n\n"
-                               "Так бывает после переустановки сервера, но так же выглядит подмена сервера. "
-                               "Проверьте отпечаток в консоли сервера командой\n"
-                               "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub\n"
-                               "и только при совпадении удалите файл\n%4")
+        error = QObject::tr("The key of the SSH server %1 has changed. The password was not sent.\n\nWas: %2\nNow: %3\n\n"
+                            "This happens after a server is reinstalled, but a substituted server looks the same. Check "
+                            "the fingerprint in the server console with the command\nssh-keygen -lf "
+                            "/etc/ssh/ssh_host_ed25519_key.pub\nand only if it matches, delete the file\n%4")
                     .arg(name, expected, actual, QDir::toNativeSeparators(path));
         ssh_disconnect(session);
         return false;
     }
 
-    QMessageBox box(QMessageBox::Warning, QStringLiteral("Новый SSH-сервер"),
-                    QStringLiteral("Первое подключение к %1.\n\nОтпечаток ключа сервера:\n%2")
+    QMessageBox box(QMessageBox::Warning, QObject::tr("New SSH server"),
+                    QObject::tr("First connection to %1.\n\nFingerprint of the server key:\n%2")
                         .arg(name, actual),
                     QMessageBox::NoButton, QApplication::activeWindow());
-    box.setInformativeText(QStringLiteral(
-        "Сравните его с отпечатком в консоли сервера или в панели хостинга:\n"
-        "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub\n\n"
-        "Пароль будет отправлен только после подтверждения."));
+    box.setInformativeText(QObject::tr("Compare it with the fingerprint in the server console or in the hosting panel:\nssh-keygen "
+                                       "-lf /etc/ssh/ssh_host_ed25519_key.pub\n\nThe password will be sent only after you confirm."));
     box.setTextInteractionFlags(Qt::TextSelectableByMouse);
-    QPushButton *trust = box.addButton(QStringLiteral("Отпечаток верный"), QMessageBox::AcceptRole);
-    box.setDefaultButton(box.addButton(QStringLiteral("Отмена"), QMessageBox::RejectRole));
+    QPushButton *trust = box.addButton(QObject::tr("The fingerprint is correct"), QMessageBox::AcceptRole);
+    box.setDefaultButton(box.addButton(QObject::tr("Cancel"), QMessageBox::RejectRole));
     box.exec();
 
     if (box.clickedButton() != trust)
     {
-        error = QStringLiteral("Подключение отменено: ключ сервера не подтверждён. Пароль не отправлен.");
+        error = QObject::tr("Connection cancelled: the server key was not confirmed. The password was not sent.");
         ssh_disconnect(session);
         return false;
     }

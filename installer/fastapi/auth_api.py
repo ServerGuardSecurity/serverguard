@@ -52,7 +52,7 @@ logger = logging.getLogger("serverguard.auth")
 
 app = FastAPI(
     title="ServerGuard Central Authentication API",
-    version="1.7.0",
+    version="1.7.3",
     # The description of all routes is of no use to clients, only to attackers.
     docs_url=None,
     redoc_url=None,

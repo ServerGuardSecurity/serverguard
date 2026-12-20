@@ -1,4 +1,5 @@
 #include "viewerwindow.h"
+#include "common/i18n/language.h"
 #include "common/notifications/notificationcenter.h"
 #include "common/notifications/notificationsview.h"
 #include "common/sessionsview.h"
@@ -11,6 +12,7 @@
 #include <QLabel>
 #include <QLayoutItem>
 #include <QList>
+#include <QObject>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QTimer>
@@ -58,7 +60,7 @@ ViewerWindow::ViewerWindow(
     , m_username(username)
     , m_api(new ApiClient(config.apiBaseUrl, config.trusted(), this))
 {
-    setWindowTitle(QStringLiteral("ServerGuard Central - Viewer"));
+    setWindowTitle(QObject::tr("ServerGuard Central - Viewer"));
     resize(980, 680);
     setMinimumSize(640, 480);
 
@@ -90,8 +92,8 @@ void ViewerWindow::startNotifications()
         [this](int count)
         {
             m_notificationsButton->setText(
-                count > 0 ? QStringLiteral("Messages (%1)").arg(count)
-                          : QStringLiteral("Messages"));
+                count > 0 ? QObject::tr("Messages (%1)").arg(count)
+                          : QObject::tr("Messages"));
         });
 
     connect(
@@ -160,33 +162,34 @@ void ViewerWindow::setupUi()
 
     QHBoxLayout *header = new QHBoxLayout();
 
-    QLabel *title = new QLabel(QStringLiteral("Server status"), central);
+    QLabel *title = new QLabel(QObject::tr("Server status"), central);
     title->setObjectName(QStringLiteral("pageTitle"));
 
-    m_refreshButton = new QPushButton(QStringLiteral("Refresh"), central);
+    m_refreshButton = new QPushButton(QObject::tr("Refresh"), central);
     m_refreshButton->setCursor(Qt::PointingHandCursor);
 
-    m_notificationsButton = new QPushButton(QStringLiteral("Messages"), central);
+    m_notificationsButton = new QPushButton(QObject::tr("Messages"), central);
     m_notificationsButton->setCursor(Qt::PointingHandCursor);
     m_notificationsButton->setEnabled(false);
 
     header->addWidget(title);
     header->addStretch(1);
-    auto *sessionsButton = new QPushButton(QStringLiteral("Sessions"), central);
+    auto *sessionsButton = new QPushButton(QObject::tr("Sessions"), central);
     sessionsButton->setCursor(Qt::PointingHandCursor);
     connect(sessionsButton, &QPushButton::clicked, this, [this]()
             {
                 SessionsView::open(m_api, QStringLiteral("/api/v1/auth/sessions"),
-                                   QStringLiteral("Мои сеансы"), this);
+                                   QObject::tr("My sessions"), this);
             });
 
+    header->addWidget(Language::createButton(central, true));
     header->addWidget(sessionsButton);
     header->addWidget(m_notificationsButton);
     header->addWidget(m_refreshButton);
     root->addLayout(header);
 
     QLabel *subtitle = new QLabel(
-        QStringLiteral("Signed in as: %1").arg(m_username),
+        QObject::tr("Signed in as: %1").arg(m_username),
         central);
     subtitle->setObjectName(QStringLiteral("subtitleLabel"));
     root->addWidget(subtitle);
@@ -313,7 +316,7 @@ void ViewerWindow::loadServers()
 
     m_requestInProgress = true;
     m_refreshButton->setEnabled(false);
-    showStatus(QStringLiteral("Loading servers..."), false);
+    showStatus(QObject::tr("Loading servers..."), false);
 
     m_api->request("GET", SERVERS_API_PATH,
                    [this](const ApiClient::Response &response) { handleServers(response); });
@@ -329,7 +332,7 @@ void ViewerWindow::handleServers(const ApiClient::Response &response)
     {
         // The cards show the last answer, not the present state.
         m_cardsContainer->setEnabled(false);
-        m_summaryLabel->setText(QStringLiteral("Server state is unknown (%1)")
+        m_summaryLabel->setText(QObject::tr("Server state is unknown (%1)")
                                     .arg(ConnectionStates::code(response.state)));
         showStatus(response.error + QLatin1Char('\n') + ConnectionStates::steps(response.state), true);
         return;
@@ -339,7 +342,7 @@ void ViewerWindow::handleServers(const ApiClient::Response &response)
     showServers(response.object.value(QStringLiteral("servers")).toArray());
 
     showStatus(
-        QStringLiteral("%1   Last update: %2")
+        QObject::tr("%1   Last update: %2")
             .arg(ConnectionStates::steps(response.state),
                  QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss"))),
         false);
@@ -366,7 +369,7 @@ void ViewerWindow::showServers(const QJsonArray &servers)
     const int total = servers.size();
 
     m_summaryLabel->setText(
-        QStringLiteral("Total: %1     Working: %2     Not working: %3")
+        QObject::tr("Total: %1     Working: %2     Not working: %3")
             .arg(total)
             .arg(working)
             .arg(total - working));
@@ -374,7 +377,7 @@ void ViewerWindow::showServers(const QJsonArray &servers)
     if (servers.isEmpty())
     {
         QLabel *empty = new QLabel(
-            QStringLiteral("No servers are available for your account."),
+            QObject::tr("No servers are available for your account."),
             m_cardsContainer);
         empty->setAlignment(Qt::AlignCenter);
         m_cardsLayout->addWidget(empty, 0, 0, 1, CARD_COLUMNS);
@@ -438,18 +441,18 @@ QWidget *ViewerWindow::createServerCard(const QJsonObject &server)
     placeLabel->setWordWrap(true);
 
     QLabel *typeLabel = new QLabel(
-        QStringLiteral("Type: %1 · Criticality: %2").arg(
+        QObject::tr("Type: %1 · Criticality: %2").arg(
             orDash(server.value(QStringLiteral("server_type")).toString()),
             orDash(server.value(QStringLiteral("criticality")).toString())),
         card);
 
     QLabel *agentLabel = new QLabel(
-        QStringLiteral("Agent: %1").arg(
+        QObject::tr("Agent: %1").arg(
             orDash(server.value(QStringLiteral("agent_status")).toString())),
         card);
 
     QLabel *badge = new QLabel(
-        working ? QStringLiteral("WORKING") : QStringLiteral("NOT WORKING"),
+        working ? QStringLiteral("WORKING") : QObject::tr("NOT WORKING"),
         card);
     badge->setAlignment(Qt::AlignCenter);
     badge->setStyleSheet(
@@ -459,7 +462,7 @@ QWidget *ViewerWindow::createServerCard(const QJsonObject &server)
             .arg(working ? QStringLiteral("#059669") : QStringLiteral("#B91C1C")));
 
     QLabel *seenLabel = new QLabel(
-        QStringLiteral("Last signal: %1").arg(
+        QObject::tr("Last signal: %1").arg(
             formatLastSeen(server.value(QStringLiteral("last_seen_at")))),
         card);
     seenLabel->setObjectName(QStringLiteral("cardMuted"));

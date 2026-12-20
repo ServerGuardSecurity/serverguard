@@ -4,6 +4,7 @@
 
 #include <QApplication>
 #include <QDebug>
+#include <QObject>
 #include <QSysInfo>
 #include <QTimer>
 #include <QWidget>
@@ -209,7 +210,7 @@ void AuthSession::expire(const QString& reason)
     if (!isActive())
         return;
     forget();
-    endReason_ = QStringLiteral("Сессия завершена. Войдите снова.");
+    endReason_ = QObject::tr("The session has ended. Sign in again.");
     qWarning().noquote() << "[ServerGuard] Session ended:" << reason;
     emit ended(endReason_);
 }

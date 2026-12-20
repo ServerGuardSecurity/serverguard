@@ -1,6 +1,7 @@
 #include "mainwindow.h"
 #include "ui_mainwindow.h"
 #include "common/consolewindow.h"
+#include "common/i18n/language.h"
 #include "super_admin/assets/serverdetaildialog.h"
 #include "super_admin/map/connectionmapview.h"
 #include "super_admin/overview/dashboardview.h"
@@ -22,11 +23,11 @@
 #include "super_admin/access/administratormanager.h"
 #include "super_admin/operations/operationsview.h"
 #include "super_admin/operations/securitykeysview.h"
+#include "super_admin/updates/updatesdialog.h"
 
 #include <libssh/libssh.h>
-#include <libssh/sftp.h>
 
-#include <fcntl.h>
+#include <QObject>
 #include <QPointer>
 #include <QCoreApplication>
 #include <QDebug>
@@ -41,6 +42,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QScreen>
 #include <QTabWidget>
 #include <QThread>
 #include <QTimer>
@@ -87,7 +89,7 @@ public:
     {
         if (!session_)
         {
-            error = "Could not initialize SSH.";
+            error = QObject::tr("Could not initialize SSH.");
             return false;
         }
 
@@ -121,7 +123,7 @@ public:
         ssh_channel channel = ssh_channel_new(session_);
         if (!channel || ssh_channel_open_session(channel) != SSH_OK)
         {
-            error = "Could not open SSH command channel.";
+            error = QObject::tr("Could not open SSH command channel.");
             if (channel)
                 ssh_channel_free(channel);
             return false;
@@ -171,7 +173,7 @@ public:
 
         if (timedOut)
         {
-            error = "Command timeout";
+            error = QObject::tr("Command timeout");
             return false;
         }
         return true;
@@ -181,129 +183,6 @@ private:
     ssh_session session_ = nullptr;
     bool connected_ = false;
 };
-
-struct SftpHandle
-{
-    sftp_session session;
-
-    explicit SftpHandle(ssh_session ssh) : session(sftp_new(ssh)) {}
-
-    ~SftpHandle()
-    {
-        if (session)
-            sftp_free(session);
-    }
-
-    SftpHandle(const SftpHandle&) = delete;
-    SftpHandle& operator=(const SftpHandle&) = delete;
-
-    bool init() { return session && sftp_init(session) == SSH_OK; }
-};
-
-bool sftpEnsureDir(sftp_session sftp, const QString& path, int mode, QString& error)
-{
-    const QByteArray bytes = path.toUtf8();
-
-    if (sftp_attributes attributes = sftp_stat(sftp, bytes.constData()))
-    {
-        const bool isDir = attributes->type == SSH_FILEXFER_TYPE_DIRECTORY;
-        sftp_attributes_free(attributes);
-        if (!isDir)
-        {
-            error = "Remote path is not a directory: " + path;
-            return false;
-        }
-        return true;
-    }
-
-    if (sftp_mkdir(sftp, bytes.constData(), static_cast<mode_t>(mode)) != SSH_OK)
-    {
-        error = "Could not create remote directory: " + path;
-        return false;
-    }
-    return true;
-}
-
-bool sftpWrite(sftp_session sftp, const QString& remotePath, const QByteArray& data,
-               int mode, QString& error)
-{
-    const QByteArray path = remotePath.toUtf8();
-    sftp_file file = sftp_open(sftp, path.constData(), O_WRONLY | O_CREAT | O_TRUNC,
-                               static_cast<mode_t>(mode));
-    if (!file)
-    {
-        error = "Could not open remote file: " + remotePath;
-        return false;
-    }
-
-    qint64 offset = 0;
-    while (offset < data.size())
-    {
-        const ssize_t written = sftp_write(file, data.constData() + offset,
-                                           static_cast<size_t>(data.size() - offset));
-        if (written <= 0)
-        {
-            sftp_close(file);
-            error = "Could not upload remote file: " + remotePath;
-            return false;
-        }
-        offset += written;
-    }
-
-    sftp_close(file);
-    return true;
-}
-
-bool sftpContentEquals(sftp_session sftp, const QString& remotePath, const QByteArray& expected)
-{
-    const QByteArray path = remotePath.toUtf8();
-    sftp_file file = sftp_open(sftp, path.constData(), O_RDONLY, 0);
-    if (!file)
-        return false;
-
-    QByteArray actual;
-    char buffer[4096];
-    int bytes = 0;
-    while ((bytes = static_cast<int>(sftp_read(file, buffer, sizeof(buffer)))) > 0)
-        actual.append(buffer, bytes);
-
-    sftp_close(file);
-    return actual == expected;
-}
-
-bool uploadDirectory(sftp_session sftp, const QString& localDir, const QString& remoteDir,
-                     QString& error)
-{
-    if (!sftpEnsureDir(sftp, remoteDir, 0755, error))
-        return false;
-
-    const QFileInfoList entries = QDir(localDir).entryInfoList(
-        QDir::NoDotAndDotDot | QDir::AllEntries, QDir::DirsFirst | QDir::Name);
-
-    for (const QFileInfo& entry : entries)
-    {
-        const QString remotePath = remoteDir + "/" + entry.fileName();
-
-        if (entry.isDir())
-        {
-            if (!uploadDirectory(sftp, entry.absoluteFilePath(), remotePath, error))
-                return false;
-            continue;
-        }
-
-        QFile source(entry.absoluteFilePath());
-        if (!source.open(QIODevice::ReadOnly))
-        {
-            error = "Could not open local file: " + entry.absoluteFilePath();
-            return false;
-        }
-
-        if (!sftpWrite(sftp, remotePath, source.readAll(), 0644, error))
-            return false;
-        QCoreApplication::processEvents();
-    }
-    return true;
-}
 
 }
 
@@ -387,7 +266,7 @@ void MainWindow::setupUi()
             overviewController, &OverviewController::refreshNow);
 
     connect(ui->logoutButton, &QPushButton::clicked, this, &MainWindow::logout);
-    connect(ui->downloadsApiButton, &QPushButton::clicked, this, &MainWindow::downloadApi);
+    connect(ui->updatesButton, &QPushButton::clicked, this, &MainWindow::openUpdates);
     connect(ui->notificationsButton, &QPushButton::clicked, this, &MainWindow::openNotifications);
 
     ui->accessPageLayout->addWidget(administratorManager->createView(ui->accessPage));
@@ -420,8 +299,8 @@ void MainWindow::setupUi()
         administratorManager->refreshAdministrators();
     };
     auto* operationTabs = new QTabWidget(ui->operationsPage);
-    operationTabs->addTab(operations, "Операции"_s);
-    const int keysTab = operationTabs->addTab(new SecurityKeysView(manager->api()), "Ключи безопасности"_s);
+    operationTabs->addTab(operations, QObject::tr("Operations"));
+    const int keysTab = operationTabs->addTab(new SecurityKeysView(manager->api()), QObject::tr("Security keys"));
     operationTabs->setTabVisible(keysTab, false);
     // Keys are not required yet. The page appears once Central can register them.
     connect(ui->operationsButton, &QPushButton::clicked, operationTabs, [manager, operationTabs, keysTab]()
@@ -436,16 +315,30 @@ void MainWindow::setupUi()
     ui->operationsPageLayout->addWidget(operationTabs);
 
     ui->settingsPageText->setText(
-        "Компьютеры, на которых выполнен вход под вашей учётной записью. "
-        "Если вы не узнаёте сеанс, завершите его и смените пароль."_s);
+        QObject::tr("Computers that are signed in to your account. If you do not recognize a session, end it and "
+                    "change your password."));
+    ui->settingsPageLayout->insertWidget(1, Language::createButton(ui->settingsPage, true), 0, Qt::AlignLeft);
     delete ui->settingsPageLayout->takeAt(ui->settingsPageLayout->indexOf(ui->settingsPageSpacer));
     ui->settingsPageLayout->addWidget(
         new SessionsView(new ApiClient(apiBaseUrl, trustedFingerprints, this),
                          "/api/v1/auth/sessions"_s, ui->settingsPage), 1);
 
+    // The top bar stays readable in every language, if the screen is wide enough.
+    for (QWidget *widget : ui->sidebarFrame->findChildren<QWidget*>())
+        widget->ensurePolished();
+    ui->sidebarLayout->invalidate();
+    const QMargins margins = ui->rootLayout->contentsMargins();
+    const int needed = ui->sidebarLayout->sizeHint().width() + margins.left() + margins.right();
+    setMinimumWidth(qMax(minimumWidth(), qMin(needed, screen()->availableGeometry().width())));
+
     connectNavigation();
 
     QTimer::singleShot(0, this, [manager]() { manager->refreshInfrastructureView(); });
+
+    auto* updates = new QTimer(this);
+    connect(updates, &QTimer::timeout, this, &MainWindow::lookForUpdate);
+    updates->start(6 * 60 * 60 * 1000);
+    QTimer::singleShot(5000, this, &MainWindow::lookForUpdate);
 }
 
 void MainWindow::connectNavigation()
@@ -509,7 +402,7 @@ void MainWindow::updateNotificationsButton(int unreadCount)
         return;
 
     notificationsButton_->setText(
-        unreadCount > 0 ? QString("🔔 Messages (%1)").arg(unreadCount) : QString("🔔 Messages"));
+        unreadCount > 0 ? QObject::tr("🔔 Messages (%1)").arg(unreadCount) : QObject::tr("🔔 Messages"));
 }
 
 void MainWindow::openNotifications()
@@ -617,8 +510,8 @@ void MainWindow::onInstallAgentRequested(
 
     if (host.isEmpty())
     {
-        QMessageBox::warning(this, "Agent installation",
-                             "The selected server has no management address.");
+        QMessageBox::warning(this, QObject::tr("Agent installation"),
+                             QObject::tr("The selected server has no management address."));
         return;
     }
 
@@ -628,7 +521,7 @@ void MainWindow::onInstallAgentRequested(
 
     bool accepted = false;
     QString password = QInputDialog::getText(
-        this, "SSH authentication", "SSH password for %1@%2:"_s.arg(user, host),
+        this, QObject::tr("SSH authentication"), QObject::tr("SSH password for %1@%2:").arg(user, host),
         QLineEdit::Password, QString(), &accepted);
 
     if (!accepted || password.isEmpty())
@@ -637,13 +530,13 @@ void MainWindow::onInstallAgentRequested(
     const Busy busy(this);
     QPointer<ConsoleWindow> console = new ConsoleWindow(this);
     console->setAttribute(Qt::WA_DeleteOnClose);
-    console->setConsoleTitle("ServerGuard Agent Installation");
+    console->setConsoleTitle(QObject::tr("ServerGuard Agent Installation"));
     console->show();
     console->raise();
     console->activateWindow();
 
-    console->appendOutput("=== ServerGuard Agent Installation ===\n\n");
-    console->appendOutput("Target: %1@%2:%3\n\n"_s.arg(user, host).arg(managementPort));
+    console->appendOutput(QObject::tr("=== ServerGuard Agent Installation ===\n\n"));
+    console->appendOutput(QObject::tr("Target: %1@%2:%3\n\n").arg(user, host).arg(managementPort));
     console->appendOutput("[1/5] Connecting via SSH...\n");
     QCoreApplication::processEvents();
 
@@ -667,13 +560,13 @@ void MainWindow::onInstallAgentRequested(
 
     if (!installed)
     {
-        console->appendError("INSTALLATION FAILED:\n" + error + "\n");
+        console->appendError(QObject::tr("INSTALLATION FAILED:\n") + error + "\n");
         console->finish(-1);
         return;
     }
 
     console->appendOutput(output + "\n");
-    console->appendOutput("\nAgent uploaded, configured and started successfully.\n");
+    console->appendOutput(QObject::tr("\nAgent uploaded, configured and started successfully.\n"));
     console->finish(0);
 }
 
@@ -691,137 +584,77 @@ bool MainWindow::testSshConnection(const QString& host, unsigned int port, const
 
     if (exitCode != 0 || !output.contains("SSH_OK"))
     {
-        errorMessage = "SSH command test failed (exit code %1). Output: %2"_s
+        errorMessage = QObject::tr("SSH command test failed (exit code %1). Output: %2")
                            .arg(exitCode).arg(output.trimmed());
         return false;
     }
     return true;
 }
 
-bool MainWindow::uploadApplication(const QString& password, QString& errorMessage)
+void MainWindow::lookForUpdate()
 {
-    const QString localRoot = findInstallerRoot() + "/app";
-
-    if (!QDir(localRoot).exists())
-    {
-        errorMessage = "Application directory was not found:\n" + localRoot;
-        return false;
-    }
-
-    SshConnection ssh;
-    if (!ssh.open(sshHost, sshPort, sshUsername, password, errorMessage))
-        return false;
-
-    SftpHandle sftp(ssh.get());
-    if (!sftp.init())
-    {
-        errorMessage = "Could not initialize SFTP.";
-        return false;
-    }
-
-    return uploadDirectory(sftp.session, localRoot, "/opt/serverguard/app", errorMessage);
+    ProgramUpdate::look(this, [this](const ProgramUpdate::Release& release)
+                        {
+                            release_ = release;
+                            const bool newer = !release.version.isEmpty() && ProgramUpdate::isNewer(release.version);
+                            ui->updatesButton->setText(newer ? QObject::tr("Updates ●") : QObject::tr("Updates"));
+                            ui->updatesButton->setToolTip(newer ? QObject::tr("Version available: ") + release.version
+                                                                : QObject::tr("Update the program, Central and agents"));
+                        });
 }
 
-bool MainWindow::executeRemoteDeployment(const QString& password, QString& output,
-                                         QString& errorMessage)
+void MainWindow::openUpdates()
 {
-    SshConnection ssh;
-    if (!ssh.open(sshHost, sshPort, sshUsername, password, errorMessage))
-        return false;
-
-    const QByteArray command =
-        "cd /opt/serverguard/app && "
-        "chmod +x install.py start.py && "
-        "python3 -u install.py && "
-        "nohup python3 -u start.py > /var/log/serverguard-app.log 2>&1 "
-        "</dev/null & "
-        "echo APPLICATION_STARTED";
-
-    int exitCode = 0;
-    if (!ssh.exec(command, output, 20 * 60 * 1000, &exitCode, errorMessage))
+    auto* dialog = new UpdatesDialog(infrastructureManager->api(), release_, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->onUpdateCentral = [this]() { updateCentral(); };
+    dialog->onUpdateAgent = [this](const QJsonObject& server)
     {
-        if (errorMessage == "Command timeout")
-            errorMessage = "Remote installation timed out.";
-        return false;
-    }
-
-    if (exitCode != 0)
-    {
-        errorMessage = "install.py returned exit code " + QString::number(exitCode);
-        return false;
-    }
-    return true;
+        // No enrollment token: the agent keeps its configuration and its token.
+        onInstallAgentRequested(server.value("public_id"_s).toString(), server.value("management_ip"_s).toString(),
+                                server.value("public_ip"_s).toString(), server.value("management_username"_s).toString(),
+                                static_cast<unsigned int>(qMax(1, server.value("management_port"_s).toInt(22))), QString());
+    };
+    dialog->show();
 }
 
-void MainWindow::downloadApi()
+void MainWindow::updateCentral()
 {
-    if (sshUsername.trimmed().isEmpty())
-        sshUsername = "root";
+    const QString user = sshUsername.trimmed().isEmpty() ? "root"_s : sshUsername.trimmed();
+    const QString host = sshHost.isEmpty() ? QUrl(apiBaseUrl).host() : sshHost;
 
     bool accepted = false;
     QString password = QInputDialog::getText(
-        this, "SSH authentication", "Enter SSH password for user '%1':"_s.arg(sshUsername),
+        this, QObject::tr("Central update"),
+        QObject::tr("Central will be unavailable for about a minute, agents will send their data later.\n\nSSH "
+                    "password for %1@%2:").arg(user, host),
         QLineEdit::Password, QString(), &accepted);
 
-    if (!accepted)
+    if (!accepted || password.isEmpty())
         return;
-
-    if (password.isEmpty())
-    {
-        QMessageBox::warning(this, "SSH authentication", "SSH password cannot be empty.");
-        return;
-    }
 
     const Busy busy(this);
-
-    auto* console = new ConsoleWindow(this);
+    QPointer<ConsoleWindow> console = new ConsoleWindow(this);
     console->setAttribute(Qt::WA_DeleteOnClose);
-    console->setConsoleTitle("ServerGuard Application Deployment");
+    console->setConsoleTitle("ServerGuard Central");
     console->show();
     console->raise();
     console->activateWindow();
-
-    ui->downloadsApiButton->setEnabled(false);
-
-    console->appendOutput(
-        "=== ServerGuard Application Deployment ===\n\n"
-        "Source: " + findInstallerRoot() + "/app\n"
-        "Destination: /opt/serverguard/app\n\n"
-        "[1/3] Connecting and uploading application files...\n");
+    console->appendOutput(QObject::tr("Connecting and uploading files to %1...\n\n").arg(host));
     QCoreApplication::processEvents();
 
-    QString output;
     QString error;
-
-    if (!uploadApplication(password, error))
-    {
-        password.fill(QChar());
-        console->appendError("UPLOAD FAILED:\n" + error + "\n");
-        console->finish(-1);
-        ui->downloadsApiButton->setEnabled(true);
-        return;
-    }
-
-    console->appendOutput("Upload completed successfully.\n\n[2/3] Running install.py...\n");
-    QCoreApplication::processEvents();
-
-    const bool deployed = executeRemoteDeployment(password, output, error);
+    const bool updated = InstallAgent::updateCentral(host, sshPort, user, password, error,
+                                                     [console](const QString& text)
+                                                     {
+                                                         if (console)
+                                                             console->appendOutput(text);
+                                                     });
     password.fill(QChar());
 
-    if (!deployed)
-    {
-        console->appendOutput(output);
-        console->appendError("DEPLOYMENT FAILED:\n" + error + "\n");
-        console->finish(-1);
-        ui->downloadsApiButton->setEnabled(true);
+    if (!console)
         return;
-    }
-
-    console->appendOutput(output);
-    console->appendOutput(
-        "\n[3/3] start.py launched in background.\n"
-        "Application deployment completed successfully.\n");
-    console->finish(0);
-
-    ui->downloadsApiButton->setEnabled(true);
+    if (!updated)
+        console->appendError("\n" + error + "\n");
+    console->finish(updated ? 0 : -1);
 }

@@ -3,6 +3,7 @@
 
 #include <QColor>
 #include <QList>
+#include <QObject>
 #include <QPair>
 #include <QString>
 
@@ -21,9 +22,9 @@ inline const Names& levels()
 inline const Names& categories()
 {
     static const Names names = {
-        {"security", QStringLiteral("Безопасность")}, {"connections", QStringLiteral("Соединения")},
-        {"servers", QStringLiteral("Серверы")}, {"controllers", QStringLiteral("Контроллеры")},
-        {"administration", QStringLiteral("Администрирование")}, {"system", QStringLiteral("Система")}};
+        {"security", QObject::tr("Security")}, {"connections", QObject::tr("Connections")},
+        {"servers", QObject::tr("Servers")}, {"controllers", QObject::tr("Controllers")},
+        {"administration", QObject::tr("Administration")}, {"system", QObject::tr("System")}};
     return names;
 }
 

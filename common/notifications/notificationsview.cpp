@@ -1,5 +1,6 @@
 #include "notificationsview.h"
 
+#include "common/i18n/centraltexts.h"
 #include "common/apiclient.h"
 #include "notificationsettings.h"
 #include "notificationtexts.h"
@@ -12,6 +13,7 @@
 #include <QJsonDocument>
 #include <QLabel>
 #include <QListWidget>
+#include <QObject>
 #include <QPainter>
 #include <QPixmap>
 #include <QPushButton>
@@ -40,7 +42,7 @@ QString timeText(const QJsonValue& seconds)
 
 QString sourceText(const QString& source)
 {
-    return source == "agent" ? QStringLiteral("Агент") : source == "central" ? QStringLiteral("Central") : source;
+    return source == "agent" ? QObject::tr("Agent") : source == "central" ? QStringLiteral("Central") : source;
 }
 
 // Filled while the notification is unread.
@@ -60,15 +62,15 @@ QIcon levelIcon(const QString& level, bool read)
 QString detailName(const QString& key)
 {
     static const QHash<QString, QString> names = {
-        {"username", QStringLiteral("Пользователь")}, {"usernames", QStringLiteral("Пользователи")},
-        {"administrator", QStringLiteral("Администратор")}, {"role", QStringLiteral("Роль")},
-        {"used_percent", QStringLiteral("Занято, %")}, {"modules", QStringLiteral("Модули")},
-        {"error", QStringLiteral("Ошибка")}, {"attempts", QStringLiteral("Попыток")},
-        {"controller", QStringLiteral("Контроллер")}, {"backup", QStringLiteral("Резервный контроллер")},
-        {"controlled_servers", QStringLiteral("Серверов под контролем")},
-        {"unavailable_seconds", QStringLiteral("Был недоступен, с")}, {"minutes", QStringLiteral("Минут")},
-        {"file", QStringLiteral("Файл")}, {"changes", QStringLiteral("Изменения")},
-        {"old", QStringLiteral("Было")}, {"new", QStringLiteral("Стало")},
+        {"username", QObject::tr("User")}, {"usernames", QObject::tr("Users")},
+        {"administrator", QObject::tr("Administrator")}, {"role", QObject::tr("Role")},
+        {"used_percent", QObject::tr("Used, %")}, {"modules", QObject::tr("Modules")},
+        {"error", QObject::tr("Error")}, {"attempts", QObject::tr("Attempts")},
+        {"controller", QObject::tr("Controller")}, {"backup", QObject::tr("Backup controller")},
+        {"controlled_servers", QObject::tr("Servers controlled")},
+        {"unavailable_seconds", QObject::tr("Was unavailable, s")}, {"minutes", QObject::tr("Minutes")},
+        {"file", QObject::tr("File")}, {"changes", QObject::tr("Changes")},
+        {"old", QObject::tr("Before")}, {"new", QObject::tr("After")},
     };
     return names.value(key, key);
 }
@@ -100,7 +102,7 @@ NotificationsView::NotificationsView(
     : QDialog(parent),
     api_(new ApiClient(std::move(apiBaseUrl), std::move(trustedFingerprints), this))
 {
-    setWindowTitle(QStringLiteral("ServerGuard — Центр уведомлений"));
+    setWindowTitle(QObject::tr("ServerGuard — Notification center"));
     resize(1080, 680);
     setMinimumSize(860, 500);
     setStyleSheet(QStringLiteral(R"(
@@ -146,19 +148,19 @@ NotificationsView::NotificationsView(
         connect(box, &QComboBox::activated, this, &NotificationsView::reload);
         return box;
     };
-    levelFilter_ = addFilter(QStringLiteral("Любая важность"), NotificationTexts::levels());
-    categoryFilter_ = addFilter(QStringLiteral("Все категории"), NotificationTexts::categories());
-    serverFilter_ = addFilter(QStringLiteral("Все серверы"), {});
-    timeFilter_ = addFilter(QStringLiteral("За всё время"),
-                            {{"3600", QStringLiteral("За последний час")}, {"86400", QStringLiteral("За сутки")},
-                             {"604800", QStringLiteral("За неделю")}, {"2592000", QStringLiteral("За 30 дней")}});
-    unreadFilter_ = new QCheckBox(QStringLiteral("Непрочитанные"), this);
+    levelFilter_ = addFilter(QObject::tr("Any severity"), NotificationTexts::levels());
+    categoryFilter_ = addFilter(QObject::tr("All categories"), NotificationTexts::categories());
+    serverFilter_ = addFilter(QObject::tr("All servers"), {});
+    timeFilter_ = addFilter(QObject::tr("All time"),
+                            {{"3600", QObject::tr("Last hour")}, {"86400", QObject::tr("Last 24 hours")},
+                             {"604800", QObject::tr("Last week")}, {"2592000", QObject::tr("Last 30 days")}});
+    unreadFilter_ = new QCheckBox(QObject::tr("Unread"), this);
     connect(unreadFilter_, &QCheckBox::clicked, this, &NotificationsView::reload);
     filters->addWidget(unreadFilter_);
     filters->addStretch(1);
     layout->addLayout(filters);
 
-    statusLabel_ = new QLabel(QStringLiteral("Загрузка уведомлений..."), this);
+    statusLabel_ = new QLabel(QObject::tr("Loading notifications..."), this);
     statusLabel_->setWordWrap(true);
     layout->addWidget(statusLabel_);
 
@@ -172,7 +174,7 @@ NotificationsView::NotificationsView(
     list_->setWordWrap(true);
     list_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     leftLayout->addWidget(list_, 1);
-    moreButton_ = new QPushButton(QStringLiteral("Показать ещё"), left);
+    moreButton_ = new QPushButton(QObject::tr("Show more"), left);
     moreButton_->setAutoDefault(false);
     moreButton_->hide();
     leftLayout->addWidget(moreButton_);
@@ -192,14 +194,14 @@ NotificationsView::NotificationsView(
         buttons->addWidget(button);
         return button;
     };
-    acknowledgeButton_ = addButton(QStringLiteral("Подтвердить"));
+    acknowledgeButton_ = addButton(QObject::tr("Confirm"));
     acknowledgeButton_->setObjectName(QStringLiteral("acknowledgeButton"));
-    readButton_ = addButton(QStringLiteral("Прочитано"));
-    historyButton_ = addButton(QStringLiteral("История доставки"));
+    readButton_ = addButton(QObject::tr("Read"));
+    historyButton_ = addButton(QObject::tr("Delivery history"));
     buttons->addStretch(1);
-    readAllButton_ = addButton(QStringLiteral("Прочитать все"));
-    QPushButton* refresh = addButton(QStringLiteral("Обновить"));
-    QPushButton* settings = addButton(QStringLiteral("Настройки"));
+    readAllButton_ = addButton(QObject::tr("Mark all as read"));
+    QPushButton* refresh = addButton(QObject::tr("Refresh"));
+    QPushButton* settings = addButton(QObject::tr("Settings"));
     layout->addLayout(buttons);
 
     connect(moreButton_, &QPushButton::clicked, this, [this]() { load(true); });
@@ -258,8 +260,8 @@ void NotificationsView::load(bool append)
                       if (response.ok)
                           showPage(response.object, append);
                       else if (response.statusCode == 404)
-                          statusLabel_->setText(QStringLiteral(
-                              "Central ещё не поддерживает уведомления. Обновите файлы API."));
+                          statusLabel_->setText(QObject::tr(
+                                        "Central does not support notifications yet. Update the API files."));
                       else
                           statusLabel_->setText(response.error);
                   });
@@ -284,17 +286,17 @@ void NotificationsView::showPage(const QJsonObject& page, bool append)
             const int count = item.value("count").toInt();
             const QString level = item.value("level").toString();
 
-            QString text = item.value("title").toString();
+            QString text = centralText(item.value("title").toString());
             if (count > 1)
                 text += QStringLiteral("  ×%1").arg(count);
-            const QString message = item.value("message").toString();
+            const QString message = centralText(item.value("message").toString());
             if (!message.isEmpty())
                 text += '\n' + message;
             text += '\n' + timeText(item.value("last_at")) + QStringLiteral(" · ")
                     + NotificationTexts::nameOf(NotificationTexts::categories(), item.value("category").toString());
             if (level == "critical")
-                text += item.value("acknowledged").toBool() ? QStringLiteral(" · подтверждено")
-                                                            : QStringLiteral(" · ждёт подтверждения");
+                text += item.value("acknowledged").toBool() ? QObject::tr(" · confirmed")
+                                                            : QObject::tr(" · waiting for confirmation");
 
             auto* line = new QListWidgetItem(levelIcon(level, read), text, list_);
             QFont font = list_->font();
@@ -309,8 +311,8 @@ void NotificationsView::showPage(const QJsonObject& page, bool append)
 
     const int total = page.value("total").toInt();
     moreButton_->setVisible(items_.size() < total);
-    statusLabel_->setText(total == 0 ? QStringLiteral("Уведомлений по этим условиям нет.")
-                                     : QStringLiteral("Найдено: %1. Непрочитанных: %2. Ждут подтверждения: %3.")
+    statusLabel_->setText(total == 0 ? QObject::tr("No notifications match these conditions.")
+                                     : QObject::tr("Found: %1. Unread: %2. Waiting for confirmation: %3.")
                                            .arg(total)
                                            .arg(page.value("unread").toInt())
                                            .arg(page.value("unacknowledged").toInt()));
@@ -366,40 +368,40 @@ void NotificationsView::showDetails(const QJsonObject& notification)
     const QString level = notification.value("level").toString();
     QString html = QStringLiteral("<h3 style='margin:4px 0 2px 0'>%1</h3><p style='margin:0 0 10px 0'>"
                                   "<b style='color:%2'>%3</b> · %4</p><table>")
-                       .arg(notification.value("title").toString().toHtmlEscaped(),
+                       .arg(centralText(notification.value("title").toString()).toHtmlEscaped(),
                             NotificationTexts::levelColor(level).name(),
                             NotificationTexts::nameOf(NotificationTexts::levels(), level),
                             NotificationTexts::nameOf(NotificationTexts::categories(),
                                                       notification.value("category").toString()));
 
     const int count = notification.value("count").toInt();
-    html += tableRow(QStringLiteral("Источник"), sourceText(notification.value("source").toString()));
+    html += tableRow(QObject::tr("Source"), sourceText(notification.value("source").toString()));
     if (count > 1)
     {
-        html += tableRow(QStringLiteral("Событий"), QString::number(count));
-        html += tableRow(QStringLiteral("Первое"), timeText(notification.value("first_at")));
-        html += tableRow(QStringLiteral("Последнее"), timeText(notification.value("last_at")));
+        html += tableRow(QObject::tr("Events", "number"), QString::number(count));
+        html += tableRow(QObject::tr("First"), timeText(notification.value("first_at")));
+        html += tableRow(QObject::tr("Last"), timeText(notification.value("last_at")));
     }
     else
-        html += tableRow(QStringLiteral("Время"), timeText(notification.value("last_at")));
+        html += tableRow(QObject::tr("Time"), timeText(notification.value("last_at")));
 
     QStringList servers;
     for (const QJsonValue& server : notification.value("servers").toArray())
         servers.append(server.toString());
-    html += tableRow(servers.size() > 1 ? QStringLiteral("Серверы") : QStringLiteral("Сервер"), servers.join(", "));
+    html += tableRow(servers.size() > 1 ? QObject::tr("Servers") : QObject::tr("Server"), servers.join(", "));
     if (level == "critical")
-        html += tableRow(QStringLiteral("Подтверждение"), notification.value("acknowledged").toBool()
-                                                              ? QStringLiteral("подтверждено")
-                                                              : QStringLiteral("ожидается"));
-    html += tableRow(QStringLiteral("Идентификатор"), notification.value("id").toString());
+        html += tableRow(QObject::tr("Confirmation"), notification.value("acknowledged").toBool()
+                                                              ? QObject::tr("confirmed")
+                                                              : QObject::tr("expected"));
+    html += tableRow(QObject::tr("ID"), notification.value("id").toString());
 
     if (notification.value("event_type") == "digest")
     {
         const QJsonObject summary = notification.value("details").toObject();
-        html += tableRow(QStringLiteral("Период"), timeText(summary.value("from")) + QStringLiteral(" — ")
+        html += tableRow(QObject::tr("Period"), timeText(summary.value("from")) + QStringLiteral(" — ")
                                                        + timeText(summary.value("to")));
-        html += tableRow(QStringLiteral("Всего"), QString::number(summary.value("total").toInt()));
-        html += tableRow(QStringLiteral("Не прочитано"), QString::number(summary.value("unread").toInt()));
+        html += tableRow(QObject::tr("Total"), QString::number(summary.value("total").toInt()));
+        html += tableRow(QObject::tr("Unread", "number"), QString::number(summary.value("unread").toInt()));
         const auto addCounts = [&](const char* key, const NotificationTexts::Names& names)
         {
             const QJsonObject counts = summary.value(QLatin1String(key)).toObject();
@@ -413,17 +415,17 @@ void NotificationsView::showDetails(const QJsonObject& notification)
 
     const QJsonArray events = notification.value("events").toArray();
     if (!events.isEmpty())
-        html += events.size() < count ? QStringLiteral("<h4>События (последние %1)</h4>").arg(events.size())
-                                      : QStringLiteral("<h4>События</h4>");
+        html += events.size() < count ? QObject::tr("<h4>Events (last %1)</h4>").arg(events.size())
+                                      : QObject::tr("<h4>Events</h4>");
     for (const QJsonValue& value : events)
     {
         const QJsonObject event = value.toObject();
-        QStringList head = {timeText(event.value("occurred_at")), event.value("title").toString()};
+        QStringList head = {timeText(event.value("occurred_at")), centralText(event.value("title").toString())};
         if (!event.value("server").toString().isEmpty())
             head.append(event.value("server").toString());
         html += QStringLiteral("<p style='margin:10px 0 2px 0'><b>%1</b></p><table>")
                     .arg(head.join(QStringLiteral(" · ")).toHtmlEscaped());
-        html += tableRow(QStringLiteral("IP-адрес"), event.value("ip").toString());
+        html += tableRow(QObject::tr("IP address"), event.value("ip").toString());
         const QJsonObject details = event.value("details").toObject();
         for (auto it = details.begin(); it != details.end(); ++it)
             html += tableRow(detailName(it.key()), detailValue(it.value()));
@@ -448,25 +450,25 @@ void NotificationsView::loadDeliveries()
                 return;
             }
             static const QHash<QString, QString> states = {
-                {"pending", QStringLiteral("ожидает показа")},
-                {"delivered", QStringLiteral("показано")},
-                {"failed", QStringLiteral("не доставлено")},
-                {"expired", QStringLiteral("срок истёк, программа не была запущена")},
-                {"suppressed", QStringLiteral("не показано: период тишины")}};
-            QString html = QStringLiteral("<h3>История доставки</h3>");
+                {"pending", QObject::tr("waiting to be shown")},
+                {"delivered", QObject::tr("shown")},
+                {"failed", QObject::tr("not delivered")},
+                {"expired", QObject::tr("expired, the program was not running")},
+                {"suppressed", QObject::tr("not shown: quiet hours")}};
+            QString html = QObject::tr("<h3>Delivery history</h3>");
             for (const QJsonValue& value : response.object.value("deliveries").toArray())
             {
                 const QJsonObject item = value.toObject();
                 const QString push = item.value("push").toString();
                 html += QStringLiteral("<p style='margin:10px 0 2px 0'><b>%1</b></p><table>")
                             .arg(item.value("username").toString().toHtmlEscaped());
-                html += tableRow(QStringLiteral("Push"), push.isEmpty() ? QStringLiteral("не отправлялся")
+                html += tableRow(QStringLiteral("Push"), push.isEmpty() ? QObject::tr("not sent")
                                                                         : states.value(push, push));
                 if (!push.isEmpty())
-                    html += tableRow(QStringLiteral("Попыток"), QString::number(item.value("attempts").toInt()));
-                html += tableRow(QStringLiteral("Показано"), timeText(item.value("delivered_at")));
-                html += tableRow(QStringLiteral("Прочитано"), timeText(item.value("read_at")));
-                html += tableRow(QStringLiteral("Подтверждено"), timeText(item.value("acknowledged_at")));
+                    html += tableRow(QObject::tr("Attempts"), QString::number(item.value("attempts").toInt()));
+                html += tableRow(QObject::tr("Shown"), timeText(item.value("delivered_at")));
+                html += tableRow(QObject::tr("Read"), timeText(item.value("read_at")));
+                html += tableRow(QObject::tr("Confirmed"), timeText(item.value("acknowledged_at")));
                 html += QStringLiteral("</table>");
             }
             details_.insert("history", true);  // the next refresh shows the details again

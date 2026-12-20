@@ -10,6 +10,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QObject>
 #include <QPushButton>
 #include <QUrl>
 #include <QUrlQuery>
@@ -30,14 +31,14 @@ void InvitationWindow::onContinueClicked()
 {
     const QUrl link(ui->m_linkEdit->text().trimmed());
     if (!link.isValid() || link.scheme() != "serverguard" || link.host() != "invite")
-        return setBusy(false, "Invalid invitation link.");
+        return setBusy(false, QObject::tr("Invalid invitation link."));
 
     const QUrlQuery query(link);
     const QString token = query.queryItemValue("token", QUrl::FullyDecoded).trimmed();
     if (token.isEmpty())
-        return setBusy(false, "Invitation link is incomplete.");
+        return setBusy(false, QObject::tr("Invitation link is incomplete."));
     if (ui->m_passwordEdit->text().isEmpty())
-        return setBusy(false, "Enter your temporary password.");
+        return setBusy(false, QObject::tr("Enter your temporary password."));
 
     // The same checks as for the configuration file.
     const QByteArray json = QJsonDocument(QJsonObject{
@@ -48,13 +49,13 @@ void InvitationWindow::onContinueClicked()
     if (!SecureConfig::parseCentral(json, m_config, error))
         return setBusy(false, error);
     if (!mayReplaceConfiguration())
-        return setBusy(false, QStringLiteral("Приглашение отклонено: настройки Central не изменены."));
+        return setBusy(false, QObject::tr("Invitation declined: the Central settings were not changed."));
 
     if (m_api)
         m_api->deleteLater();
     m_api = new ApiClient(m_config.apiBaseUrl, m_config.trusted(), this);
 
-    setBusy(true, "Checking invitation...");
+    setBusy(true, QObject::tr("Checking invitation..."));
     verifyInvitation(token);
 }
 
@@ -74,12 +75,12 @@ bool InvitationWindow::mayReplaceConfiguration()
         return true;
     }
 
-    const QString current = existing.apiBaseUrl.isEmpty() ? QStringLiteral("файл повреждён") : existing.apiBaseUrl;
+    const QString current = existing.apiBaseUrl.isEmpty() ? QObject::tr("the file is damaged") : existing.apiBaseUrl;
     return QMessageBox::warning(
-               this, QStringLiteral("Замена Central"),
-               QStringLiteral("Программа уже настроена на другой Central или другой сертификат.\n\n"
-                              "Сейчас: %1\n%2\n\nВ приглашении: %3\n%4\n\n"
-                              "Заменяйте, только если приглашение прислал ваш администратор. Заменить?")
+               this, QObject::tr("Replace Central"),
+               QObject::tr("The program is already set up for another Central or another certificate.\n\nNow: %1\n%2\n\n"
+                           "In the invitation: %3\n%4\n\nReplace it only if the invitation came from your "
+                           "administrator. Replace?")
                    .arg(current, existing.certificate, m_config.apiBaseUrl, m_config.certificate),
                QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
            == QMessageBox::Yes;
@@ -94,7 +95,7 @@ void InvitationWindow::verifyInvitation(const QString &token)
                        const QJsonObject admin = response.object.value("administrator").toObject();
                        const QString username = admin.value("username").toString().trimmed();
                        if (username.isEmpty())
-                           return setBusy(false, "Server did not return the username.");
+                           return setBusy(false, QObject::tr("Server did not return the username."));
                        login(username);
                    },
                    QJsonObject{{"token", token}}, ApiClient::Auth::None);
@@ -102,17 +103,17 @@ void InvitationWindow::verifyInvitation(const QString &token)
 
 void InvitationWindow::login(const QString &username)
 {
-    setBusy(true, "Signing in...");
+    setBusy(true, QObject::tr("Signing in..."));
     m_api->request("POST", "/api/v1/auth/login", [this, username](const ApiClient::Response &response)
                    {
                        if (!response.ok)
                            return setBusy(false, response.error);
                        if (response.object.value("token").toString().isEmpty())
-                           return setBusy(false, "Server did not return an authorization token.");
+                           return setBusy(false, QObject::tr("Server did not return an authorization token."));
                        const QJsonObject admin = response.object.value("administrator").toObject();
                        const QString role = admin.value("role").toString().trimmed().toLower();
                        if (role.isEmpty())
-                           return setBusy(false, "Server did not return the administrator role.");
+                           return setBusy(false, QObject::tr("Server did not return the administrator role."));
 
                        AuthSession::instance().start(m_config, response.object);
                        if (!admin.value("must_change_password").toBool())
@@ -123,7 +124,7 @@ void InvitationWindow::login(const QString &username)
                        connect(dialog, &QDialog::rejected, this, [this]()
                                {
                                    AuthSession::instance().finish();
-                                   setBusy(false, "The temporary password must be changed.");
+                                   setBusy(false, QObject::tr("The temporary password must be changed."));
                                });
                    },
                    QJsonObject{{"username", username},
@@ -140,9 +141,10 @@ void InvitationWindow::openMainWindow(const QString &role, const QString &userna
     if (SecureConfig::saveCentral(m_config, error))
         AuthSession::instance().updateTrustedCertificates();
     else
-        QMessageBox::critical(this, QStringLiteral("Configuration Error"),
-                              QStringLiteral("You are signed in, but the Central configuration could not be saved:\n%1\n\n"
-                                             "Automatic connection on the next launch may not work.").arg(error));
+        QMessageBox::critical(this, QObject::tr("Configuration Error"),
+                              QObject::tr(
+                                        "You are signed in, but the Central configuration could not be saved:\n%1\n\nAutomatic "
+                                        "connection on the next launch may not work.").arg(error));
 
     // The same windows as after signing in (LoginWindow).
     QWidget *mainWindow = nullptr;

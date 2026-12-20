@@ -1,7 +1,7 @@
 
 cmake_minimum_required(VERSION 3.21)
 
-project(Server VERSION 1.2.1 LANGUAGES CXX)
+project(Server VERSION 1.7.3 LANGUAGES CXX)
 
 # ==================================================
 # GENERAL SETTINGS
@@ -10,6 +10,9 @@ project(Server VERSION 1.2.1 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Private repository whose GitHub Releases contain new versions, see release.ps1.
+set(SERVERGUARD_RELEASES "ServerGuardSecurity/serverguard")
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
@@ -56,6 +59,7 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS
     Gui
     Widgets
     Network
+    LinguistTools
 )
 
 qt_standard_project_setup()
@@ -183,6 +187,15 @@ qt_add_executable(Server WIN32
     super_admin/operations/securitykeysview.h
 
     # --------------------------------------------------
+    # Administrator: updates of the program, Central and agents
+    # --------------------------------------------------
+
+    super_admin/updates/programupdate.cpp
+    super_admin/updates/programupdate.h
+    super_admin/updates/updatesdialog.cpp
+    super_admin/updates/updatesdialog.h
+
+    # --------------------------------------------------
     # Viewer
     # --------------------------------------------------
 
@@ -252,6 +265,12 @@ qt_add_executable(Server WIN32
     common/sshhostkey.h
     common/uistrings.h
 
+    # Languages, see translations/
+    common/i18n/centraltexts.cpp
+    common/i18n/centraltexts.h
+    common/i18n/language.cpp
+    common/i18n/language.h
+
     # Notification center
     common/notifications/notificationcenter.cpp
     common/notifications/notificationcenter.h
@@ -301,6 +320,7 @@ target_link_libraries(Server PRIVATE
 target_compile_definitions(Server PRIVATE
     QT_DEPRECATED_WARNINGS
     SERVERGUARD_VERSION="${PROJECT_VERSION}"
+    SERVERGUARD_RELEASES="${SERVERGUARD_RELEASES}"
 )
 
 if(MINGW)
@@ -329,8 +349,57 @@ if(SERVERGUARD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}" "${VCPKG_INSTALLED_DIR}/include")
     target_link_libraries(operations_test PRIVATE
         Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network ssh OpenSSL::SSL OpenSSL::Crypto Crypt32)
-    target_compile_definitions(operations_test PRIVATE SERVERGUARD_VERSION="${PROJECT_VERSION}")
+    target_compile_definitions(operations_test PRIVATE SERVERGUARD_VERSION="${PROJECT_VERSION}"
+        SERVERGUARD_RELEASES="${SERVERGUARD_RELEASES}")
 
+endif()
+
+# ==================================================
+# LANGUAGES
+# ==================================================
+
+# Every translations/serverguard_<code>.ts becomes a language of the program.
+# New file or new texts in the code: language.cmd, see README.md.
+
+file(GLOB SERVERGUARD_TS_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/translations/serverguard_*.ts")
+
+set(SERVERGUARD_TRANSLATED_TARGETS Server)
+if(SERVERGUARD_TESTS)
+    list(APPEND SERVERGUARD_TRANSLATED_TARGETS operations_test)
+endif()
+
+qt_add_translations(
+    TARGETS ${SERVERGUARD_TRANSLATED_TARGETS}
+    TS_FILES ${SERVERGUARD_TS_FILES}
+    RESOURCE_PREFIX "/i18n"
+    NO_GENERATE_PLURALS_TS_FILE
+)
+
+# Buttons of the standard dialogs (Yes, Cancel) are translated by Qt itself.
+set(SERVERGUARD_QT_TRANSLATIONS)
+foreach(TS_FILE IN LISTS SERVERGUARD_TS_FILES)
+    string(REGEX REPLACE "^.*serverguard_(.+)\\.ts$" "\\1" LANGUAGE_CODE "${TS_FILE}")
+    string(REGEX REPLACE "_.*$" "" LANGUAGE_BASE "${LANGUAGE_CODE}")
+    foreach(QT_CODE IN ITEMS "${LANGUAGE_CODE}" "${LANGUAGE_BASE}")
+        set(QT_QM "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_TRANSLATIONS}/qtbase_${QT_CODE}.qm")
+        if(EXISTS "${QT_QM}")
+            set(QT_QM_COPY "${CMAKE_CURRENT_BINARY_DIR}/qtbase_${LANGUAGE_CODE}.qm")
+            configure_file("${QT_QM}" "${QT_QM_COPY}" COPYONLY)
+            list(APPEND SERVERGUARD_QT_TRANSLATIONS "${QT_QM_COPY}")
+            break()
+        endif()
+    endforeach()
+endforeach()
+
+if(SERVERGUARD_QT_TRANSLATIONS)
+    foreach(TRANSLATED_TARGET IN LISTS SERVERGUARD_TRANSLATED_TARGETS)
+        qt_add_resources(${TRANSLATED_TARGET} "qt_translations"
+            PREFIX "/i18n"
+            BASE "${CMAKE_CURRENT_BINARY_DIR}"
+            FILES ${SERVERGUARD_QT_TRANSLATIONS}
+        )
+    endforeach()
 endif()
 
 # ==================================================

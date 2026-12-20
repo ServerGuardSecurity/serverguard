@@ -4,6 +4,7 @@
 #include "auth/login/loginwindow.h"
 #include "auth/registration/registrationwindow.h"
 #include "auth/invitation/invitationwindow.h"
+#include "common/i18n/language.h"
 
 #include <QPushButton>
 
@@ -12,6 +13,7 @@ StartWindow::StartWindow(QWidget *parent)
     , ui(new Ui::StartWindow)
 {
     ui->setupUi(this);
+    ui->contentLayout->insertWidget(0, Language::createButton(this, false), 0, Qt::AlignRight);
 
     connect(
         ui->loginButton,

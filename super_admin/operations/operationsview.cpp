@@ -10,6 +10,7 @@
 #include <QInputDialog>
 #include <QJsonArray>
 #include <QLabel>
+#include <QObject>
 #include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
@@ -48,16 +49,16 @@ QString detailsHtml(const QJsonObject& operation)
                         .arg(name, value.toHtmlEscaped().replace('\n', QStringLiteral("<br>")));
     };
     const QString status = operation.value("status").toString();
-    row(QStringLiteral("Состояние"), OperationTexts::status(status));
-    row(QStringLiteral("Почему не выполнена"), OperationTexts::reason(operation.value("error").toString()));
-    row(QStringLiteral("Что"), OperationTexts::action(operation.value("action").toString()) + QStringLiteral(": ")
+    row(QObject::tr("State"), OperationTexts::status(status));
+    row(QObject::tr("Why it was not carried out"), OperationTexts::reason(operation.value("error").toString()));
+    row(QObject::tr("What"), OperationTexts::action(operation.value("action").toString()) + QStringLiteral(": ")
                                   + operation.value("object_name").toString());
-    row(QStringLiteral("Причина"), operation.value("reason").toString());
-    row(QStringLiteral("Запросил"), operation.value("initiator").toString());
+    row(QObject::tr("Reason"), operation.value("reason").toString());
+    row(QObject::tr("Requested by"), operation.value("initiator").toString());
     if (status == QLatin1String("PENDING_APPROVAL"))
-        row(QStringLiteral("Подтвердить до"), OperationTexts::time(operation.value("approve_before")));
+        row(QObject::tr("Approve by"), OperationTexts::time(operation.value("approve_before")));
     if (status == QLatin1String("WAITING"))
-        row(QStringLiteral("Будет выполнена после"), OperationTexts::time(operation.value("execute_after")));
+        row(QObject::tr("Will be carried out after"), OperationTexts::time(operation.value("execute_after")));
 
     QStringList approvals;
     for (const QJsonValue& value : operation.value("approvals").toArray())
@@ -66,13 +67,13 @@ QString detailsHtml(const QJsonObject& operation)
         const bool withKey = approval.value("method").toString() == QLatin1String("security_key");
         approvals.append(QStringLiteral("%1, %2, %3").arg(
             approval.value("username").toString(), OperationTexts::time(approval.value("approved_at")),
-            withKey ? QStringLiteral("ключ «%1»").arg(approval.value("key_label").toString()) : QStringLiteral("пароль")));
+            withKey ? QObject::tr("key “%1”").arg(approval.value("key_label").toString()) : QObject::tr("password")));
     }
     if (approvals.isEmpty())
-        approvals.append(QStringLiteral("пока нет"));
+        approvals.append(QObject::tr("none yet"));
     if (operation.value("needs_second").toBool() && !hasApproval(operation, QStringLiteral("second")))
-        approvals.append(QStringLiteral("нужен второй Super Administrator"));
-    row(QStringLiteral("Подтверждения"), approvals.join('\n'));
+        approvals.append(QObject::tr("a second Super Administrator is required"));
+    row(QObject::tr("Approvals"), approvals.join('\n'));
 
     QStringList objects;
     const QJsonArray items = operation.value("consequences").toObject().value("items").toArray();
@@ -80,13 +81,13 @@ QString detailsHtml(const QJsonObject& operation)
     {
         if (objects.size() == 30)
         {
-            objects.append(QStringLiteral("и ещё %1").arg(items.size() - objects.size()));
+            objects.append(QObject::tr("and %1 more").arg(items.size() - objects.size()));
             break;
         }
         objects.append(OperationTexts::objectType(value.toObject().value("type").toString()) + QStringLiteral(": ")
                        + value.toObject().value("name").toString());
     }
-    row(QStringLiteral("Объектов: %1").arg(operation.value("object_count").toInt()), objects.join('\n'));
+    row(QObject::tr("Objects: %1").arg(operation.value("object_count").toInt()), objects.join('\n'));
 
     QStringList history;
     for (const QJsonValue& value : operation.value("history").toArray())
@@ -100,7 +101,7 @@ QString detailsHtml(const QJsonObject& operation)
                        + (who.isEmpty() ? QString() : QStringLiteral(" — ") + who)
                        + (why.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(why)));
     }
-    row(QStringLiteral("История"), history.join('\n'));
+    row(QObject::tr("History"), history.join('\n'));
     return html;
 }
 
@@ -114,8 +115,8 @@ OperationsView::OperationsView(ApiClient *api, QWidget *parent)
     status_ = new QLabel(this);
     status_->setTextFormat(Qt::PlainText);
     status_->setWordWrap(true);
-    openOnly_ = new QCheckBox(QStringLiteral("Только открытые"), this);
-    auto *refresh = new QPushButton(QStringLiteral("Обновить"), this);
+    openOnly_ = new QCheckBox(QObject::tr("Open only"), this);
+    auto *refresh = new QPushButton(QObject::tr("Refresh"), this);
     header->addWidget(status_, 1);
     header->addWidget(openOnly_);
     header->addWidget(refresh);
@@ -124,8 +125,8 @@ OperationsView::OperationsView(ApiClient *api, QWidget *parent)
     auto *splitter = new QSplitter(this);
     list_ = new QTreeWidget(splitter);
     list_->setRootIsDecorated(false);
-    list_->setHeaderLabels({QStringLiteral("Создана"), QStringLiteral("Операция"), QStringLiteral("Объект"),
-                            QStringLiteral("Уровень"), QStringLiteral("Состояние"), QStringLiteral("Запросил")});
+    list_->setHeaderLabels({QObject::tr("Created", "operation"), QObject::tr("Operation"), QObject::tr("Object"),
+                            QObject::tr("Level"), QObject::tr("State"), QObject::tr("Requested by")});
     list_->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
 
     auto *scroll = new QScrollArea(splitter);
@@ -143,10 +144,10 @@ OperationsView::OperationsView(ApiClient *api, QWidget *parent)
     layout->addWidget(splitter, 1);
 
     auto *buttons = new QHBoxLayout;
-    approve_ = new QPushButton(QStringLiteral("Подтвердить"), this);
+    approve_ = new QPushButton(QObject::tr("Confirm"), this);
     approve_->setObjectName(QStringLiteral("approve"));
-    reject_ = new QPushButton(QStringLiteral("Отклонить"), this);
-    cancel_ = new QPushButton(QStringLiteral("Отменить операцию"), this);
+    reject_ = new QPushButton(QObject::tr("Reject"), this);
+    cancel_ = new QPushButton(QObject::tr("Cancel operation"), this);
     buttons->addWidget(approve_);
     buttons->addWidget(reject_);
     buttons->addWidget(cancel_);
@@ -160,9 +161,9 @@ OperationsView::OperationsView(ApiClient *api, QWidget *parent)
     connect(openOnly_, &QCheckBox::toggled, this, &OperationsView::reload);
     connect(approve_, &QPushButton::clicked, this, &OperationsView::approve);
     connect(reject_, &QPushButton::clicked, this, [this]()
-            { end(QStringLiteral("reject"), QStringLiteral("Почему вы отклоняете операцию?")); });
+            { end(QStringLiteral("reject"), QObject::tr("Why are you rejecting the operation?")); });
     connect(cancel_, &QPushButton::clicked, this, [this]()
-            { end(QStringLiteral("cancel"), QStringLiteral("Почему вы отменяете операцию?")); });
+            { end(QStringLiteral("cancel"), QObject::tr("Why are you cancelling the operation?")); });
     connect(list_, &QTreeWidget::itemSelectionChanged, this, [this]()
             {
                 const QList<QTreeWidgetItem*> selected = list_->selectedItems();
@@ -229,7 +230,7 @@ void OperationsView::showList(const QJsonArray& operations)
             selectedId_.clear();
     }
     if (!working_)
-        showStatus(operations.isEmpty() ? QStringLiteral("Операций нет.") : QStringLiteral("Открытых операций: %1").arg(open), false);
+        showStatus(operations.isEmpty() ? QObject::tr("There are no operations.") : QObject::tr("Open operations: %1").arg(open), false);
     if (selectedId_.isEmpty())
         showDetails({});
     else
@@ -267,7 +268,7 @@ void OperationsView::showDetails(const QJsonObject& operation)
     reject_->setEnabled(canEnd && !own);
     cancel_->setEnabled(canEnd);
 
-    const QString html = operation.isEmpty() ? QStringLiteral("<span style='color:#89877F'>Выберите операцию.</span>")
+    const QString html = operation.isEmpty() ? QObject::tr("<span style='color:#89877F'>Select an operation.</span>")
                                              : detailsHtml(operation);
     if (details_->text() != html)  // a refresh must not lose the marked text
         details_->setText(html);
@@ -282,7 +283,7 @@ void OperationsView::approve()
     SecurityKey::confirm(api_, path + QStringLiteral("/challenge"), path + QStringLiteral("/approve"), this,
                      [this](const ApiClient::Response& response)
                      {
-                         showStatus(response.ok ? QStringLiteral("Подтверждение принято.") : OperationTexts::error(response),
+                         showStatus(response.ok ? QObject::tr("The approval was accepted.") : OperationTexts::error(response),
                                     !response.ok);
                          reload();  // while working_ is set, so that the message stays
                          QTimer::singleShot(0, this, [this]() { working_ = false; });
@@ -294,7 +295,7 @@ void OperationsView::end(const QString& action, const QString& question)
     const QString id = selectedId_;
     bool accepted = false;
     QPointer<OperationsView> self(this);
-    const QString reason = QInputDialog::getText(this, QStringLiteral("Защищённая операция"), question,
+    const QString reason = QInputDialog::getText(this, QObject::tr("Protected operation"), question,
                                                  QLineEdit::Normal, QString(), &accepted).trimmed();
     if (!self || !accepted)
         return;

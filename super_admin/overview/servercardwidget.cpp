@@ -3,6 +3,7 @@
 #include <QMouseEvent>
 #include <QEnterEvent>
 #include <QLabel>
+#include <QObject>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QColor>
@@ -127,7 +128,7 @@ void ServerCardWidget::setupUi()
     mainLayout->addWidget(m_locationLabel);
 
     // Agent version (bottom right)
-    m_agentLabel = new QLabel(QString("Agent %1").arg(m_agentVersion), this);
+    m_agentLabel = new QLabel(QObject::tr("Agent %1").arg(m_agentVersion), this);
     m_agentLabel->setAlignment(Qt::AlignRight | Qt::AlignBottom);
     m_agentLabel->setStyleSheet("color: #5A6B7D; font-size: 10px;");
     mainLayout->addWidget(m_agentLabel);
@@ -136,10 +137,10 @@ void ServerCardWidget::setupUi()
 QString ServerCardWidget::formatStatus(const QString& status) const
 {
     QString s = status.trimmed().toLower();
-    if (s == "online") return "● ONLINE";
-    if (s == "pending") return "○ PENDING";
-    if (s == "offline") return "○ OFFLINE";
-    if (s == "decommissioned") return "✕ DECOM";
+    if (s == "online") return QObject::tr("● ONLINE");
+    if (s == "pending") return QObject::tr("○ PENDING");
+    if (s == "offline") return QObject::tr("○ OFFLINE");
+    if (s == "decommissioned") return QObject::tr("✕ DECOM");
     return "? " + status.toUpper();
 }
 

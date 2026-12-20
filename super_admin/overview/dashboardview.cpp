@@ -6,6 +6,7 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QObject>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QScrollArea>
@@ -22,7 +23,7 @@ constexpr int kMaxColumns = 8;
 QString usageLine(const QString& label, qint64 used, qint64 total)
 {
     if (total <= 0)
-        return label + QStringLiteral(": no data");
+        return label + QObject::tr(": no data");
 
     return QStringLiteral("%1: %2%  (%3 / %4)")
         .arg(label)
@@ -49,7 +50,7 @@ DashboardView::DashboardView(QWidget *parent)
 
     // ---- header
     auto *header = new QHBoxLayout();
-    auto *title = new QLabel("Servers", this);
+    auto *title = new QLabel(QObject::tr("Servers"), this);
     title->setObjectName("titleLabel");
     header->addWidget(title);
     header->addStretch();
@@ -58,7 +59,7 @@ DashboardView::DashboardView(QWidget *parent)
     status_->setObjectName("statusLabel");
     header->addWidget(status_);
 
-    auto *refresh = new QPushButton("Refresh", this);
+    auto *refresh = new QPushButton(QObject::tr("Refresh"), this);
     refresh->setCursor(Qt::PointingHandCursor);
     connect(refresh, &QPushButton::clicked, this, &DashboardView::refreshRequested);
     header->addWidget(refresh);
@@ -76,8 +77,8 @@ DashboardView::DashboardView(QWidget *parent)
     mainCard_ = new ServerCard(ServerCard::Mode::Main, this);
     mainCard_->setMinimumWidth(360);
     mainCard_->setMaximumWidth(480);
-    mainCard_->setTitle("Central server");
-    mainCard_->setLines({"Waiting for data..."});
+    mainCard_->setTitle(QObject::tr("Central server"));
+    mainCard_->setLines({QObject::tr("Waiting for data...")});
     connect(mainCard_, &ServerCard::clicked, this, &DashboardView::mainServerRequested);
 
     centerRow->addWidget(mainCard_, 1);
@@ -85,7 +86,7 @@ DashboardView::DashboardView(QWidget *parent)
     root->addLayout(centerRow);
 
     // ---- managed servers
-    auto *sectionTitle = new QLabel("Managed servers", this);
+    auto *sectionTitle = new QLabel(QObject::tr("Managed servers"), this);
     sectionTitle->setObjectName("sectionLabel");
     root->addWidget(sectionTitle);
 
@@ -102,7 +103,7 @@ DashboardView::DashboardView(QWidget *parent)
     scroll->setWidget(gridHost_);
     root->addWidget(scroll, 1);
 
-    emptyLabel_ = new QLabel("No managed servers yet.", gridHost_);
+    emptyLabel_ = new QLabel(QObject::tr("No managed servers yet."), gridHost_);
     emptyLabel_->setObjectName("captionLabel");
 
     layoutCards();
@@ -113,14 +114,14 @@ DashboardView::DashboardView(QWidget *parent)
 
 void DashboardView::setMainServer(const MainServerSnapshot& s)
 {
-    mainCard_->setTitle(s.hostname.isEmpty() ? QStringLiteral("Central server") : s.hostname);
+    mainCard_->setTitle(s.hostname.isEmpty() ? QObject::tr("Central server") : s.hostname);
     mainCard_->setSubtitle(s.osVersion);
 
     QStringList lines;
-    lines << QStringLiteral("CPU cores: %1").arg(s.cpuCount);
-    lines << usageLine(QStringLiteral("Memory"), s.ramUsed, s.ramTotal);
-    lines << usageLine(QStringLiteral("Storage"), s.diskUsed, s.diskTotal);
-    lines << QStringLiteral("Click the card for full details");
+    lines << QObject::tr("CPU cores: %1").arg(s.cpuCount);
+    lines << usageLine(QObject::tr("Memory"), s.ramUsed, s.ramTotal);
+    lines << usageLine(QObject::tr("Storage"), s.diskUsed, s.diskTotal);
+    lines << QObject::tr("Click the card for full details");
     mainCard_->setLines(lines);
 }
 
@@ -182,17 +183,17 @@ void DashboardView::rebuildManagedCards(const QList<ManagedServer>& servers)
         card->setTitle(server.name.isEmpty() ? server.hostname : server.name);
         card->setSubtitle(server.hostname);
         card->setStatus(server.status);
-        card->setToolTip(QStringLiteral("Статус по сигналам агента, которые получает Central."));
+        card->setToolTip(QObject::tr("Status based on the agent signals that Central receives."));
 
         QStringList lines;
         if (!server.network.isEmpty())
-            lines << QStringLiteral("Network: %1").arg(server.network);
-        lines << QStringLiteral("Management: %1:%2")
+            lines << QObject::tr("Network: %1").arg(server.network);
+        lines << QObject::tr("Management: %1:%2")
                      .arg(orDash(server.managementIp))
                      .arg(server.managementPort);
-        lines << QStringLiteral("Public IP: %1").arg(orDash(server.publicIp));
+        lines << QObject::tr("Public IP: %1").arg(orDash(server.publicIp));
         if (!server.managementUsername.isEmpty())
-            lines << QStringLiteral("User: %1").arg(server.managementUsername);
+            lines << QObject::tr("User: %1").arg(server.managementUsername);
         if (!server.description.isEmpty())
             lines << server.description;
         card->setLines(lines);

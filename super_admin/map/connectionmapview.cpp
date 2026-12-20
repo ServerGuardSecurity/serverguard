@@ -13,6 +13,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMessageBox>
+#include <QObject>
 #include <QPainter>
 #include <QPointer>
 #include <QPushButton>
@@ -62,43 +63,49 @@ QColor statusColor(const QString& status)
 QString statusText(const QString& status)
 {
     if (status == "online")
-        return QStringLiteral("Online");
+        return QObject::tr("Online");
     if (status == "offline")
-        return QStringLiteral("Offline");
+        return QObject::tr("Offline");
     if (status == "warning")
-        return QStringLiteral("Warning");
-    return QStringLiteral("Неизвестно");
+        return QObject::tr("Warning");
+    return QObject::tr("Unknown");
 }
 
 QString roleText(const QString& role)
 {
     if (role == "central")
         return QStringLiteral("Central");
-    return role == "controller" ? QStringLiteral("Controller") : QStringLiteral("Server");
+    return role == "controller" ? QObject::tr("Controller") : QObject::tr("Server");
 }
 
 QString reasonText(const QString& reason)
 {
     static const QHash<QString, QString> texts = {
-        {"agent_reports", QStringLiteral("Агент регулярно сообщает о себе в Central.")},
-        {"ping_ok", QStringLiteral("Агент на связи, контроллер видит сервер.")},
-        {"ping_failed", QStringLiteral("Агент на связи, но контроллер перестал видеть сервер.")},
-        {"ping_never_worked", QStringLiteral("Агент на связи. Контроллер ни разу не получил ответ на ping: возможно, он запрещён.")},
-        {"not_checked_yet", QStringLiteral("Агент на связи. Контроллер ещё не сообщил о проверке.")},
-        {"controller_cannot_check", QStringLiteral("Агент на связи. На контроллере нет проверки связи: обновите агент или включите модуль.")},
-        {"address_not_reachable", QStringLiteral("Агент на связи. Адрес сервера недоступен контроллеру: другая сеть или NAT.")},
-        {"controller_lost", QStringLiteral("Агент на связи, но контроллер недоступен.")},
-        {"agent_silent", QStringLiteral("Агент перестал сообщать о себе.")},
-        {"agent_silent_ping_ok", QStringLiteral("Агент молчит, но сервер отвечает контроллеру. Проверьте службу агента.")},
-        {"no_agent", QStringLiteral("Агент ещё не установлен или не подключался.")},
-        {"no_access", QStringLiteral("У вас нет доступа к этому серверу.")},
+        {"agent_reports", QObject::tr("The agent regularly reports to Central.")},
+        {"ping_ok", QObject::tr("The agent is connected, the controller sees the server.")},
+        {"ping_failed", QObject::tr("The agent is connected, but the controller no longer sees the server.")},
+        {"ping_never_worked", QObject::tr(
+                                        "The agent is connected. The controller has never received a ping reply: ping may be blocked.")},
+        {"not_checked_yet", QObject::tr("The agent is connected. The controller has not reported a check yet.")},
+        {"controller_cannot_check", QObject::tr(
+                                        "The agent is connected. The controller has no connection check: update the agent or turn on "
+                                        "the module.")},
+        {"address_not_reachable", QObject::tr(
+                                        "The agent is connected. The controller cannot reach the server address: another network or "
+                                        "NAT.")},
+        {"controller_lost", QObject::tr("The agent is connected, but the controller is unavailable.")},
+        {"agent_silent", QObject::tr("The agent has stopped reporting.")},
+        {"agent_silent_ping_ok", QObject::tr(
+                                        "The agent is silent, but the server answers the controller. Check the agent service.")},
+        {"no_agent", QObject::tr("The agent is not installed yet or has never connected.")},
+        {"no_access", QObject::tr("You do not have access to this server.")},
     };
     return texts.value(reason);
 }
 
 QString nodeTitle(const QJsonObject& node)
 {
-    return node.value("hidden").toBool() ? QStringLiteral("Нет доступа")
+    return node.value("hidden").toBool() ? QObject::tr("No access")
                                          : node.value("name").toString();
 }
 
@@ -161,12 +168,12 @@ public:
         line(7, 14, QFont::Bold, text, nodeTitle(node_), width);
 
         const QString ip = node_.value("ip").toString();
-        line(29, 12, QFont::Normal, muted, ip.isEmpty() ? QStringLiteral("IP неизвестен") : ip, width);
+        line(29, 12, QFont::Normal, muted, ip.isEmpty() ? QObject::tr("IP unknown") : ip, width);
 
         const int controlled = node_.value("controlled").toInt();
         line(47, 12, QFont::DemiBold, muted, roleText(role), width);
         if (controlled > 0)
-            line(47, 12, QFont::Normal, muted, QStringLiteral("серверов: %1").arg(controlled),
+            line(47, 12, QFont::Normal, muted, QObject::tr("servers: %1").arg(controlled),
                  width, Qt::AlignRight);
 
         painter->setPen(Qt::NoPen);
@@ -180,7 +187,7 @@ public:
                           statusText(node_.value("status").toString()));
 
         if (!node_.value("replaces").toString().isEmpty())
-            line(66, 12, QFont::DemiBold, QColor("#B45A1C"), QStringLiteral("резерв"), width, Qt::AlignRight);
+            line(66, 12, QFont::DemiBold, QColor("#B45A1C"), QObject::tr("backup"), width, Qt::AlignRight);
     }
 
 private:
@@ -308,7 +315,7 @@ ConnectionMapView::ConnectionMapView(Request request, const QString& centralAddr
     layout->setSpacing(10);
 
     auto *toolbar = new QHBoxLayout;
-    statusLabel_ = new QLabel(QStringLiteral("Загрузка карты..."), this);
+    statusLabel_ = new QLabel(QObject::tr("Loading the map..."), this);
     statusLabel_->setWordWrap(true);
     toolbar->addWidget(statusLabel_, 1);
 
@@ -320,10 +327,10 @@ ConnectionMapView::ConnectionMapView(Request request, const QString& centralAddr
         toolbar->addWidget(button);
         return button;
     };
-    QPushButton *zoomOut = addButton(QStringLiteral("−"), QStringLiteral("Уменьшить"));
-    QPushButton *zoomIn = addButton(QStringLiteral("+"), QStringLiteral("Увеличить"));
-    QPushButton *fit = addButton(QStringLiteral("Показать всё"), QStringLiteral("Уместить карту в окно"));
-    settingsButton_ = addButton(QStringLiteral("Настройки карты"), QStringLiteral("Лимиты и интервалы"));
+    QPushButton *zoomOut = addButton(QStringLiteral("−"), QObject::tr("Zoom out"));
+    QPushButton *zoomIn = addButton(QStringLiteral("+"), QObject::tr("Zoom in"));
+    QPushButton *fit = addButton(QObject::tr("Show all"), QObject::tr("Fit the map to the window"));
+    settingsButton_ = addButton(QObject::tr("Map settings"), QObject::tr("Limits and intervals"));
     settingsButton_->hide();
     layout->addLayout(toolbar);
 
@@ -361,10 +368,10 @@ ConnectionMapView::ConnectionMapView(Request request, const QString& centralAddr
             .arg(linkColor(state).name(), text);
     };
     layout->addWidget(new QLabel(
-        QStringList{legend("ok", QStringLiteral("связь работает")),
-                    legend("warning", QStringLiteral("есть предупреждение")),
-                    legend("lost", QStringLiteral("связь потеряна")),
-                    legend("unknown", QStringLiteral("состояние неизвестно"))}
+        QStringList{legend("ok", QObject::tr("connection works")),
+                    legend("warning", QObject::tr("there is a warning")),
+                    legend("lost", QObject::tr("connection lost")),
+                    legend("unknown", QObject::tr("state unknown"))}
             .join(QStringLiteral("&nbsp;&nbsp;&nbsp;&nbsp;")), this));
 
     timer_ = new QTimer(this);
@@ -418,16 +425,17 @@ void ConnectionMapView::reload()
                      return;
                  }
                  if (response.statusCode == 404)
-                     self->setStale(QStringLiteral("Central ещё не поддерживает карту. Обновите файлы API на сервере."));
+                     self->setStale(QObject::tr(
+                                        "Central does not support the map yet. Update the API files on the server."));
                  else
-                     self->setStale(QStringLiteral("Не удалось получить данные: ") + response.error);
+                     self->setStale(QObject::tr("Could not get the data: ") + response.error);
              });
 }
 
 void ConnectionMapView::setStale(const QString& message)
 {
     statusLabel_->setStyleSheet(QStringLiteral("color: #D33F3F; font-weight: 600;"));
-    statusLabel_->setText(loaded_ ? message + QStringLiteral(" Показаны последние известные данные.") : message);
+    statusLabel_->setText(loaded_ ? message + QObject::tr(" The last known data is shown.") : message);
     if (loaded_ && byId_.value(kCentral).value("status").toString() != "unknown")
     {
         // The map was right once, but nobody knows whether it still is.
@@ -445,8 +453,8 @@ void ConnectionMapView::showNodes(const QJsonArray& nodes)
 {
     statusLabel_->setStyleSheet(QString());
     statusLabel_->setText(nodes.isEmpty()
-                              ? QStringLiteral("Серверов пока нет. Добавьте их на странице Assets.")
-                              : QStringLiteral("Обновлено в %1").arg(QTime::currentTime().toString("HH:mm:ss")));
+                              ? QObject::tr("There are no servers yet. Add them on the Assets page.")
+                              : QObject::tr("Updated at %1").arg(QTime::currentTime().toString("HH:mm:ss")));
 
     // "Last seen" changes all the time but is shown only in the details.
     const auto drawn = [](QJsonArray list)
@@ -545,24 +553,24 @@ void ConnectionMapView::updateDetails()
 
     const QString status = node.value("status").toString();
     const QString parentId = node.value("parent").toString();
-    row(QStringLiteral("Статус"), statusText(status), statusColor(status));
-    row(QStringLiteral("Роль"), roleText(node.value("role").toString()));
-    row(QStringLiteral("Соединение"), reasonText(node.value("link").toObject().value("reason").toString()));
-    row(QStringLiteral("IP-адрес"), node.value("ip").toString());
-    row(QStringLiteral("Имя хоста"), node.value("hostname").toString());
-    row(QStringLiteral("Сеть"), node.value("network").toString());
+    row(QObject::tr("Status"), statusText(status), statusColor(status));
+    row(QObject::tr("Role"), roleText(node.value("role").toString()));
+    row(QObject::tr("Connection"), reasonText(node.value("link").toObject().value("reason").toString()));
+    row(QObject::tr("IP address"), node.value("ip").toString());
+    row(QObject::tr("Host name"), node.value("hostname").toString());
+    row(QObject::tr("Network"), node.value("network").toString());
     if (!parentId.isEmpty())
-        row(QStringLiteral("Кто контролирует"), nodeTitle(byId_.value(parentId)));
+        row(QObject::tr("Controlled by"), nodeTitle(byId_.value(parentId)));
     if (!node.value("hidden").toBool())
-        row(QStringLiteral("Серверов под контролем"), QString::number(node.value("controlled").toInt()));
-    row(QStringLiteral("Резервный контроллер"), node.value("backup").toString());
-    row(QStringLiteral("Временно заменяет"), node.value("replaces").toString());
-    row(QStringLiteral("Временно заменён на"), node.value("replaced_by").toString());
+        row(QObject::tr("Servers controlled"), QString::number(node.value("controlled").toInt()));
+    row(QObject::tr("Backup controller"), node.value("backup").toString());
+    row(QObject::tr("Temporarily replaces"), node.value("replaces").toString());
+    row(QObject::tr("Temporarily replaced by"), node.value("replaced_by").toString());
     if (node.value("last_seen_at").isDouble())
-        row(QStringLiteral("Последний сигнал агента"),
+        row(QObject::tr("Last agent signal"),
             QDateTime::fromSecsSinceEpoch(static_cast<qint64>(node.value("last_seen_at").toDouble()))
                 .toString("dd.MM.yyyy HH:mm:ss"));
-    row(QStringLiteral("Версия агента"), node.value("agent_version").toString());
+    row(QObject::tr("Agent version"), node.value("agent_version").toString());
 
     detailsTitle_->setText(nodeTitle(node));
     detailsText_->setText(html);
@@ -581,25 +589,25 @@ void ConnectionMapView::openSettings()
                  if (response.ok)
                      self->editSettings(response.object.value("settings").toObject());
                  else
-                     QMessageBox::warning(self, QStringLiteral("Настройки карты"), response.error);
+                     QMessageBox::warning(self, QObject::tr("Map settings"), response.error);
              });
 }
 
 void ConnectionMapView::editSettings(const QJsonObject& settings)
 {
     struct Field { const char *key; QString title; int minimum; int maximum; QString suffix; };
-    const QString seconds = QStringLiteral(" с");
+    const QString seconds = QObject::tr(" s");
     // The same limits as MapSettings in connection_map.py.
     const QList<Field> fields = {
-        {"central_limit", QStringLiteral("Серверов напрямую у Central"), 1, 50, {}},
-        {"controller_limit", QStringLiteral("Серверов у одного контроллера"), 1, 20, {}},
-        {"check_interval", QStringLiteral("Проверять связь каждые"), 10, 3600, seconds},
-        {"offline_after", QStringLiteral("Считать Offline после молчания"), 60, 3600, seconds},
-        {"failover_after", QStringLiteral("Включать резерв через"), 60, 86400, seconds},
+        {"central_limit", QObject::tr("Servers directly under Central"), 1, 50, {}},
+        {"controller_limit", QObject::tr("Servers per controller"), 1, 20, {}},
+        {"check_interval", QObject::tr("Check the connection every"), 10, 3600, seconds},
+        {"offline_after", QObject::tr("Treat as Offline after silence of"), 60, 3600, seconds},
+        {"failover_after", QObject::tr("Activate the backup after"), 60, 86400, seconds},
     };
 
     QDialog dialog(this);
-    dialog.setWindowTitle(QStringLiteral("Настройки карты"));
+    dialog.setWindowTitle(QObject::tr("Map settings"));
     auto *form = new QFormLayout(&dialog);
     QHash<QString, QSpinBox*> inputs;
     for (const Field& field : fields)
@@ -611,7 +619,7 @@ void ConnectionMapView::editSettings(const QJsonObject& settings)
         form->addRow(field.title, input);
         inputs.insert(QLatin1String(field.key), input);
     }
-    auto *note = new QLabel(QStringLiteral("При изменении первых двух значений серверы распределяются заново."), &dialog);
+    auto *note = new QLabel(QObject::tr("Changing the first two values redistributes the servers."), &dialog);
     note->setWordWrap(true);
     form->addRow(note);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
@@ -635,6 +643,6 @@ void ConnectionMapView::editSettings(const QJsonObject& settings)
                  if (response.ok)
                      self->reload();
                  else
-                     QMessageBox::warning(self, QStringLiteral("Настройки карты"), response.error);
+                     QMessageBox::warning(self, QObject::tr("Map settings"), response.error);
              });
 }

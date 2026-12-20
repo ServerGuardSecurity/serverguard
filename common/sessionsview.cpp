@@ -9,6 +9,7 @@
 #include <QJsonArray>
 #include <QLabel>
 #include <QMessageBox>
+#include <QObject>
 #include <QPointer>
 #include <QPushButton>
 #include <QTreeWidget>
@@ -34,9 +35,9 @@ SessionsView::SessionsView(ApiClient *api, const QString& path, QWidget *parent)
 
     list_ = new QTreeWidget(this);
     list_->setRootIsDecorated(false);
-    list_->setHeaderLabels({QStringLiteral("Компьютер"), QStringLiteral("Система"), QStringLiteral("IP-адрес"),
-                            QStringLiteral("Вход"), QStringLiteral("Последняя активность"),
-                            QStringLiteral("Действует до")});
+    list_->setHeaderLabels({QObject::tr("Computer"), QObject::tr("System"), QObject::tr("IP address"),
+                            QObject::tr("Signed in"), QObject::tr("Last activity"),
+                            QObject::tr("Valid until")});
     list_->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
     layout->addWidget(list_, 1);
 
@@ -45,12 +46,12 @@ SessionsView::SessionsView(ApiClient *api, const QString& path, QWidget *parent)
     layout->addWidget(status_);
 
     auto *buttons = new QHBoxLayout;
-    revokeOne_ = new QPushButton(QStringLiteral("Завершить выбранный сеанс"), this);
+    revokeOne_ = new QPushButton(QObject::tr("End the selected session"), this);
     revokeOne_->setEnabled(false);
     auto *revokeAll = new QPushButton(
-        path.startsWith(QLatin1String("/api/v1/auth/")) ? QStringLiteral("Завершить все остальные")
-                                                        : QStringLiteral("Завершить все сеансы"), this);
-    auto *refresh = new QPushButton(QStringLiteral("Обновить"), this);
+        path.startsWith(QLatin1String("/api/v1/auth/")) ? QObject::tr("End all others")
+                                                        : QObject::tr("End all sessions"), this);
+    auto *refresh = new QPushButton(QObject::tr("Refresh"), this);
     buttons->addWidget(revokeOne_);
     buttons->addWidget(revokeAll);
     buttons->addStretch();
@@ -65,7 +66,7 @@ SessionsView::SessionsView(ApiClient *api, const QString& path, QWidget *parent)
                 const QList<QTreeWidgetItem*> selected = list_->selectedItems();
                 if (!selected.isEmpty())
                     revoke(QStringLiteral("%1/%2/revoke").arg(path_, selected.first()->data(0, Qt::UserRole).toString()),
-                           QStringLiteral("Завершить сеанс на компьютере «%1»?").arg(selected.first()->text(0)));
+                           QObject::tr("End the session on the computer “%1”?").arg(selected.first()->text(0)));
             });
     connect(revokeAll, &QPushButton::clicked, this, [this, revokeAll]()
             {
@@ -99,36 +100,37 @@ void SessionsView::reload()
                       if (!response.ok)
                       {
                           self->status_->setText(response.statusCode == 404
-                                                     ? QStringLiteral("Central не поддерживает управление сеансами. Обновите его.")
+                                                     ? QObject::tr(
+                                        "Central does not support session management. Update it.")
                                                      : response.error);
                           return;
                       }
                       for (const QJsonValue& value : response.object.value("sessions").toArray())
                       {
                           const QJsonObject session = value.toObject();
-                          const QString device = session.value("device").toString(QStringLiteral("Неизвестно"));
+                          const QString device = session.value("device").toString(QObject::tr("Unknown"));
                           auto *item = new QTreeWidgetItem(
                               self->list_,
-                              {session.value("current").toBool() ? device + QStringLiteral(" (этот)") : device,
+                              {session.value("current").toBool() ? device + QObject::tr(" (this one)") : device,
                                session.value("operating_system").toString(), session.value("ip").toString(),
                                localTime(session.value("authenticated_at")), localTime(session.value("last_activity_at")),
                                localTime(session.value("expires_at"))});
                           item->setData(0, Qt::UserRole, session.value("id").toString());
                       }
-                      self->status_->setText(QStringLiteral("Активных сеансов: %1").arg(self->list_->topLevelItemCount()));
+                      self->status_->setText(QObject::tr("Active sessions: %1").arg(self->list_->topLevelItemCount()));
                   });
 }
 
 void SessionsView::revoke(const QString& path, const QString& question)
 {
-    if (QMessageBox::question(this, QStringLiteral("Сеансы"), question) != QMessageBox::Yes)
+    if (QMessageBox::question(this, QObject::tr("Sessions"), question) != QMessageBox::Yes)
         return;
     api_->request("POST", path, [self = QPointer<SessionsView>(this)](const ApiClient::Response& response)
                   {
                       if (!self)
                           return;
                       if (!response.ok)
-                          QMessageBox::warning(self, QStringLiteral("Сеансы"), response.error);
+                          QMessageBox::warning(self, QObject::tr("Sessions"), response.error);
                       self->reload();
                   });
 }

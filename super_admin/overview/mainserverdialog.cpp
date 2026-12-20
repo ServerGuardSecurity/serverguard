@@ -7,6 +7,7 @@
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QObject>
 #include <QPushButton>
 #include <QVBoxLayout>
 
@@ -16,9 +17,9 @@ namespace
 QString bytesSummary(qint64 used, qint64 free, qint64 total)
 {
     if (total <= 0)
-        return QStringLiteral("No data");
+        return QObject::tr("No data");
 
-    return QStringLiteral("%1 used / %2 free / %3 total")
+    return QObject::tr("%1 used / %2 free / %3 total")
         .arg(formatByteSize(used))
         .arg(formatByteSize(free))
         .arg(formatByteSize(total));
@@ -28,7 +29,7 @@ void updateGauge(CircularGaugeWidget *gauge, qint64 used, qint64 total)
 {
     if (total <= 0)
     {
-        gauge->setValue(0, "No data");
+        gauge->setValue(0, QObject::tr("No data"));
         return;
     }
     gauge->setValue(usagePercent(used, total),
@@ -43,18 +44,18 @@ MainServerDialog::MainServerDialog(const MainServerSnapshot& snapshot, QWidget *
     : QDialog(parent)
 {
     setAttribute(Qt::WA_DeleteOnClose);
-    setWindowTitle("Central server - Details");
+    setWindowTitle(QObject::tr("Central server - Details"));
     setMinimumSize(720, 640);
 
     auto *root = new QVBoxLayout(this);
     root->setSpacing(12);
 
-    auto *title = new QLabel("Central server", this);
+    auto *title = new QLabel(QObject::tr("Central server"), this);
     title->setObjectName("titleLabel");
     root->addWidget(title);
 
     // ---- system information
-    auto *infoBox = new QGroupBox("System information", this);
+    auto *infoBox = new QGroupBox(QObject::tr("System information"), this);
     auto *grid = new QGridLayout(infoBox);
     grid->setHorizontalSpacing(16);
     grid->setVerticalSpacing(8);
@@ -75,29 +76,29 @@ MainServerDialog::MainServerDialog(const MainServerSnapshot& snapshot, QWidget *
         return valueLabel;
     };
 
-    usernameValue_ = addRow("User:");
-    emailValue_ = addRow("Email:");
-    roleValue_ = addRow("Role:");
-    osValue_ = addRow("OS:");
-    hostnameValue_ = addRow("Hostname:");
-    kernelValue_ = addRow("Kernel:");
-    cpuValue_ = addRow("CPU cores:");
-    memoryValue_ = addRow("Memory:");
-    storageValue_ = addRow("Storage:");
+    usernameValue_ = addRow(QObject::tr("User:"));
+    emailValue_ = addRow(QObject::tr("Email:"));
+    roleValue_ = addRow(QObject::tr("Role:"));
+    osValue_ = addRow(QObject::tr("OS:"));
+    hostnameValue_ = addRow(QObject::tr("Hostname:"));
+    kernelValue_ = addRow(QObject::tr("Kernel:"));
+    cpuValue_ = addRow(QObject::tr("CPU cores:"));
+    memoryValue_ = addRow(QObject::tr("Memory:"));
+    storageValue_ = addRow(QObject::tr("Storage:"));
     grid->setColumnStretch(1, 1);
     root->addWidget(infoBox);
 
     // ---- gauges
     auto *gaugeRow = new QHBoxLayout();
     gaugeRow->setSpacing(12);
-    ramGauge_ = new CircularGaugeWidget("Memory", QColor("#35D0BA"), this);
-    diskGauge_ = new CircularGaugeWidget("Storage", QColor("#5B8CFF"), this);
+    ramGauge_ = new CircularGaugeWidget(QObject::tr("Memory"), QColor("#35D0BA"), this);
+    diskGauge_ = new CircularGaugeWidget(QObject::tr("Storage"), QColor("#5B8CFF"), this);
     gaugeRow->addWidget(ramGauge_, 1);
     gaugeRow->addWidget(diskGauge_, 1);
     root->addLayout(gaugeRow);
 
     // ---- live network graph
-    auto *networkBox = new QGroupBox("Live network traffic", this);
+    auto *networkBox = new QGroupBox(QObject::tr("Live network traffic"), this);
     auto *networkLayout = new QVBoxLayout(networkBox);
     networkLayout->setContentsMargins(12, 18, 12, 10);
     networkGraph_ = new NetworkGraphWidget(networkBox);
@@ -107,7 +108,7 @@ MainServerDialog::MainServerDialog(const MainServerSnapshot& snapshot, QWidget *
     // ---- footer
     auto *footer = new QHBoxLayout();
     footer->addStretch();
-    auto *closeButton = new QPushButton("Close", this);
+    auto *closeButton = new QPushButton(QObject::tr("Close"), this);
     closeButton->setCursor(Qt::PointingHandCursor);
     connect(closeButton, &QPushButton::clicked, this, &QWidget::close);
     footer->addWidget(closeButton);

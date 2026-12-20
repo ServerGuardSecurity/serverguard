@@ -2,6 +2,7 @@
 
 #include "authsession.h"
 #include "certificatepinning.h"
+#include "i18n/centraltexts.h"
 
 #include <QApplication>
 #include <QInputDialog>
@@ -9,6 +10,7 @@
 #include <QLineEdit>
 #include <QNetworkAccessManager>
 #include <QNetworkRequest>
+#include <QObject>
 #include <QPointer>
 #include <QTimer>
 #include <QUrl>
@@ -138,11 +140,11 @@ void ApiClient::handle(const Request& request, QNetworkReply *reply)
     }
 
     response.state = ConnectionState::ApiError;
-    response.error = response.object.value("message").toString();
+    response.error = centralText(response.object.value("message").toString());
     if (response.error.isEmpty())
         response.error = response.statusCode == 429
-                             ? QStringLiteral("Слишком много запросов. Повторите позже.")
-                             : QStringLiteral("Central ответил ошибкой (HTTP %1).").arg(response.statusCode);
+                             ? QObject::tr("Too many requests. Try again later.")
+                             : QObject::tr("Central returned an error (HTTP %1).").arg(response.statusCode);
 
     if (request.auth == Auth::Session && response.statusCode == 401 && !isAboutPassword(request.path))
     {
@@ -190,8 +192,8 @@ void ApiClient::askPassword(const Request& request, Response refused, const QStr
     bool accepted = false;
     asking = true;
     QString password = QInputDialog::getText(
-        QApplication::activeWindow(), QStringLiteral("Подтверждение действия"),
-        hint + QStringLiteral("Введите пароль своей учётной записи ServerGuard:"),
+        QApplication::activeWindow(), QObject::tr("Confirm the action"),
+        hint + QObject::tr("Enter the password of your ServerGuard account:"),
         QLineEdit::Password, QString(), &accepted);
     asking = false;
     if (!self)
@@ -199,7 +201,7 @@ void ApiClient::askPassword(const Request& request, Response refused, const QStr
 
     if (!accepted || password.isEmpty())
     {
-        refused.error = QStringLiteral("Действие отменено: пароль не введён.");
+        refused.error = QObject::tr("Action cancelled: no password was entered.");
         request.callback(refused);
         return;
     }
@@ -214,7 +216,7 @@ void ApiClient::askPassword(const Request& request, Response refused, const QStr
                           send(again);
                       }
                       else if (response.code == QLatin1String("wrong_password"))
-                          askPassword(request, refused, QStringLiteral("Неверный пароль. "));
+                          askPassword(request, refused, QObject::tr("Wrong password. "));
                       else
                           request.callback(response);
                   },

@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QObject>
 #include <QSaveFile>
 #include <QUrl>
 
@@ -105,8 +106,7 @@ bool protectWithDpapi(
             CRYPTPROTECT_UI_FORBIDDEN,
             &out))
     {
-        errorMessage = QStringLiteral(
-                           "DPAPI could not protect the key (error %1).")
+        errorMessage = QObject::tr("DPAPI could not protect the key (error %1).")
                            .arg(static_cast<qulonglong>(GetLastError()));
         return false;
     }
@@ -140,9 +140,7 @@ bool unprotectWithDpapi(
             CRYPTPROTECT_UI_FORBIDDEN,
             &out))
     {
-        errorMessage = QStringLiteral(
-                           "DPAPI could not unprotect the key (error %1). "
-                           "The file may belong to another Windows user.")
+        errorMessage = QObject::tr("DPAPI could not unprotect the key (error %1). The file may belong to another Windows user.")
                            .arg(static_cast<qulonglong>(GetLastError()));
         return false;
     }
@@ -163,7 +161,7 @@ bool protectWithDpapi(
     QByteArray &,
     QString &errorMessage)
 {
-    errorMessage = QStringLiteral("DPAPI is available only on Windows.");
+    errorMessage = QObject::tr("DPAPI is available only on Windows.");
     return false;
 }
 
@@ -172,7 +170,7 @@ bool unprotectWithDpapi(
     QByteArray &,
     QString &errorMessage)
 {
-    errorMessage = QStringLiteral("DPAPI is available only on Windows.");
+    errorMessage = QObject::tr("DPAPI is available only on Windows.");
     return false;
 }
 
@@ -329,13 +327,13 @@ bool readSmallFile(const QString &path, QByteArray &data, QString &errorMessage)
 
     if (!file.open(QIODevice::ReadOnly))
     {
-        errorMessage = QStringLiteral("The configuration file could not be opened.");
+        errorMessage = QObject::tr("The configuration file could not be opened.");
         return false;
     }
 
     if (file.size() > MAX_FILE_SIZE)
     {
-        errorMessage = QStringLiteral("The configuration file is too large.");
+        errorMessage = QObject::tr("The configuration file is too large.");
         return false;
     }
 
@@ -368,7 +366,7 @@ bool SecureConfig::parseCentral(
 
     if (!document.isObject())
     {
-        errorMessage = QStringLiteral("The configuration is not valid JSON.");
+        errorMessage = QObject::tr("The configuration is not valid JSON.");
         return false;
     }
 
@@ -377,7 +375,7 @@ bool SecureConfig::parseCentral(
 
     if (version != 1 && version != 2)
     {
-        errorMessage = QStringLiteral("The configuration version is not supported. Update the program.");
+        errorMessage = QObject::tr("The configuration version is not supported. Update the program.");
         return false;
     }
 
@@ -391,7 +389,7 @@ bool SecureConfig::parseCentral(
     if (!url.isValid() || url.scheme() != QLatin1String("https") || url.host().isEmpty()
         || !url.userInfo().isEmpty() || url.hasQuery() || url.hasFragment() || url.port(443) < 1)
     {
-        errorMessage = QStringLiteral("The address of Central must look like https://host:8000.");
+        errorMessage = QObject::tr("The address of Central must look like https://host:8000.");
         return false;
     }
 
@@ -403,7 +401,7 @@ bool SecureConfig::parseCentral(
     if (!ServerGuardNet::isValidFingerprint(certificate)
         || (!nextValue.isUndefined() && !nextValue.isNull() && !ServerGuardNet::isValidFingerprint(next)))
     {
-        errorMessage = QStringLiteral("The certificate fingerprint in the configuration is invalid.");
+        errorMessage = QObject::tr("The certificate fingerprint in the configuration is invalid.");
         return false;
     }
 
@@ -421,13 +419,13 @@ SecureConfig::LoadState SecureConfig::loadCentral(CentralConfig &config, QString
 
     if (path.isEmpty())
     {
-        errorMessage = QStringLiteral("Windows APPDATA directory could not be determined.");
+        errorMessage = QObject::tr("Windows APPDATA directory could not be determined.");
         return LoadState::Invalid;
     }
 
     if (!QFileInfo::exists(path))
     {
-        errorMessage = QStringLiteral("central_config.dat was not found.");
+        errorMessage = QObject::tr("central_config.dat was not found.");
         return LoadState::Missing;
     }
 
@@ -454,7 +452,7 @@ bool SecureConfig::saveCentral(const CentralConfig &config, QString &errorMessag
 
     if (path.isEmpty())
     {
-        errorMessage = QStringLiteral("Windows APPDATA directory could not be determined.");
+        errorMessage = QObject::tr("Windows APPDATA directory could not be determined.");
         return false;
     }
 
@@ -485,7 +483,7 @@ bool SecureConfig::saveEncrypted(
 
     if (!randomBytes(key))
     {
-        errorMessage = QStringLiteral("Could not generate an encryption key.");
+        errorMessage = QObject::tr("Could not generate an encryption key.");
         return false;
     }
 
@@ -502,7 +500,7 @@ bool SecureConfig::saveEncrypted(
     if (!randomBytes(nonce))
     {
         wipe(key);
-        errorMessage = QStringLiteral("Could not generate a nonce.");
+        errorMessage = QObject::tr("Could not generate a nonce.");
         return false;
     }
 
@@ -528,7 +526,7 @@ bool SecureConfig::saveEncrypted(
 
     if (!encrypted)
     {
-        errorMessage = QStringLiteral("Encryption of the configuration failed.");
+        errorMessage = QObject::tr("Encryption of the configuration failed.");
         return false;
     }
 
@@ -536,8 +534,7 @@ bool SecureConfig::saveEncrypted(
 
     if (!QDir().mkpath(QFileInfo(path).absolutePath()))
     {
-        errorMessage = QStringLiteral(
-            "Could not create the configuration directory.");
+        errorMessage = QObject::tr("Could not create the configuration directory.");
         return false;
     }
 
@@ -545,23 +542,20 @@ bool SecureConfig::saveEncrypted(
 
     if (!file.open(QIODevice::WriteOnly))
     {
-        errorMessage = QStringLiteral(
-                           "Could not create the configuration file:\n") + file.errorString();
+        errorMessage = QObject::tr("Could not create the configuration file:\n") + file.errorString();
         return false;
     }
 
     if (file.write(fileData) != fileData.size())
     {
-        errorMessage = QStringLiteral(
-                           "Could not write the configuration file:\n") + file.errorString();
+        errorMessage = QObject::tr("Could not write the configuration file:\n") + file.errorString();
         file.cancelWriting();
         return false;
     }
 
     if (!file.commit())
     {
-        errorMessage = QStringLiteral(
-                           "Could not save the configuration file:\n") + file.errorString();
+        errorMessage = QObject::tr("Could not save the configuration file:\n") + file.errorString();
         return false;
     }
 
@@ -581,7 +575,7 @@ bool SecureConfig::loadDecrypted(
 
     if (!fileData.startsWith(magicBytes()))
     {
-        errorMessage = QStringLiteral("The file is not protected by this program.");
+        errorMessage = QObject::tr("The file is not protected by this program.");
         return false;
     }
 
@@ -589,7 +583,7 @@ bool SecureConfig::loadDecrypted(
 
     if (fileData.size() < headerFixedSize)
     {
-        errorMessage = QStringLiteral("The encrypted configuration is truncated.");
+        errorMessage = QObject::tr("The encrypted configuration is truncated.");
         return false;
     }
 
@@ -597,7 +591,7 @@ bool SecureConfig::loadDecrypted(
 
     if (wrappedKeySize == 0 || wrappedKeySize > MAX_WRAPPED_KEY_SIZE)
     {
-        errorMessage = QStringLiteral("The encrypted configuration is corrupted.");
+        errorMessage = QObject::tr("The encrypted configuration is corrupted.");
         return false;
     }
 
@@ -608,7 +602,7 @@ bool SecureConfig::loadDecrypted(
 
     if (fileData.size() < dataStart)
     {
-        errorMessage = QStringLiteral("The encrypted configuration is truncated.");
+        errorMessage = QObject::tr("The encrypted configuration is truncated.");
         return false;
     }
 
@@ -631,7 +625,7 @@ bool SecureConfig::loadDecrypted(
     if (key.size() != KEY_SIZE)
     {
         wipe(key);
-        errorMessage = QStringLiteral("The unwrapped key has an invalid size.");
+        errorMessage = QObject::tr("The unwrapped key has an invalid size.");
         return false;
     }
 
@@ -647,9 +641,8 @@ bool SecureConfig::loadDecrypted(
 
     if (!decrypted)
     {
-        errorMessage = QStringLiteral(
-            "The configuration could not be decrypted. "
-            "It was modified or belongs to another Windows user.");
+        errorMessage = QObject::tr("The configuration could not be decrypted. It was modified or belongs to another Windows "
+                                   "user.");
         return false;
     }
 

@@ -1,4 +1,6 @@
 #include "auth/startup/startwindow.h"
+#include "common/i18n/language.h"
+#include "super_admin/updates/programupdate.h"
 
 #include <QApplication>
 #include <QCoreApplication>
@@ -90,6 +92,8 @@ int main(int argc, char *argv[])
         "ServerGuard"
         );
 
+    Language::install();
+
     qInfo() << "QApplication created";
 
     StartWindow startWindow;
@@ -97,6 +101,7 @@ int main(int argc, char *argv[])
 
     qInfo() << "StartWindow shown, entering event loop";
     app.setQuitOnLastWindowClosed(false);
+    ProgramUpdate::started(app.arguments());
     const int result = app.exec();
 
     qInfo() << "Event loop finished with code" << result;

@@ -3,6 +3,7 @@
 
 #include <QColor>
 #include <QFont>
+#include <QObject>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
@@ -88,18 +89,18 @@ protected:
         painter.drawText(
             QRectF(plot.left(), height() - 25, plot.width(), 18),
             Qt::AlignLeft,
-            QStringLiteral("60 seconds history • updates every 500 ms"));
+            QObject::tr("60 seconds history • updates every 500 ms"));
 
         painter.setPen(QColor("#35D0BA"));
         painter.drawText(
             QRectF(plot.right() - 180, 5, 80, 18),
             Qt::AlignRight,
-            QStringLiteral("● RX  %1").arg(formatRate(rx_.isEmpty() ? 0.0 : rx_.last())));
+            QObject::tr("● RX  %1").arg(formatRate(rx_.isEmpty() ? 0.0 : rx_.last())));
         painter.setPen(QColor("#5B8CFF"));
         painter.drawText(
             QRectF(plot.right() - 90, 5, 90, 18),
             Qt::AlignRight,
-            QStringLiteral("● TX  %1").arg(formatRate(tx_.isEmpty() ? 0.0 : tx_.last())));
+            QObject::tr("● TX  %1").arg(formatRate(tx_.isEmpty() ? 0.0 : tx_.last())));
     }
 
 private:
@@ -107,12 +108,12 @@ private:
     {
         const double bits = bytesPerSecond * 8.0;
         if (bits >= 1000000000.0)
-            return QString::number(bits / 1000000000.0, 'f', 1) + QStringLiteral(" Gbit/s");
+            return QString::number(bits / 1000000000.0, 'f', 1) + QObject::tr(" Gbit/s");
         if (bits >= 1000000.0)
-            return QString::number(bits / 1000000.0, 'f', 1) + QStringLiteral(" Mbit/s");
+            return QString::number(bits / 1000000.0, 'f', 1) + QObject::tr(" Mbit/s");
         if (bits >= 1000.0)
-            return QString::number(bits / 1000.0, 'f', 1) + QStringLiteral(" Kbit/s");
-        return QString::number(bits, 'f', 0) + QStringLiteral(" bit/s");
+            return QString::number(bits / 1000.0, 'f', 1) + QObject::tr(" Kbit/s");
+        return QString::number(bits, 'f', 0) + QObject::tr(" bit/s");
     }
 
     static void drawSeries(QPainter& painter, const QRectF& plot,
@@ -240,7 +241,7 @@ protected:
 
 private:
     QString caption_;
-    QString detail_ = QStringLiteral("Waiting for data");
+    QString detail_ = QObject::tr("Waiting for data");
     QColor accent_;
     double displayValue_ = 0.0;
     double targetValue_ = 0.0;

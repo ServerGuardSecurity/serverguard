@@ -10,6 +10,7 @@
 #include <QJsonArray>
 #include <QLabel>
 #include <QLineEdit>
+#include <QObject>
 #include <QPointer>
 #include <QPushButton>
 #include <QTreeWidget>
@@ -31,32 +32,32 @@ QString consequencesText(const QJsonObject& preview)
         if (count > 0)
             lines.append(text.arg(count));
     };
-    add("data_center", QStringLiteral("Дата-центров: %1"));
-    add("network_zone", QStringLiteral("Сетей: %1"));
-    add("server_group", QStringLiteral("Групп: %1"));
-    add("server", QStringLiteral("Серверов: %1"));
-    add("online_servers", QStringLiteral("Из них сейчас на связи: %1"));
-    add("agent", QStringLiteral("Агентов потеряют доступ: %1"));
-    add("controllers", QStringLiteral("Контроллеров: %1"));
-    add("servers_losing_controller", QStringLiteral("Других серверов останутся без контроллера: %1"));
-    add("pending_agent_changes", QStringLiteral("Агентов с неприменёнными настройками: %1"));
-    add("open_enrollments", QStringLiteral("Незавершённых установок агента: %1"));
-    add("subnet", QStringLiteral("Подсетей: %1"));
-    add("gateway", QStringLiteral("Шлюзов: %1"));
-    add("vpn_network", QStringLiteral("VPN-сетей: %1"));
+    add("data_center", QObject::tr("Data centers: %1"));
+    add("network_zone", QObject::tr("Networks: %1"));
+    add("server_group", QObject::tr("Groups: %1"));
+    add("server", QObject::tr("Servers: %1"));
+    add("online_servers", QObject::tr("Of them connected now: %1"));
+    add("agent", QObject::tr("Agents that will lose access: %1"));
+    add("controllers", QObject::tr("Controllers: %1"));
+    add("servers_losing_controller", QObject::tr("Other servers left without a controller: %1"));
+    add("pending_agent_changes", QObject::tr("Agents with settings not applied yet: %1"));
+    add("open_enrollments", QObject::tr("Unfinished agent installations: %1"));
+    add("subnet", QObject::tr("Subnets: %1"));
+    add("gateway", QObject::tr("Gateways: %1"));
+    add("vpn_network", QObject::tr("VPN networks: %1"));
     return lines.join('\n');
 }
 
 QString requirementsText(const QJsonObject& preview)
 {
-    QStringList steps{preview.value("needs_key").toBool() ? QStringLiteral("ваш пароль и ключ безопасности")
-                                                          : QStringLiteral("ваш пароль")};
+    QStringList steps{preview.value("needs_key").toBool() ? QObject::tr("your password and security key")
+                                                          : QObject::tr("your password")};
     if (preview.value("needs_second").toBool())
-        steps.append(QStringLiteral("подтверждение второго Super Administrator"));
+        steps.append(QObject::tr("approval of a second Super Administrator"));
     const int wait = preview.value("wait_seconds").toInt();
     if (wait > 0)
-        steps.append(QStringLiteral("ожидание ") + OperationTexts::duration(wait));
-    return QStringLiteral("Нужно: ") + steps.join(QStringLiteral(", ")) + QLatin1Char('.');
+        steps.append(QObject::tr("a wait of ") + OperationTexts::duration(wait));
+    return QObject::tr("Required: ") + steps.join(QStringLiteral(", ")) + QLatin1Char('.');
 }
 
 } // namespace
@@ -64,7 +65,7 @@ QString requirementsText(const QJsonObject& preview)
 ProtectedOperationDialog::ProtectedOperationDialog(ApiClient *api, const Target& target, QWidget *parent)
     : QDialog(parent), api_(api), target_(target)
 {
-    setWindowTitle(QStringLiteral("Защищённая операция"));
+    setWindowTitle(QObject::tr("Protected operation"));
     resize(620, 560);
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(22, 20, 22, 18);
@@ -76,7 +77,7 @@ ProtectedOperationDialog::ProtectedOperationDialog(ApiClient *api, const Target&
     title->setStyleSheet(QStringLiteral("font-size: 14pt; font-weight: 700;"));
     layout->addWidget(title);
 
-    level_ = new QLabel(QStringLiteral("Central проверяет последствия…"), this);
+    level_ = new QLabel(QObject::tr("Central is checking the consequences…"), this);
     level_->setTextFormat(Qt::PlainText);
     level_->setWordWrap(true);
     layout->addWidget(level_);
@@ -88,7 +89,7 @@ ProtectedOperationDialog::ProtectedOperationDialog(ApiClient *api, const Target&
 
     objects_ = new QTreeWidget(this);
     objects_->setRootIsDecorated(false);
-    objects_->setHeaderLabels({QStringLiteral("Что будет затронуто"), QStringLiteral("Тип")});
+    objects_->setHeaderLabels({QObject::tr("What will be affected"), QObject::tr("Type")});
     objects_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     objects_->header()->setStretchLastSection(false);
     layout->addWidget(objects_, 1);
@@ -97,7 +98,7 @@ ProtectedOperationDialog::ProtectedOperationDialog(ApiClient *api, const Target&
     children_->hide();
     layout->addWidget(children_);
 
-    auto *reasonLabel = new QLabel(QStringLiteral("Причина (останется в журнале):"), this);
+    auto *reasonLabel = new QLabel(QObject::tr("Reason (will stay in the log):"), this);
     reason_ = new QLineEdit(this);
     reason_->setMaxLength(1000);
     reasonLabel->setBuddy(reason_);
@@ -111,10 +112,10 @@ ProtectedOperationDialog::ProtectedOperationDialog(ApiClient *api, const Target&
     layout->addWidget(message_);
 
     auto *buttons = new QHBoxLayout;
-    withdraw_ = new QPushButton(QStringLiteral("Отменить операцию"), this);
+    withdraw_ = new QPushButton(QObject::tr("Cancel operation"), this);
     withdraw_->hide();
-    close_ = new QPushButton(QStringLiteral("Закрыть"), this);
-    proceed_ = new QPushButton(QStringLiteral("Запросить и подтвердить"), this);
+    close_ = new QPushButton(QObject::tr("Close"), this);
+    proceed_ = new QPushButton(QObject::tr("Request and approve"), this);
     proceed_->setObjectName(QStringLiteral("proceed"));
     for (QPushButton *button : {withdraw_, close_, proceed_})
         button->setAutoDefault(false);  // Enter in the reason must not start anything
@@ -177,7 +178,7 @@ void ProtectedOperationDialog::showPreview(const QJsonObject& preview)
 
     QString text = consequencesText(preview);
     if (target_.action == QLatin1String("infrastructure.archive"))
-        text += QStringLiteral("\nОбъекты уйдут в архив на 90 дней. Журнал и телеметрия сохранятся.");
+        text += QObject::tr("\nThe objects will be archived for 90 days. The log and telemetry are kept.");
     consequences_->setText(text.trimmed());
     consequences_->setVisible(!text.isEmpty());
 
@@ -190,7 +191,7 @@ void ProtectedOperationDialog::showPreview(const QJsonObject& preview)
     objects_->resizeColumnToContents(1);
 
     const bool hasChildren = preview.value("has_children").toBool();
-    children_->setText(QStringLiteral("Удалить и всё внутри, всего объектов: %1").arg(preview.value("object_count").toInt()));
+    children_->setText(QObject::tr("Delete with everything inside, objects in total: %1").arg(preview.value("object_count").toInt()));
     children_->setVisible(hasChildren);
     children_->setChecked(false);  // a changed object has to be looked at again
 
@@ -199,14 +200,15 @@ void ProtectedOperationDialog::showPreview(const QJsonObject& preview)
     if (!blockers.isEmpty())
         showMessage(OperationTexts::reason(blockers.contains(noSecond) ? noSecond : QStringLiteral("blocked")), true);
     else if (!preview.value("execution_enabled").toBool())
-        showMessage(QStringLiteral("Исполнение операций на Central выключено: запрос сохранится, но выполнен не будет."), true);
+        showMessage(QObject::tr("Carrying out operations is turned off on Central: the request will be saved but not carried "
+                                "out."), true);
     updateButtons();
 }
 
 void ProtectedOperationDialog::request()
 {
     setBusy(true);
-    showMessage(QStringLiteral("Central сохраняет запрос…"), false);
+    showMessage(QObject::tr("Central is saving the request…"), false);
     api_->request("POST", kOperations,
                   [self = QPointer<ProtectedOperationDialog>(this)](const ApiClient::Response& response)
                   {
@@ -239,18 +241,20 @@ void ProtectedOperationDialog::approve()
                          setBusy(false);
                          if (!response.ok)
                          {
-                             showMessage(QStringLiteral("Операция создана, но не подтверждена. ") + OperationTexts::error(response), true);
+                             showMessage(QObject::tr("The operation was created but not approved. ") + OperationTexts::error(response), true);
                              return;
                          }
                          finished_ = true;
                          const bool waiting = response.object.value("operation").toObject().value("status").toString()
                                               == QLatin1String("WAITING");
                          showMessage(waiting
-                                         ? QStringLiteral("Подтверждено. Central выполнит операцию через %1. До этого её можно "
-                                                          "отменить на странице Operations.")
+                                         ? QObject::tr(
+                                        "Approved. Central will carry out the operation in %1. Until then it can be cancelled on the "
+                                        "Operations page.")
                                                .arg(OperationTexts::duration(preview_.value("wait_seconds").toInt()))
-                                         : QStringLiteral("Ваше подтверждение принято. Теперь операцию должен подтвердить другой "
-                                                          "Super Administrator на странице Operations."), false);
+                                         : QObject::tr(
+                                        "Your approval was accepted. Now another Super Administrator must approve the operation on "
+                                        "the Operations page."), false);
                          updateButtons();
                      });
 }
@@ -265,10 +269,10 @@ void ProtectedOperationDialog::cancelOperation()
                           return;
                       self->finished_ = response.ok;
                       self->setBusy(false);
-                      self->showMessage(response.ok ? QStringLiteral("Операция отменена, ничего не изменено.")
+                      self->showMessage(response.ok ? QObject::tr("The operation was cancelled, nothing was changed.")
                                                     : OperationTexts::error(response), !response.ok);
                   },
-                  {{"reason", QStringLiteral("Отменено инициатором до подтверждения")}});
+                  {{"reason", QObject::tr("Cancelled by the requester before approval")}});
 }
 
 void ProtectedOperationDialog::setBusy(bool busy)
@@ -285,7 +289,7 @@ void ProtectedOperationDialog::updateButtons()
                           && (!preview_.value("has_children").toBool() || children_->isChecked());
     reason_->setEnabled(!busy_ && !requested);
     children_->setEnabled(!busy_ && !requested);
-    proceed_->setText(requested ? QStringLiteral("Подтвердить") : QStringLiteral("Запросить и подтвердить"));
+    proceed_->setText(requested ? QObject::tr("Confirm") : QObject::tr("Request and approve"));
     proceed_->setEnabled(!busy_ && (requested || complete));
     proceed_->setVisible(!finished_);
     withdraw_->setEnabled(!busy_);

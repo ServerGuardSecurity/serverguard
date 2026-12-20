@@ -597,14 +597,16 @@ def register_infrastructure_routes(
                      operating_system, operating_system_version, management_url,
                      management_username,
                      (SELECT d.name FROM data_centers d WHERE d.id=data_center_id) AS data_center_name,
-                     (SELECT z.name FROM network_zones z WHERE z.id=network_zone_id) AS network_name
+                     (SELECT z.name FROM network_zones z WHERE z.id=network_zone_id) AS network_name,
+                     (SELECT a.agent_version FROM server_agents a WHERE a.server_id=servers.id
+                        AND a.agent_status='active' LIMIT 1) AS agent_version
                      FROM servers WHERE deleted_at IS NULL"""
         params: tuple[Any, ...] = ()
 
         if not access.full:
             allowed_ids = sorted(access.acc_server)
             if not allowed_ids:
-                return {"success": True, "servers": []}
+                return {"success": True, "central_version": app.version, "servers": []}
             query += " AND id = ANY(%s)"
             params = (allowed_ids,)
 
@@ -613,7 +615,8 @@ def register_infrastructure_routes(
         with get_database_connection() as conn, conn.cursor() as cur:
             cur.execute(query, params)
             rows = cur.fetchall()
-        return {"success": True, "servers": [_json_server(r) for r in rows]}
+        return {"success": True, "central_version": app.version,
+                "servers": [_json_server(r[:-1]) | {"agent_version": r[-1]} for r in rows]}
 
     @app.get("/api/v1/infrastructure/servers/{server_public_id}/telemetry")
     def get_server_telemetry(server_public_id: UUID, authorization: str | None = Header(default=None)):
