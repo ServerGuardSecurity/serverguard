@@ -39,10 +39,15 @@ from protected_operations_api import register_protected_operation_routes
 from security_keys_api import register_security_key_routes
 
 CONFIG_FILE = Path("/etc/serverguard/database.env")
+# Wrong passwords for one account from one address (or within a signed-in session).
+# Counted per address: whoever knows a login name must not be able to lock its owner out.
 MAX_FAILED_ATTEMPTS = 5
 LOCK_DURATION_MINUTES = 15
 # Failed sign-ins from one address before it has to wait.
 MAX_FAILED_ATTEMPTS_PER_IP = 20
+# Wrong passwords for one account from all addresses together: a brute force
+# from many addresses. Then the account waits as well, whoever signs in.
+MAX_FAILED_ATTEMPTS_PER_ACCOUNT = 50
 
 logging.basicConfig(
     level=logging.INFO,
@@ -441,13 +446,62 @@ def too_many_failures(cur, ip: str | None) -> bool:
     return cur.fetchone()[0] >= MAX_FAILED_ATTEMPTS_PER_IP
 
 
+def account_failures(cur, username: str, ip: str | None) -> tuple[int, int]:
+    """Wrong passwords for one login name since its last successful sign-in:
+    (from this address, from all addresses). Does not depend on whether the
+    account exists, so the answer tells nothing about it."""
+    cur.execute(
+        """SELECT COUNT(*) FILTER (WHERE a.ip_address = %(ip)s), COUNT(*)
+        FROM login_attempts a
+        WHERE a.username_or_email = %(name)s AND NOT a.success
+          AND a.attempted_at > NOW() - make_interval(mins => %(minutes)s)
+          AND a.attempted_at > COALESCE((SELECT MAX(s.attempted_at) FROM login_attempts s
+                                         WHERE s.username_or_email = %(name)s AND s.success),
+                                        '-infinity'::timestamptz)""",
+        {"ip": ip, "name": attempt_name(username), "minutes": LOCK_DURATION_MINUTES},
+    )
+    from_address, total = cur.fetchone()
+    return int(from_address), int(total)
+
+
+def attempt_name(username: str) -> str:
+    """Login names do not depend on case: attempts are stored in lower case."""
+    return username.replace("\x00", "").strip().lower()[:320]
+
+
+def invitation_is_open(cur, user_id: int, session_id: str | None = None) -> bool:
+    """An administrator who has not registered yet may sign in only while the
+    invitation works: not used, not replaced by a new link, not expired.
+
+    With a session: the invitation must have worked when the session began,
+    so that a password typed slowly at the last minute still counts.
+    """
+    cur.execute(
+        """SELECT EXISTS (
+            SELECT 1 FROM admin_invitations i
+            WHERE i.user_id = %(user)s AND i.used_at IS NULL AND i.revoked_at IS NULL
+              AND (i.expires_at IS NULL OR i.expires_at > COALESCE(
+                  (SELECT s.authenticated_at FROM sessions s WHERE s.public_id = %(session)s::uuid), NOW()))
+        )""",
+        {"user": user_id, "session": session_id},
+    )
+    return bool(cur.fetchone()[0])
+
+
+INVITATION_CLOSED = {
+    "success": False,
+    "code": "invitation_expired",
+    "message": "The invitation has expired or was replaced. Ask the Super Administrator for a new link.",
+}
+
+
 def remember_attempt(username: str, ip: str | None, success: bool, reason: str | None = None) -> None:
     try:
         with get_database_connection() as conn, conn.cursor() as cur:
             cur.execute(
                 """INSERT INTO login_attempts (username_or_email, ip_address, success, failure_reason)
                 VALUES (%s,%s,%s,%s)""",
-                (username.replace("\x00", ""), ip, success, reason),
+                (attempt_name(username), ip, success, reason),
             )
     except (psycopg.Error, RuntimeError, OSError):
         logger.exception("Login attempt was not stored")
@@ -468,7 +522,9 @@ def authenticate_user(data: LoginRequest, ip: str | None = None, user_agent: str
     try:
         with get_database_connection() as conn:
             with conn.cursor() as cur:
-                if too_many_failures(cur, ip):
+                failures_here, failures_total = account_failures(cur, username, ip)
+                if (too_many_failures(cur, ip) or failures_here >= MAX_FAILED_ATTEMPTS
+                        or failures_total >= MAX_FAILED_ATTEMPTS_PER_ACCOUNT):
                     return {
                         "success": False,
                         "code": "too_many_attempts",
@@ -552,11 +608,24 @@ def authenticate_user(data: LoginRequest, ip: str | None = None, user_agent: str
                     }, 500
 
                 if not valid:
-                    count_failed_password(cur, uid, stored_username, failed_count or 0)
+                    # Counted in login_attempts by api_login, per address. The
+                    # account itself is not locked: that would lock out its owner.
+                    if failures_total + 1 == MAX_FAILED_ATTEMPTS_PER_ACCOUNT:
+                        record_event(
+                            cur, "account_locked", "high",
+                            "Подбор пароля с разных адресов: вход в учётную запись приостановлен",
+                            user_id=uid, ip=ip,
+                            details={"username": stored_username, "minutes": LOCK_DURATION_MINUTES,
+                                     "attempts": MAX_FAILED_ATTEMPTS_PER_ACCOUNT},
+                        )
                     return {
                         "success": False,
                         "message": "Invalid username or password.",
                     }, 401
+
+                # The temporary password of an invitation is worth only as much as the invitation.
+                if must_change and not invitation_is_open(cur, uid):
+                    return INVITATION_CLOSED, 403
 
                 cur.execute(
                     """UPDATE users SET failed_login_count=0,
@@ -811,7 +880,7 @@ def api_login(data: LoginRequest, request: Request):
     address = ip_or_none(ip)
     result, status = authenticate_user(data, address, request.headers.get("user-agent", ""))
     if status in (200, 401):
-        remember_attempt(data.username.strip(), address, status == 200,
+        remember_attempt(data.username, address, status == 200,
                          None if status == 200 else "invalid_credentials")
 
     if status == 200:
@@ -923,6 +992,21 @@ def api_change_password(
                         status_code=401,
                         content={"success": False, "message": "User account is no longer active."},
                     )
+
+                # Registration ends here: the invitation has to be still valid,
+                # or a stolen temporary password would make a new administrator.
+                if must_change and not invitation_is_open(cur, user_id, payload["sid"]):
+                    sessions.revoke_sessions(cur, user_id, None, "Invitation expired", only=payload["sid"])
+                    audit.event(
+                        "auth",
+                        "password_change_rejected",
+                        user=username,
+                        ip=ip,
+                        success=False,
+                        level="WARNING",
+                        details={"reason": "invitation_expired"},
+                    )
+                    return JSONResponse(status_code=403, content=INVITATION_CLOSED)
 
                 if locked_until is not None:
                     cur.execute("SELECT NOW()")

@@ -24,6 +24,7 @@ from fastapi import FastAPI, Header
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+import sessions
 from notifications import record_event
 from protected_operations import block
 
@@ -92,6 +93,8 @@ def replace_invitation(cur, user_id: int, creator_id: int, token_hash: str, pass
         WHERE id = %s""",
         (password_hash, user_id),
     )
+    # Whoever signed in with the old temporary password is signed out.
+    sessions.revoke_sessions(cur, user_id, creator_id, "Invitation replaced")
     cur.execute(
         """INSERT INTO admin_invitations (user_id, created_by, token_hash, expires_at)
         VALUES (%s, %s, %s, NOW() + make_interval(mins => %s::int))""",
