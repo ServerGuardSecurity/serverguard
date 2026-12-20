@@ -73,8 +73,7 @@ class Runner:
         # Not a module: without it Central would show the server as offline.
         if self._is_due("heartbeat"):
             self.attempt("heartbeat", self.heartbeat)
-            self.due["heartbeat"] = time.monotonic() + min(
-                self._interval("interval_seconds"), MAX_HEARTBEAT_INTERVAL)
+            self.due["heartbeat"] = time.monotonic() + min(self._interval("interval_seconds"), MAX_HEARTBEAT_INTERVAL)
         if self._is_due("events"):
             sent = self.attempt("events", lambda: self.events.send(self.central))
             self.due["events"] = time.monotonic() + (EVENT_INTERVAL if sent else EVENT_RETRY_INTERVAL)
@@ -89,10 +88,15 @@ class Runner:
         """What Central shows to administrators."""
         return {
             "configuration_version": self.version,
-            "modules": [{"name": name, "title": title[:255],
-                         "enabled": self.switches.values.get(name, True),
-                         "error": self.errors.get(name, "")[:500] or None}
-                        for name, title in sorted(self.titles.items())],
+            "modules": [
+                {
+                    "name": name,
+                    "title": title[:255],
+                    "enabled": self.switches.values.get(name, True),
+                    "error": self.errors.get(name, "")[:500] or None,
+                }
+                for name, title in sorted(self.titles.items())
+            ],
             **{key: self._interval(key) for key in INTERVAL_DEFAULTS},
         }
 
@@ -108,13 +112,18 @@ class Runner:
 
     def apply(self, configuration: dict) -> None:
         """Apply changes made in the client. Anything unknown is ignored."""
-        switches = {name: enabled for name, enabled in (configuration.get("modules") or {}).items()
-                    if name in self.titles and isinstance(enabled, bool)}
+        switches = {
+            name: enabled
+            for name, enabled in (configuration.get("modules") or {}).items()
+            if name in self.titles and isinstance(enabled, bool)
+        }
         if switches:
             self.switches.update(switches)
-        intervals = {key: min(max(configuration[key], minimum), MAX_INTERVAL)
-                     for key, minimum in INTERVAL_MINIMUMS.items()
-                     if type(configuration.get(key)) is int}
+        intervals = {
+            key: min(max(configuration[key], minimum), MAX_INTERVAL)
+            for key, minimum in INTERVAL_MINIMUMS.items()
+            if type(configuration.get(key)) is int
+        }
         if intervals:
             self.central.config.update(intervals)
             self.central.save_config()
@@ -131,9 +140,11 @@ def migrate_old_state() -> None:
     old = storage.read_json(old_path)
     if not isinstance(old, dict):
         return
-    for name, key, kind in (("security.users", "users", dict),
-                            ("security.ssh_keys", "ssh_keys", dict),
-                            ("events", "pending_events", list)):
+    for name, key, kind in (
+        ("security.users", "users", dict),
+        ("security.ssh_keys", "ssh_keys", dict),
+        ("events", "pending_events", list),
+    ):
         if isinstance(old.get(key), kind) and not storage.state_path(name).exists():
             storage.write_json(storage.state_path(name), old[key])
     old_path.unlink()

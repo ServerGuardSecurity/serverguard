@@ -34,8 +34,11 @@ from psycopg.rows import dict_row
 CONFIG_FILE = Path("/etc/serverguard/database.env")
 BACKUP_DIRECTORY = Path("/var/backups/serverguard")
 APP_ROLE = "serverguard_app"
-MIGRATIONS = [("1.5.0", "migration_1.5.0_notifications.sql"), ("1.6.0", "migration_1.6.0_security.sql"),
-              ("1.7.0", "migration_1.7.0_protected_operations.sql")]
+MIGRATIONS = [
+    ("1.5.0", "migration_1.5.0_notifications.sql"),
+    ("1.6.0", "migration_1.6.0_security.sql"),
+    ("1.7.0", "migration_1.7.0_protected_operations.sql"),
+]
 ROLLBACK = ("1.7.0", "rollback_1.7.0.sql")
 
 
@@ -58,8 +61,13 @@ def connect(config: dict[str, str]):
         raise RuntimeError(f"The API has to use the role {APP_ROLE}, not {config['SERVERGUARD_DB_USER']}.")
     os.seteuid(pwd.getpwnam("postgres").pw_uid)
     try:
-        return psycopg.connect(host="/var/run/postgresql", port=int(config["SERVERGUARD_DB_PORT"]),
-                               dbname=config["SERVERGUARD_DB_NAME"], user="postgres", connect_timeout=5)
+        return psycopg.connect(
+            host="/var/run/postgresql",
+            port=int(config["SERVERGUARD_DB_PORT"]),
+            dbname=config["SERVERGUARD_DB_NAME"],
+            user="postgres",
+            connect_timeout=5,
+        )
     finally:
         os.seteuid(0)
 
@@ -68,14 +76,28 @@ def backup(config: dict[str, str]) -> Path:
     BACKUP_DIRECTORY.mkdir(mode=0o700, parents=True, exist_ok=True)
     target = BACKUP_DIRECTORY / f"{config['SERVERGUARD_DB_NAME']}_{datetime.now():%Y-%m-%d_%H-%M-%S}.dump"
     with open(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as output:
-        subprocess.run(["runuser", "-u", "postgres", "--", "pg_dump", "--format=custom", "--port",
-                        config["SERVERGUARD_DB_PORT"], config["SERVERGUARD_DB_NAME"]], check=True, stdout=output)
+        subprocess.run(
+            [
+                "runuser",
+                "-u",
+                "postgres",
+                "--",
+                "pg_dump",
+                "--format=custom",
+                "--port",
+                config["SERVERGUARD_DB_PORT"],
+                config["SERVERGUARD_DB_NAME"],
+            ],
+            check=True,
+            stdout=output,
+        )
     return target
 
 
 def pending(cur) -> list[tuple[str, str]]:
     """Migrations newer than the database. A fresh installation knows only its
     own version, not the earlier ones it already contains."""
+
     def number(version: str) -> tuple[int, ...]:
         return tuple(int(part) for part in version.split("."))
 
@@ -94,13 +116,25 @@ def apply(cur) -> list[str]:
 
 def export_operations(cur, target: Path) -> None:
     """The rollback removes these tables, so their contents are kept in a file."""
-    tables = ("protected_operations", "operation_approvals", "operation_history", "security_keys",
-              "security_key_models", "security_assertions", "protected_settings")
+    tables = (
+        "protected_operations",
+        "operation_approvals",
+        "operation_history",
+        "security_keys",
+        "security_key_models",
+        "security_assertions",
+        "protected_settings",
+    )
     cur = cur.connection.cursor(row_factory=dict_row)
     contents = {table: cur.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall() for table in tables}
     with open(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as output:
-        json.dump(contents, output, ensure_ascii=False, indent=1,
-                  default=lambda value: value.hex() if isinstance(value, bytes) else str(value))
+        json.dump(
+            contents,
+            output,
+            ensure_ascii=False,
+            indent=1,
+            default=lambda value: value.hex() if isinstance(value, bytes) else str(value),
+        )
 
 
 def roll_back(cur, export_to: Path) -> None:
@@ -167,8 +201,16 @@ def self_check(connection) -> None:
     print("  sessions: ok")
 
     protected_operations.OperationWorker(connect_here).run_once()
-    for table in ("data_centers", "network_zones", "server_groups", "servers", "audit_logs", "operation_history",
-                  "security_keys", "security_assertions"):
+    for table in (
+        "data_centers",
+        "network_zones",
+        "server_groups",
+        "servers",
+        "audit_logs",
+        "operation_history",
+        "security_keys",
+        "security_assertions",
+    ):
         try:
             with connection.transaction(), connection.cursor() as cur:
                 cur.execute(f"DELETE FROM {table}")
@@ -179,10 +221,18 @@ def self_check(connection) -> None:
 
     app = FastAPI()
     worker = notifications.register_notification_routes(
-        app, get_database_connection=connect_here, verify_token=lambda header: {"sub": header})
+        app, get_database_connection=connect_here, verify_token=lambda header: {"sub": header}
+    )
     with connection.cursor() as cur:
-        notifications.record_event(cur, "administrator_created", "critical", "migrate.py --check",
-                                   user_id=int(user), ip="127.0.0.1", details={"username": "check"})
+        notifications.record_event(
+            cur,
+            "administrator_created",
+            "critical",
+            "migrate.py --check",
+            user_id=int(user),
+            ip="127.0.0.1",
+            details={"username": "check"},
+        )
     for _ in range(20):  # the running API may hold the worker's lock for a moment
         worker.run_once()
         if worker.started:
@@ -192,8 +242,9 @@ def self_check(connection) -> None:
         raise RuntimeError("Another process keeps the notification worker locked.")
     print("  worker: ok")
 
-    routes = {(method, route.path): route.endpoint for route in app.routes
-              for method in getattr(route, "methods", None) or ()}
+    routes = {
+        (method, route.path): route.endpoint for route in app.routes for method in getattr(route, "methods", None) or ()
+    }
 
     def call(method: str, path: str, **values):
         answer = routes[(method, "/api/v1/notifications" + path)](authorization=user, **values)
@@ -202,13 +253,34 @@ def self_check(connection) -> None:
         print(f"  {method} /notifications{path}: ok")
         return answer
 
-    filters = {"level": [], "category": [], "server": None, "since": None, "until": None,
-               "unread_only": False, "unacknowledged": False, "limit": 50, "offset": 0}
+    filters = {
+        "level": [],
+        "category": [],
+        "server": None,
+        "since": None,
+        "until": None,
+        "unread_only": False,
+        "unacknowledged": False,
+        "limit": 50,
+        "offset": 0,
+    }
     found = call("GET", "", **filters)["notifications"]
     test = next(item for item in found if item["title"] == "migrate.py --check")
     notification = notifications.UUID(test["id"])
-    call("GET", "", **{**filters, "level": ["critical"], "category": ["administration"], "server": notification,
-                       "since": 0.0, "until": 1.0, "unread_only": True, "unacknowledged": True})
+    call(
+        "GET",
+        "",
+        **{
+            **filters,
+            "level": ["critical"],
+            "category": ["administration"],
+            "server": notification,
+            "since": 0.0,
+            "until": 1.0,
+            "unread_only": True,
+            "unacknowledged": True,
+        },
+    )
     messages = call("POST", "/push")["messages"]
     ids = [notifications.UUID(message["delivery_id"]) for message in messages]
     if not ids:

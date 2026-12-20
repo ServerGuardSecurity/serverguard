@@ -42,8 +42,9 @@ def clean_up(cur) -> None:
     cur.execute("DELETE FROM idempotency_keys WHERE created_at < NOW() - INTERVAL '2 days'")
 
 
-def register_request_guard(app: FastAPI, *, get_database_connection: Callable[[], Any],
-                           verify_token: Callable[[str | None], Any]) -> None:
+def register_request_guard(
+    app: FastAPI, *, get_database_connection: Callable[[], Any], verify_token: Callable[[str | None], Any]
+) -> None:
     def check(method: str, path: str, key: str | None, authorization: str | None):
         """Return (refusal or None, user id if the key was taken)."""
         payload = verify_token(authorization)
@@ -61,12 +62,16 @@ def register_request_guard(app: FastAPI, *, get_database_connection: Callable[[]
         user_id = int(payload["sub"])
         try:
             with get_database_connection() as conn, conn.cursor() as cur:
-                cur.execute("""INSERT INTO idempotency_keys (user_id, key) VALUES (%s,%s)
-                            ON CONFLICT DO NOTHING RETURNING user_id""", (user_id, key))
+                cur.execute(
+                    """INSERT INTO idempotency_keys (user_id, key) VALUES (%s,%s)
+                            ON CONFLICT DO NOTHING RETURNING user_id""",
+                    (user_id, key),
+                )
                 taken = cur.fetchone() is not None
         except psycopg.errors.UndefinedTable:
-            return _refuse(503, "database_outdated",
-                           "The database is not updated to 1.6.0. Run migrate.py on Central."), None
+            return _refuse(
+                503, "database_outdated", "The database is not updated to 1.6.0. Run migrate.py on Central."
+            ), None
         except (psycopg.Error, RuntimeError, OSError):
             logger.exception("Idempotency key could not be stored")
             return _refuse(503, "unavailable", "The service is temporarily unavailable."), None
@@ -86,12 +91,16 @@ def register_request_guard(app: FastAPI, *, get_database_connection: Callable[[]
     async def guard(request: Request, call_next):
         path = request.url.path
         key = request.headers.get("idempotency-key")
-        if (request.method in ("GET", "HEAD", "OPTIONS") or path.startswith(UNGUARDED)
-                or (key is None and not is_critical(request.method, path))):
+        if (
+            request.method in ("GET", "HEAD", "OPTIONS")
+            or path.startswith(UNGUARDED)
+            or (key is None and not is_critical(request.method, path))
+        ):
             return await call_next(request)
 
         refusal, user_id = await run_in_threadpool(
-            check, request.method, path, key, request.headers.get("authorization"))
+            check, request.method, path, key, request.headers.get("authorization")
+        )
         if refusal is not None:
             return refusal
         try:

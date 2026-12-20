@@ -1,4 +1,3 @@
-
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
@@ -102,11 +101,7 @@ def setup_logger() -> None:
 
     handler = logging.StreamHandler(sys.stdout)
 
-    handler.setFormatter(
-        logging.Formatter(
-            "[USER SETUP] %(levelname)s: %(message)s"
-        )
-    )
+    handler.setFormatter(logging.Formatter("[USER SETUP] %(levelname)s: %(message)s"))
 
     logger.addHandler(handler)
 
@@ -115,46 +110,21 @@ def setup_logger() -> None:
 # SYSTEM HELPERS
 # ============================================================
 
-def run_command(
-    command: list,
-    timeout: int = 30
-) -> subprocess.CompletedProcess:
+
+def run_command(command: list, timeout: int = 30) -> subprocess.CompletedProcess:
 
     try:
-        return subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False
-        )
+        return subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
 
     except subprocess.TimeoutExpired:
-        logger.error(
-            "Command timed out: %s",
-            " ".join(command)
-        )
+        logger.error("Command timed out: %s", " ".join(command))
 
-        return subprocess.CompletedProcess(
-            command,
-            returncode=124,
-            stdout="",
-            stderr="Command timed out."
-        )
+        return subprocess.CompletedProcess(command, returncode=124, stdout="", stderr="Command timed out.")
 
     except OSError as error:
-        logger.error(
-            "Cannot execute command '%s': %s",
-            command[0],
-            error
-        )
+        logger.error("Cannot execute command '%s': %s", command[0], error)
 
-        return subprocess.CompletedProcess(
-            command,
-            returncode=127,
-            stdout="",
-            stderr=str(error)
-        )
+        return subprocess.CompletedProcess(command, returncode=127, stdout="", stderr=str(error))
 
 
 def is_root() -> bool:
@@ -205,25 +175,15 @@ def is_safe_directory_target(path: Path) -> bool:
         return True
 
     except OSError as error:
-        logger.error(
-            "Cannot inspect path %s: %s",
-            path,
-            error
-        )
+        logger.error("Cannot inspect path %s: %s", path, error)
         return False
 
     if stat.S_ISLNK(st.st_mode):
-        logger.error(
-            "Refusing to configure symbolic link: %s",
-            path
-        )
+        logger.error("Refusing to configure symbolic link: %s", path)
         return False
 
     if not stat.S_ISDIR(st.st_mode):
-        logger.error(
-            "Path exists but is not a directory: %s",
-            path
-        )
+        logger.error("Path exists but is not a directory: %s", path)
         return False
 
     return True
@@ -233,49 +193,29 @@ def is_safe_directory_target(path: Path) -> bool:
 # GROUP PROVISIONING
 # ============================================================
 
+
 def create_service_group(dry_run: bool = False) -> bool:
 
-    logger.info(
-        "Configuring system group '%s'...",
-        SERVICE_GROUP
-    )
+    logger.info("Configuring system group '%s'...", SERVICE_GROUP)
 
     group = get_group()
 
     if group is not None:
-        logger.info(
-            "Group already exists. GID: %s",
-            group.gr_gid
-        )
+        logger.info("Group already exists. GID: %s", group.gr_gid)
         return True
 
     if dry_run:
-        logger.info(
-            "[DRY-RUN] Would create system group '%s'.",
-            SERVICE_GROUP
-        )
+        logger.info("[DRY-RUN] Would create system group '%s'.", SERVICE_GROUP)
         return True
 
-    result = run_command([
-        "groupadd",
-        "--system",
-        SERVICE_GROUP
-    ])
+    result = run_command(["groupadd", "--system", SERVICE_GROUP])
 
     if result.returncode != 0:
-
-        logger.error(
-            "Failed to create group '%s': %s",
-            SERVICE_GROUP,
-            result.stderr.strip()
-        )
+        logger.error("Failed to create group '%s': %s", SERVICE_GROUP, result.stderr.strip())
 
         return False
 
-    logger.info(
-        "System group '%s' created successfully.",
-        SERVICE_GROUP
-    )
+    logger.info("System group '%s' created successfully.", SERVICE_GROUP)
 
     return get_group() is not None
 
@@ -284,124 +224,75 @@ def create_service_group(dry_run: bool = False) -> bool:
 # USER PROVISIONING
 # ============================================================
 
+
 def create_service_user(dry_run: bool = False) -> bool:
 
-    logger.info(
-        "Configuring system user '%s'...",
-        SERVICE_USER
-    )
+    logger.info("Configuring system user '%s'...", SERVICE_USER)
 
     user = get_user()
     group = get_group()
 
     if group is None:
-        logger.error(
-            "Cannot configure user without group '%s'.",
-            SERVICE_GROUP
-        )
+        logger.error("Cannot configure user without group '%s'.", SERVICE_GROUP)
         return False
 
     if user is None:
-
         if dry_run:
-            logger.info(
-                "[DRY-RUN] Would create system user '%s'.",
-                SERVICE_USER
-            )
+            logger.info("[DRY-RUN] Would create system user '%s'.", SERVICE_USER)
             return True
 
-        result = run_command([
-            "useradd",
-            "--system",
-            "--gid", SERVICE_GROUP,
-            "--home-dir", str(DIRECTORIES["data"]),
-            "--no-create-home",
-            "--shell", SERVICE_SHELL,
-            SERVICE_USER
-        ])
+        result = run_command(
+            [
+                "useradd",
+                "--system",
+                "--gid",
+                SERVICE_GROUP,
+                "--home-dir",
+                str(DIRECTORIES["data"]),
+                "--no-create-home",
+                "--shell",
+                SERVICE_SHELL,
+                SERVICE_USER,
+            ]
+        )
 
         if result.returncode != 0:
-
-            logger.error(
-                "Failed to create user '%s': %s",
-                SERVICE_USER,
-                result.stderr.strip()
-            )
+            logger.error("Failed to create user '%s': %s", SERVICE_USER, result.stderr.strip())
 
             return False
 
-        logger.info(
-            "System user '%s' created successfully.",
-            SERVICE_USER
-        )
+        logger.info("System user '%s' created successfully.", SERVICE_USER)
 
         user = get_user()
 
         if user is None:
-            logger.error(
-                "User creation command completed, "
-                "but account cannot be found."
-            )
+            logger.error("User creation command completed, but account cannot be found.")
             return False
 
     else:
-
-        logger.info(
-            "User already exists. UID: %s",
-            user.pw_uid
-        )
+        logger.info("User already exists. UID: %s", user.pw_uid)
 
         if user.pw_uid >= 1000:
-            logger.warning(
-                "Existing user has UID >= 1000. "
-                "It will not be converted to a system UID."
-            )
+            logger.warning("Existing user has UID >= 1000. It will not be converted to a system UID.")
 
         if user.pw_shell != SERVICE_SHELL:
-            logger.warning(
-                "Existing user shell is '%s'. "
-                "It will not be changed automatically.",
-                user.pw_shell
-            )
+            logger.warning("Existing user shell is '%s'. It will not be changed automatically.", user.pw_shell)
 
         if user.pw_gid != group.gr_gid:
-
-            logger.warning(
-                "Primary group mismatch. "
-                "Expected '%s'.",
-                SERVICE_GROUP
-            )
+            logger.warning("Primary group mismatch. Expected '%s'.", SERVICE_GROUP)
 
             if dry_run:
-
-                logger.info(
-                    "[DRY-RUN] Would change primary group "
-                    "of '%s' to '%s'.",
-                    SERVICE_USER,
-                    SERVICE_GROUP
-                )
+                logger.info("[DRY-RUN] Would change primary group of '%s' to '%s'.", SERVICE_USER, SERVICE_GROUP)
 
             else:
-
-                result = run_command([
-                    "usermod",
-                    "--gid", SERVICE_GROUP,
-                    SERVICE_USER
-                ])
+                result = run_command(["usermod", "--gid", SERVICE_GROUP, SERVICE_USER])
 
                 if result.returncode != 0:
-
-                    logger.error(
-                        "Failed to change primary group: %s",
-                        result.stderr.strip()
-                    )
+                    logger.error("Failed to change primary group: %s", result.stderr.strip())
 
                     return False
 
-                logger.info(
-                    "Primary group changed to '%s'.",
-                    SERVICE_GROUP
-                )
+                logger.info("Primary group changed to '%s'.", SERVICE_GROUP)
 
     return True
 
@@ -410,49 +301,26 @@ def create_service_user(dry_run: bool = False) -> bool:
 # DIRECTORY PROVISIONING
 # ============================================================
 
-def create_directory(
-    name: str,
-    path: Path,
-    dry_run: bool = False
-) -> bool:
 
-    logger.info(
-        "Configuring directory: %s",
-        path
-    )
+def create_directory(name: str, path: Path, dry_run: bool = False) -> bool:
+
+    logger.info("Configuring directory: %s", path)
 
     if not is_safe_directory_target(path):
         return False
 
     if not path.exists():
-
         if dry_run:
-
-            logger.info(
-                "[DRY-RUN] Would create directory: %s",
-                path
-            )
+            logger.info("[DRY-RUN] Would create directory: %s", path)
 
         else:
-
             try:
-                path.mkdir(
-                    parents=True,
-                    exist_ok=True
-                )
+                path.mkdir(parents=True, exist_ok=True)
 
-                logger.info(
-                    "Directory created: %s",
-                    path
-                )
+                logger.info("Directory created: %s", path)
 
             except OSError as error:
-
-                logger.error(
-                    "Failed to create directory %s: %s",
-                    path,
-                    error
-                )
+                logger.error("Failed to create directory %s: %s", path, error)
 
                 return False
 
@@ -463,69 +331,33 @@ def create_directory(
     group = get_group_by_name(expected_group)
 
     if owner is None:
-        logger.error(
-            "Required owner does not exist: %s",
-            expected_owner
-        )
+        logger.error("Required owner does not exist: %s", expected_owner)
         return False
 
     if group is None:
-        logger.error(
-            "Required group does not exist: %s",
-            expected_group
-        )
+        logger.error("Required group does not exist: %s", expected_group)
         return False
 
     if dry_run:
+        logger.info("[DRY-RUN] Would set ownership %s:%s on %s.", expected_owner, expected_group, path)
 
-        logger.info(
-            "[DRY-RUN] Would set ownership %s:%s on %s.",
-            expected_owner,
-            expected_group,
-            path
-        )
-
-        logger.info(
-            "[DRY-RUN] Would set mode %s on %s.",
-            format_mode(expected_mode),
-            path
-        )
+        logger.info("[DRY-RUN] Would set mode %s on %s.", format_mode(expected_mode), path)
 
         return True
 
     try:
+        os.chown(path, owner, group)
 
-        os.chown(
-            path,
-            owner,
-            group
-        )
-
-        os.chmod(
-            path,
-            expected_mode
-        )
+        os.chmod(path, expected_mode)
 
     except OSError as error:
-
-        logger.error(
-            "Failed to configure directory %s: %s",
-            path,
-            error
-        )
+        logger.error("Failed to configure directory %s: %s", path, error)
 
         return False
 
-    logger.info(
-        "Ownership configured: %s:%s",
-        expected_owner,
-        expected_group
-    )
+    logger.info("Ownership configured: %s:%s", expected_owner, expected_group)
 
-    logger.info(
-        "Permissions configured: %s",
-        format_mode(expected_mode)
-    )
+    logger.info("Permissions configured: %s", format_mode(expected_mode))
 
     return True
 
@@ -544,23 +376,14 @@ def get_group_by_name(name: str):
         return None
 
 
-def configure_directories(
-    dry_run: bool = False
-) -> bool:
+def configure_directories(dry_run: bool = False) -> bool:
 
-    logger.info(
-        "Creating and configuring ServerGuard directories..."
-    )
+    logger.info("Creating and configuring ServerGuard directories...")
 
     results = []
 
     for name, path in DIRECTORIES.items():
-
-        result = create_directory(
-            name,
-            path,
-            dry_run=dry_run
-        )
+        result = create_directory(name, path, dry_run=dry_run)
 
         results.append(result)
 
@@ -571,6 +394,7 @@ def configure_directories(
 # USER/GROUP VERIFICATION
 # ============================================================
 
+
 def verify_user_group_relationship() -> bool:
 
     user = get_user()
@@ -580,42 +404,25 @@ def verify_user_group_relationship() -> bool:
         return False
 
     if user.pw_gid != group.gr_gid:
-
         logger.error(
-            "Primary group mismatch: user '%s' GID %s; "
-            "expected GID %s.",
-            SERVICE_USER,
-            user.pw_gid,
-            group.gr_gid
+            "Primary group mismatch: user '%s' GID %s; expected GID %s.", SERVICE_USER, user.pw_gid, group.gr_gid
         )
 
         return False
 
     try:
-
-        supplementary_groups = os.getgrouplist(
-            SERVICE_USER,
-            user.pw_gid
-        )
+        supplementary_groups = os.getgrouplist(SERVICE_USER, user.pw_gid)
 
     except OSError as error:
-
-        logger.error(
-            "Cannot inspect supplementary groups: %s",
-            error
-        )
+        logger.error("Cannot inspect supplementary groups: %s", error)
 
         return False
 
     if group.gr_gid not in supplementary_groups:
-        logger.error(
-            "Service group is missing from the user's group list."
-        )
+        logger.error("Service group is missing from the user's group list.")
         return False
 
-    logger.info(
-        "User/group relationship verified."
-    )
+    logger.info("User/group relationship verified.")
 
     return True
 
@@ -624,10 +431,8 @@ def verify_user_group_relationship() -> bool:
 # DIRECTORY VERIFICATION
 # ============================================================
 
-def inspect_directory(
-    name: str,
-    path: Path
-) -> Dict[str, Any]:
+
+def inspect_directory(name: str, path: Path) -> Dict[str, Any]:
 
     result = {
         "name": name,
@@ -642,29 +447,17 @@ def inspect_directory(
     }
 
     if not path.exists():
-
-        logger.error(
-            "Directory does not exist: %s",
-            path
-        )
+        logger.error("Directory does not exist: %s", path)
 
         return result
 
     if path.is_symlink():
-
-        logger.error(
-            "Directory is a symbolic link: %s",
-            path
-        )
+        logger.error("Directory is a symbolic link: %s", path)
 
         return result
 
     if not path.is_dir():
-
-        logger.error(
-            "Path is not a directory: %s",
-            path
-        )
+        logger.error("Path is not a directory: %s", path)
 
         return result
 
@@ -672,12 +465,7 @@ def inspect_directory(
         st = path.stat()
 
     except OSError as error:
-
-        logger.error(
-            "Cannot inspect directory %s: %s",
-            path,
-            error
-        )
+        logger.error("Cannot inspect directory %s: %s", path, error)
 
         return result
 
@@ -688,71 +476,43 @@ def inspect_directory(
     expected_owner, expected_group = EXPECTED_OWNERSHIP[name]
     expected_mode = format_mode(EXPECTED_MODES[name])
 
-    result.update({
-        "exists": True,
-        "is_directory": True,
-        "owner": owner,
-        "group": group,
-        "mode": mode,
-        "ownership_ok": (
-            owner == expected_owner
-            and group == expected_group
-        ),
-        "mode_ok": mode == expected_mode,
-    })
-
-    logger.info(
-        "Directory: %s",
-        path
+    result.update(
+        {
+            "exists": True,
+            "is_directory": True,
+            "owner": owner,
+            "group": group,
+            "mode": mode,
+            "ownership_ok": (owner == expected_owner and group == expected_group),
+            "mode_ok": mode == expected_mode,
+        }
     )
 
-    logger.info(
-        "  Owner: %s",
-        owner
-    )
+    logger.info("Directory: %s", path)
 
-    logger.info(
-        "  Group: %s",
-        group
-    )
+    logger.info("  Owner: %s", owner)
 
-    logger.info(
-        "  Mode: %s",
-        mode
-    )
+    logger.info("  Group: %s", group)
+
+    logger.info("  Mode: %s", mode)
 
     if not result["ownership_ok"]:
-
-        logger.warning(
-            "Unexpected ownership. Expected %s:%s.",
-            expected_owner,
-            expected_group
-        )
+        logger.warning("Unexpected ownership. Expected %s:%s.", expected_owner, expected_group)
 
     if not result["mode_ok"]:
-
-        logger.warning(
-            "Unexpected permissions. Expected %s.",
-            expected_mode
-        )
+        logger.warning("Unexpected permissions. Expected %s.", expected_mode)
 
     return result
 
 
 def check_directories() -> Dict[str, Dict[str, Any]]:
 
-    logger.info(
-        "Inspecting ServerGuard directories..."
-    )
+    logger.info("Inspecting ServerGuard directories...")
 
     results = {}
 
     for name, path in DIRECTORIES.items():
-
-        results[name] = inspect_directory(
-            name,
-            path
-        )
+        results[name] = inspect_directory(name, path)
 
     return results
 
@@ -761,10 +521,8 @@ def check_directories() -> Dict[str, Dict[str, Any]]:
 # SERVICE USER ACCESS
 # ============================================================
 
-def check_user_access(
-    path: Path,
-    access_type: str
-) -> bool:
+
+def check_user_access(path: Path, access_type: str) -> bool:
 
     access_flags = {
         "read": "-r",
@@ -775,31 +533,16 @@ def check_user_access(
     flag = access_flags.get(access_type)
 
     if flag is None:
-        raise ValueError(
-            "Unsupported access type: {}".format(
-                access_type
-            )
-        )
+        raise ValueError("Unsupported access type: {}".format(access_type))
 
-    result = run_command([
-        "runuser",
-        "-u",
-        SERVICE_USER,
-        "--",
-        "test",
-        flag,
-        str(path)
-    ])
+    result = run_command(["runuser", "-u", SERVICE_USER, "--", "test", flag, str(path)])
 
     return result.returncode == 0
 
 
 def check_service_access() -> bool:
 
-    logger.info(
-        "Checking access as '%s'...",
-        SERVICE_USER
-    )
+    logger.info("Checking access as '%s'...", SERVICE_USER)
 
     required_access = {
         "application": ("read", "execute"),
@@ -810,61 +553,32 @@ def check_service_access() -> bool:
     all_ok = True
 
     for directory_name, access_types in required_access.items():
-
         path = DIRECTORIES[directory_name]
 
         if not path.is_dir():
-
-            logger.error(
-                "Cannot check access: %s is unavailable.",
-                path
-            )
+            logger.error("Cannot check access: %s is unavailable.", path)
 
             all_ok = False
             continue
 
         for access_type in access_types:
-
-            if check_user_access(
-                path,
-                access_type
-            ):
-
-                logger.info(
-                    "%s: %s access OK.",
-                    directory_name,
-                    access_type
-                )
+            if check_user_access(path, access_type):
+                logger.info("%s: %s access OK.", directory_name, access_type)
 
             else:
-
-                logger.error(
-                    "%s: missing %s access for '%s'.",
-                    directory_name,
-                    access_type,
-                    SERVICE_USER
-                )
+                logger.error("%s: missing %s access for '%s'.", directory_name, access_type, SERVICE_USER)
 
                 all_ok = False
 
     log_directory = DIRECTORIES["logs"]
 
     if log_directory.is_dir():
-
-        if check_user_access(
-            log_directory,
-            "write"
-        ):
-
-            logger.info(
-                "Log directory: write access OK."
-            )
+        if check_user_access(log_directory, "write"):
+            logger.info("Log directory: write access OK.")
 
         else:
-
             logger.warning(
-                "Service user cannot write to log directory. "
-                "This may be intentional if logging uses journald."
+                "Service user cannot write to log directory. This may be intentional if logging uses journald."
             )
 
     return all_ok
@@ -874,85 +588,58 @@ def check_service_access() -> bool:
 # SYSTEMD CHECK
 # ============================================================
 
+
 def check_systemd_service() -> bool:
 
-    logger.info(
-        "Checking systemd service configuration..."
+    logger.info("Checking systemd service configuration...")
+
+    result = run_command(
+        [
+            "systemctl",
+            "show",
+            SERVICE_NAME,
+            "--property=LoadState",
+            "--property=User",
+            "--property=Group",
+        ]
     )
 
-    result = run_command([
-        "systemctl",
-        "show",
-        SERVICE_NAME,
-        "--property=LoadState",
-        "--property=User",
-        "--property=Group",
-    ])
-
     if result.returncode != 0:
-
-        logger.warning(
-            "Cannot inspect systemd service: %s",
-            result.stderr.strip()
-        )
+        logger.warning("Cannot inspect systemd service: %s", result.stderr.strip())
 
         return False
 
     properties = {}
 
     for line in result.stdout.splitlines():
-
         if "=" in line:
-
-            key, value = line.split(
-                "=",
-                1
-            )
+            key, value = line.split("=", 1)
 
             properties[key] = value
 
     if properties.get("LoadState") != "loaded":
-
-        logger.warning(
-            "Systemd service is not loaded."
-        )
+        logger.warning("Systemd service is not loaded.")
 
         return False
 
     service_user = properties.get("User", "")
     service_group = properties.get("Group", "")
 
-    logger.info(
-        "Service User: %s",
-        service_user or "(default)"
-    )
+    logger.info("Service User: %s", service_user or "(default)")
 
-    logger.info(
-        "Service Group: %s",
-        service_group or "(default)"
-    )
+    logger.info("Service Group: %s", service_group or "(default)")
 
     if service_user != SERVICE_USER:
-
-        logger.warning(
-            "Unexpected systemd User. Expected '%s'.",
-            SERVICE_USER
-        )
+        logger.warning("Unexpected systemd User. Expected '%s'.", SERVICE_USER)
 
         return False
 
     if service_group != SERVICE_GROUP:
-
-        logger.warning(
-            "Unexpected systemd Group. Expected '%s'.",
-            SERVICE_GROUP
-        )
+        logger.warning("Unexpected systemd Group. Expected '%s'.", SERVICE_GROUP)
 
         return False
 
-    logger.info(
-        "Systemd service account configuration is correct."
-    )
+    logger.info("Systemd service account configuration is correct.")
 
     return True
 
@@ -961,11 +648,8 @@ def check_systemd_service() -> bool:
 # SUMMARY
 # ============================================================
 
-def print_summary(
-    passed: int,
-    failed: int,
-    warnings: int
-) -> None:
+
+def print_summary(passed: int, failed: int, warnings: int) -> None:
 
     logger.info("=" * 60)
     logger.info("USER SETUP SUMMARY")
@@ -976,25 +660,14 @@ def print_summary(
     logger.info("Warnings: %s", warnings)
 
     if failed == 0:
-
         if warnings:
-
-            logger.warning(
-                "USER SETUP COMPLETED WITH %s WARNING(S).",
-                warnings
-            )
+            logger.warning("USER SETUP COMPLETED WITH %s WARNING(S).", warnings)
 
         else:
-
-            logger.info(
-                "USER SETUP COMPLETED SUCCESSFULLY."
-            )
+            logger.info("USER SETUP COMPLETED SUCCESSFULLY.")
 
     else:
-
-        logger.error(
-            "USER SETUP FAILED."
-        )
+        logger.error("USER SETUP FAILED.")
 
     logger.info("=" * 60)
 
@@ -1003,15 +676,13 @@ def print_summary(
 # VERIFY MODE
 # ============================================================
 
+
 def execute_verify() -> bool:
 
     setup_logger()
 
     logger.info("=" * 60)
-    logger.info(
-        "%s - USER CONFIGURATION VERIFICATION",
-        APP_NAME
-    )
+    logger.info("%s - USER CONFIGURATION VERIFICATION", APP_NAME)
     logger.info("Version: %s", VERSION)
     logger.info("MODE: READ-ONLY")
     logger.info("=" * 60)
@@ -1021,10 +692,7 @@ def execute_verify() -> bool:
     warnings = 0
 
     if not is_root():
-
-        logger.error(
-            "Verification must be executed as root."
-        )
+        logger.error("Verification must be executed as root.")
 
         return False
 
@@ -1051,11 +719,7 @@ def execute_verify() -> bool:
 
     directory_results = check_directories()
 
-    directories_ok = all(
-        result["exists"]
-        and result["is_directory"]
-        for result in directory_results.values()
-    )
+    directories_ok = all(result["exists"] and result["is_directory"] for result in directory_results.values())
 
     if directories_ok:
         passed += 1
@@ -1063,7 +727,6 @@ def execute_verify() -> bool:
         failed += 1
 
     for result in directory_results.values():
-
         if not result["exists"]:
             continue
 
@@ -1074,24 +737,18 @@ def execute_verify() -> bool:
             warnings += 1
 
     if get_user() is not None:
-
         if check_service_access():
             passed += 1
         else:
             failed += 1
 
     else:
-
         failed += 1
 
     if not check_systemd_service():
         warnings += 1
 
-    print_summary(
-        passed,
-        failed,
-        warnings
-    )
+    print_summary(passed, failed, warnings)
 
     return failed == 0
 
@@ -1100,17 +757,13 @@ def execute_verify() -> bool:
 # SETUP MODE
 # ============================================================
 
-def execute_setup(
-    dry_run: bool = False
-) -> bool:
+
+def execute_setup(dry_run: bool = False) -> bool:
 
     setup_logger()
 
     logger.info("=" * 60)
-    logger.info(
-        "%s - USER AND DIRECTORY SETUP",
-        APP_NAME
-    )
+    logger.info("%s - USER AND DIRECTORY SETUP", APP_NAME)
     logger.info("Version: %s", VERSION)
 
     if dry_run:
@@ -1121,10 +774,7 @@ def execute_setup(
     logger.info("=" * 60)
 
     if not is_root():
-
-        logger.error(
-            "This module must be executed as root."
-        )
+        logger.error("This module must be executed as root.")
 
         return False
 
@@ -1136,58 +786,39 @@ def execute_setup(
     # 1. GROUP
     # --------------------------------------------------------
 
-    if create_service_group(
-        dry_run=dry_run
-    ):
+    if create_service_group(dry_run=dry_run):
         passed += 1
     else:
         failed += 1
 
     if failed:
-        print_summary(
-            passed,
-            failed,
-            warnings
-        )
+        print_summary(passed, failed, warnings)
         return False
 
     # --------------------------------------------------------
     # 2. USER
     # --------------------------------------------------------
 
-    if create_service_user(
-        dry_run=dry_run
-    ):
+    if create_service_user(dry_run=dry_run):
         passed += 1
     else:
         failed += 1
 
     if failed:
-        print_summary(
-            passed,
-            failed,
-            warnings
-        )
+        print_summary(passed, failed, warnings)
         return False
 
     # --------------------------------------------------------
     # 3. DIRECTORIES
     # --------------------------------------------------------
 
-    if configure_directories(
-        dry_run=dry_run
-    ):
+    if configure_directories(dry_run=dry_run):
         passed += 1
     else:
         failed += 1
 
     if failed:
-
-        print_summary(
-            passed,
-            failed,
-            warnings
-        )
+        print_summary(passed, failed, warnings)
 
         return False
 
@@ -1196,16 +827,9 @@ def execute_setup(
     # --------------------------------------------------------
 
     if dry_run:
+        logger.info("Dry-run completed. No system changes were made.")
 
-        logger.info(
-            "Dry-run completed. No system changes were made."
-        )
-
-        print_summary(
-            passed,
-            failed,
-            warnings
-        )
+        print_summary(passed, failed, warnings)
 
         return True
 
@@ -1217,10 +841,7 @@ def execute_setup(
     directory_results = check_directories()
 
     directories_ok = all(
-        result["exists"]
-        and result["is_directory"]
-        and result["ownership_ok"]
-        and result["mode_ok"]
+        result["exists"] and result["is_directory"] and result["ownership_ok"] and result["mode_ok"]
         for result in directory_results.values()
     )
 
@@ -1241,27 +862,16 @@ def execute_setup(
     else:
         warnings += 1
 
-        logger.warning(
-            "Systemd service is not ready yet. "
-            "This is acceptable during initial VPS preparation."
-        )
+        logger.warning("Systemd service is not ready yet. This is acceptable during initial VPS preparation.")
 
     # --------------------------------------------------------
     # FINAL SUMMARY
     # --------------------------------------------------------
 
-    print_summary(
-        passed,
-        failed,
-        warnings
-    )
+    print_summary(passed, failed, warnings)
 
     if failed == 0:
-
-        logger.info(
-            "ServerGuard service account and directory "
-            "preparation completed."
-        )
+        logger.info("ServerGuard service account and directory preparation completed.")
 
     return failed == 0
 
@@ -1270,21 +880,15 @@ def execute_setup(
 # PUBLIC ENTRY POINTS
 # ============================================================
 
+
 def run(options: Optional[Any] = None) -> bool:
 
     dry_run = False
 
     if options is not None:
+        dry_run = getattr(options, "dry_run", False)
 
-        dry_run = getattr(
-            options,
-            "dry_run",
-            False
-        )
-
-    return execute_setup(
-        dry_run=dry_run
-    )
+    return execute_setup(dry_run=dry_run)
 
 
 def run_verify() -> bool:
@@ -1295,31 +899,14 @@ def run_verify() -> bool:
 # STANDALONE
 # ============================================================
 
+
 def main() -> int:
 
-    parser = argparse.ArgumentParser(
-        description=(
-            "ServerGuard Central user, group "
-            "and directory provisioning"
-        )
-    )
+    parser = argparse.ArgumentParser(description=("ServerGuard Central user, group and directory provisioning"))
 
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help=(
-            "Show planned changes without "
-            "modifying the system"
-        )
-    )
+    parser.add_argument("--dry-run", action="store_true", help=("Show planned changes without modifying the system"))
 
-    parser.add_argument(
-        "--verify",
-        action="store_true",
-        help=(
-            "Perform read-only configuration verification"
-        )
-    )
+    parser.add_argument("--verify", action="store_true", help=("Perform read-only configuration verification"))
 
     args = parser.parse_args()
 

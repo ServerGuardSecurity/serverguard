@@ -29,8 +29,7 @@ def main(arguments: list[str]) -> int:
     switches = Switches()
     if options.command in ("enable", "disable"):
         if options.name not in titles:
-            print(f"Unknown module: {options.name}\nAvailable: {', '.join(sorted(titles))}",
-                  file=sys.stderr)
+            print(f"Unknown module: {options.name}\nAvailable: {', '.join(sorted(titles))}", file=sys.stderr)
             return 2
         try:
             switches.update({options.name: options.command == "enable"})

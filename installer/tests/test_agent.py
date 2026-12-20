@@ -1,6 +1,6 @@
 """Agent tests. Linux only, no root needed:
 
-    cd installer && python3 -m unittest discover -s tests -t .
+cd installer && python3 -m unittest discover -s tests -t .
 """
 
 import base64
@@ -78,15 +78,18 @@ class AgentTest(unittest.TestCase):
         self.journal = []
         self.positions = []
         for target, name, value in (
-                (storage, "CONFIG_DIRECTORY", self.root / "etc"),
-                (storage, "STATE_DIRECTORY", self.root / "var"),
-                (users, "collect", lambda: dict(self.accounts)),
-                (ssh_logins, "read_journal", self.read_journal)):
+            (storage, "CONFIG_DIRECTORY", self.root / "etc"),
+            (storage, "STATE_DIRECTORY", self.root / "var"),
+            (users, "collect", lambda: dict(self.accounts)),
+            (ssh_logins, "read_journal", self.read_journal),
+        ):
             patch = mock.patch.object(target, name, value)
             patch.start()
             self.addCleanup(patch.stop)
-        storage.write_json(storage.config_path(), {
-            "central_api_url": self.url, "certificate_sha256": self.pin, "agent_token": "t" * 48})
+        storage.write_json(
+            storage.config_path(),
+            {"central_api_url": self.url, "certificate_sha256": self.pin, "agent_token": "t" * 48},
+        )
         self.log = io.StringIO()
         redirect = contextlib.redirect_stderr(self.log)
         redirect.__enter__()
@@ -107,8 +110,12 @@ class AgentTest(unittest.TestCase):
         return [path for path, _ in self.server.requests]
 
     def sent_events(self):
-        return [event["event_type"] for path, body in self.server.requests
-                if path == "security-events" for event in body["events"]]
+        return [
+            event["event_type"]
+            for path, body in self.server.requests
+            if path == "security-events"
+            for event in body["events"]
+        ]
 
     def switch(self, command, name):
         with contextlib.redirect_stdout(io.StringIO()) as output:
@@ -118,14 +125,25 @@ class AgentTest(unittest.TestCase):
     def test_discovers_modules_and_options(self):
         with contextlib.redirect_stdout(io.StringIO()) as output:
             cli.main(["modules"])
-        self.assertEqual([line.split()[0] for line in output.getvalue().splitlines()], [
-            "connections", "security", "security.ssh_keys", "security.ssh_logins",
-            "security.ssh_logins.failed", "security.ssh_logins.successful",
-            "security.users", "telemetry"])
+        self.assertEqual(
+            [line.split()[0] for line in output.getvalue().splitlines()],
+            [
+                "connections",
+                "security",
+                "security.ssh_keys",
+                "security.ssh_logins",
+                "security.ssh_logins.failed",
+                "security.ssh_logins.successful",
+                "security.users",
+                "telemetry",
+            ],
+        )
 
     def test_enrollment_saves_agent_token(self):
-        storage.write_json(storage.config_path(), {
-            "central_api_url": self.url, "certificate_sha256": self.pin, "enrollment_token": "e" * 43})
+        storage.write_json(
+            storage.config_path(),
+            {"central_api_url": self.url, "certificate_sha256": self.pin, "enrollment_token": "e" * 43},
+        )
         Central().enroll_if_needed()
         saved = storage.read_json(storage.config_path())
         self.assertEqual(saved["agent_token"], "t" * 48)
@@ -160,12 +178,15 @@ class AgentTest(unittest.TestCase):
     def test_login_options_are_independent(self):
         runner = self.runner()
         self.tick(runner)
-        both = [entry("Accepted password for root from 10.0.0.1 port 5 ssh2", "a"),
-                entry("Failed password for root from 10.0.0.2 port 6 ssh2", "b", 2_000_000)]
+        both = [
+            entry("Accepted password for root from 10.0.0.1 port 5 ssh2", "a"),
+            entry("Failed password for root from 10.0.0.2 port 6 ssh2", "b", 2_000_000),
+        ]
         for disabled, expected in (
-                (None, ["ssh_login_success", "ssh_login_failed"]),
-                ("security.ssh_logins.successful", ["ssh_login_failed"]),
-                ("security.ssh_logins.failed", ["ssh_login_success"])):
+            (None, ["ssh_login_success", "ssh_login_failed"]),
+            ("security.ssh_logins.successful", ["ssh_login_failed"]),
+            ("security.ssh_logins.failed", ["ssh_login_success"]),
+        ):
             with self.subTest(disabled=disabled):
                 if disabled:
                     self.switch("disable", disabled)
@@ -207,8 +228,14 @@ class AgentTest(unittest.TestCase):
 
     def test_applies_and_confirms_changes_from_central(self):
         runner = self.runner()
-        self.server.configuration = [{"version": 7, "security_scan_interval": 1, "interval_seconds": 60,
-                                      "modules": {"security.users": False, "no.such": False, "telemetry": "x"}}]
+        self.server.configuration = [
+            {
+                "version": 7,
+                "security_scan_interval": 1,
+                "interval_seconds": 60,
+                "modules": {"security.users": False, "no.such": False, "telemetry": "x"},
+            }
+        ]
         self.tick(runner)
         first, confirmation = [body["state"] for path, body in self.server.requests if path == "heartbeat"]
         self.assertEqual((first["configuration_version"], confirmation["configuration_version"]), (0, 7))
@@ -224,14 +251,21 @@ class AgentTest(unittest.TestCase):
 
         def check(runner):
             self.tick(runner)
-            reports.append([{r["id"]: r["ok"] for r in body["results"]}
-                            for path, body in self.server.requests if path == "connections"])
+            reports.append(
+                [
+                    {r["id"]: r["ok"] for r in body["results"]}
+                    for path, body in self.server.requests
+                    if path == "connections"
+                ]
+            )
 
         with mock.patch.object(connections, "ping", lambda addresses: [answers[a] for a in addresses]):
             runner = self.runner()
             check(runner)  # nothing assigned
-            self.server.watch = {"interval": 30, "targets": [{"id": "a", "address": "10.0.0.1"},
-                                                             {"id": "b", "address": "10.0.0.2"}]}
+            self.server.watch = {
+                "interval": 30,
+                "targets": [{"id": "a", "address": "10.0.0.1"}, {"id": "b", "address": "10.0.0.2"}],
+            }
             for _ in range(4):  # the list arrives; first failure; second failure; no change
                 check(runner)
             answers["10.0.0.1"] = False
@@ -246,8 +280,22 @@ class AgentTest(unittest.TestCase):
             self.server.watch = {"interval": 30, "targets": [{"id": "b", "address": "10.0.0.2"}]}
             check(runner)
             check(runner)
-        self.assertEqual(reports, [[], [], [{"a": True}], [{"a": True, "b": False}], [], [], [],
-                                   [{"a": True, "b": True}], [{"a": True, "b": True}], [], [{"b": True}]])
+        self.assertEqual(
+            reports,
+            [
+                [],
+                [],
+                [{"a": True}],
+                [{"a": True, "b": False}],
+                [],
+                [],
+                [],
+                [{"a": True, "b": True}],
+                [{"a": True, "b": True}],
+                [],
+                [{"b": True}],
+            ],
+        )
 
     def test_only_plain_addresses_are_pinged(self):
         self.server.watch = {"interval": 30, "targets": [{"id": "a", "address": "-f 10.0.0.1"}]}
@@ -287,8 +335,10 @@ class AgentTest(unittest.TestCase):
         self.assertFalse(storage.switches_path().exists())
 
     def test_old_state_is_migrated(self):
-        storage.write_json(storage.state_path("security-state"), {
-            "users": {}, "ssh_keys": {}, "pending_events": [{"event_type": "old"}]})
+        storage.write_json(
+            storage.state_path("security-state"),
+            {"users": {}, "ssh_keys": {}, "pending_events": [{"event_type": "old"}]},
+        )
         self.tick(self.runner())
         self.assertEqual(self.sent_events(), ["old", "user_created"])
         self.assertFalse(storage.state_path("security-state").exists())
@@ -299,8 +349,9 @@ class SshKeysTest(unittest.TestCase):
         key = base64.b64encode(b"key").decode()
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "authorized_keys"
-            path.write_bytes(b"# comment\n\xff\xfe\nfrom=\"10.0.0.1\" ssh-ed25519 "
-                             + key.encode() + b" me\nssh-rsa not-base64!\n")
+            path.write_bytes(
+                b'# comment\n\xff\xfe\nfrom="10.0.0.1" ssh-ed25519 ' + key.encode() + b" me\nssh-rsa not-base64!\n"
+            )
             keys = ssh_keys.parse(path, "root")
         self.assertEqual([(k["key_type"], k["line"]) for k in keys.values()], [("ssh-ed25519", 3)])
         self.assertEqual([e[0] for e in ssh_keys.compare({}, keys)], ["ssh_key_added"])
@@ -309,19 +360,25 @@ class SshKeysTest(unittest.TestCase):
 
 class SshLoginsTest(unittest.TestCase):
     def test_failures_are_grouped_by_address(self):
-        _, failed = ssh_logins.parse([
-            entry("Failed password for root from 10.0.0.2 port 6 ssh2"),
-            entry("Failed password for invalid user admin from 10.0.0.2 port 7 ssh2"),
-            entry("Connection closed by invalid user admin 10.0.0.2 port 7 [preauth]"),
-            entry("Connection closed by authenticating user root 10.0.0.3 port 9 [preauth]"),
-            entry("Server listening on 0.0.0.0 port 22.")])
-        self.assertEqual([(f["source_ip"], f["attempts"], f["usernames"]) for f in failed],
-                         [("10.0.0.2", 2, ["root", "admin"]), ("10.0.0.3", 1, ["root"])])
+        _, failed = ssh_logins.parse(
+            [
+                entry("Failed password for root from 10.0.0.2 port 6 ssh2"),
+                entry("Failed password for invalid user admin from 10.0.0.2 port 7 ssh2"),
+                entry("Connection closed by invalid user admin 10.0.0.2 port 7 [preauth]"),
+                entry("Connection closed by authenticating user root 10.0.0.3 port 9 [preauth]"),
+                entry("Server listening on 0.0.0.0 port 22."),
+            ]
+        )
+        self.assertEqual(
+            [(f["source_ip"], f["attempts"], f["usernames"]) for f in failed],
+            [("10.0.0.2", 2, ["root", "admin"]), ("10.0.0.3", 1, ["root"])],
+        )
 
     def test_username_cannot_spoof_the_address(self):
         spoof = "x from 1.1.1.1 port 1 ssh2"
-        successful, failed = ssh_logins.parse([
-            entry(f"Failed password for invalid user {spoof} from 10.0.0.2 port 6 ssh2")])
+        successful, failed = ssh_logins.parse(
+            [entry(f"Failed password for invalid user {spoof} from 10.0.0.2 port 6 ssh2")]
+        )
         self.assertEqual(successful, [])
         self.assertEqual(failed[0]["source_ip"], "10.0.0.2")
 

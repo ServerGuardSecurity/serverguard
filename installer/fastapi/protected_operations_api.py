@@ -56,16 +56,35 @@ def _time(value) -> float | None:
 
 
 def describe(row: tuple[Any, ...]) -> dict[str, Any]:
-    return {"id": str(row[0]), "action": row[1], "policy": row[2], "level": row[3], "status": row[4],
-            "object_type": row[5], "object_id": str(row[6]), "object_name": row[7], "object_count": row[8],
-            "include_children": row[9], "reason": row[10], "initiator": row[11], "created_at": _time(row[12]),
-            "approve_before": _time(row[13]), "execute_after": _time(row[14]), "execute_before": _time(row[15]),
-            "finished_at": _time(row[16]), "error": row[17], "needs_second": row[18],
-            "needs_key": row[22], "own": row[21], "can_cancel": row[4] in ("PENDING_APPROVAL", "WAITING")}
+    return {
+        "id": str(row[0]),
+        "action": row[1],
+        "policy": row[2],
+        "level": row[3],
+        "status": row[4],
+        "object_type": row[5],
+        "object_id": str(row[6]),
+        "object_name": row[7],
+        "object_count": row[8],
+        "include_children": row[9],
+        "reason": row[10],
+        "initiator": row[11],
+        "created_at": _time(row[12]),
+        "approve_before": _time(row[13]),
+        "execute_after": _time(row[14]),
+        "execute_before": _time(row[15]),
+        "finished_at": _time(row[16]),
+        "error": row[17],
+        "needs_second": row[18],
+        "needs_key": row[22],
+        "own": row[21],
+        "can_cancel": row[4] in ("PENDING_APPROVAL", "WAITING"),
+    }
 
 
-def register_protected_operation_routes(app: FastAPI, *, get_database_connection: Callable[[], Any],
-                                        verify_token: Callable[[str | None], Any]) -> OperationWorker:
+def register_protected_operation_routes(
+    app: FastAPI, *, get_database_connection: Callable[[], Any], verify_token: Callable[[str | None], Any]
+) -> OperationWorker:
     worker = OperationWorker(get_database_connection)
     app.on_event("startup")(worker.start)
     app.on_event("shutdown")(worker.stopping.set)
@@ -74,8 +93,9 @@ def register_protected_operation_routes(app: FastAPI, *, get_database_connection
         return run_request(get_database_connection, verify_token(authorization), action)
 
     def load_preview(cur, payload: dict[str, Any], data: OperationTarget) -> dict[str, Any]:
-        cur.execute("SELECT sg_operation_preview(%s,%s,%s,%s)",
-                    (payload["sid"], data.action, data.object_type, data.object_id))
+        cur.execute(
+            "SELECT sg_operation_preview(%s,%s,%s,%s)", (payload["sid"], data.action, data.object_type, data.object_id)
+        )
         plan = cur.fetchone()[0]
         if not central_allows(cur, int(payload["sub"]), data.object_type, plan["target"]):
             raise LookupError
@@ -88,52 +108,93 @@ def register_protected_operation_routes(app: FastAPI, *, get_database_connection
             for internal in ("actor", "target", "organization"):
                 plan.pop(internal)
             return {"preview": plan}
+
         return answer(authorization, action)
 
     @app.post("/api/v1/operations")
     def create(data: OperationRequest, authorization: str | None = Header(default=None)):
         def action(cur, payload):
             load_preview(cur, payload, data)
-            cur.execute("SELECT sg_operation_create(%s,%s,%s,%s,%s,%s,%s)",
-                        (payload["sid"], data.action, data.object_type, data.object_id,
-                         data.reason.replace("\x00", ""), data.include_children, data.snapshot_hash))
+            cur.execute(
+                "SELECT sg_operation_create(%s,%s,%s,%s,%s,%s,%s)",
+                (
+                    payload["sid"],
+                    data.action,
+                    data.object_type,
+                    data.object_id,
+                    data.reason.replace("\x00", ""),
+                    data.include_children,
+                    data.snapshot_hash,
+                ),
+            )
             return {"operation": load(cur, payload, cur.fetchone()[0])}
+
         return answer(authorization, action)
 
     def load(cur, payload: dict[str, Any], operation: UUID) -> dict[str, Any]:
-        cur.execute(f"""SELECT {COLUMNS} FROM protected_operations o JOIN users i ON i.id=o.initiator_id
+        cur.execute(
+            f"""SELECT {COLUMNS} FROM protected_operations o JOIN users i ON i.id=o.initiator_id
                         JOIN operation_policies p ON p.action=o.policy
-                        WHERE o.public_id=%(id)s AND {VISIBLE}""", {"id": operation, "user": int(payload["sub"])})
+                        WHERE o.public_id=%(id)s AND {VISIBLE}""",
+            {"id": operation, "user": int(payload["sub"])},
+        )
         row = cur.fetchone()
         if row is None:
             raise LookupError
-        cur.execute("""SELECT a.part, u.username, a.method, k.public_id, k.label, a.approved_at FROM operation_approvals a
+        cur.execute(
+            """SELECT a.part, u.username, a.method, k.public_id, k.label, a.approved_at FROM operation_approvals a
                        JOIN users u ON u.id=a.user_id LEFT JOIN security_keys k ON k.id=a.key_id
-                       WHERE a.operation_id=%s ORDER BY a.id""", (row[20],))
-        approvals = [{"part": part, "username": name, "method": method, "key_id": str(key) if key else None,
-                      "key_label": label, "approved_at": _time(at)}
-                     for part, name, method, key, label, at in cur.fetchall()]
-        cur.execute("""SELECT h.event, u.username, h.details, h.occurred_at FROM operation_history h
-                       LEFT JOIN users u ON u.id=h.actor_user_id WHERE h.operation_id=%s ORDER BY h.id""", (row[20],))
+                       WHERE a.operation_id=%s ORDER BY a.id""",
+            (row[20],),
+        )
+        approvals = [
+            {
+                "part": part,
+                "username": name,
+                "method": method,
+                "key_id": str(key) if key else None,
+                "key_label": label,
+                "approved_at": _time(at),
+            }
+            for part, name, method, key, label, at in cur.fetchall()
+        ]
+        cur.execute(
+            """SELECT h.event, u.username, h.details, h.occurred_at FROM operation_history h
+                       LEFT JOIN users u ON u.id=h.actor_user_id WHERE h.operation_id=%s ORDER BY h.id""",
+            (row[20],),
+        )
         shown = ("reason", "part", "method", "error", "execute_after", "purge_after")
-        history = [{"event": event, "username": name, "occurred_at": _time(at),
-                    "details": {key: details[key] for key in shown if key in details}}
-                   for event, name, details, at in cur.fetchall()]
+        history = [
+            {
+                "event": event,
+                "username": name,
+                "occurred_at": _time(at),
+                "details": {key: details[key] for key in shown if key in details},
+            }
+            for event, name, details, at in cur.fetchall()
+        ]
         return {**describe(row), "consequences": row[19], "approvals": approvals, "history": history}
 
     @app.get("/api/v1/operations")
-    def list_operations(open_only: bool = False, limit: int = Query(default=50, ge=1, le=200),
-                        offset: int = Query(default=0, ge=0, le=1_000_000),
-                        authorization: str | None = Header(default=None)):
+    def list_operations(
+        open_only: bool = False,
+        limit: int = Query(default=50, ge=1, le=200),
+        offset: int = Query(default=0, ge=0, le=1_000_000),
+        authorization: str | None = Header(default=None),
+    ):
         def action(cur, payload):
             values = {"user": int(payload["sub"]), "limit": limit, "offset": offset}
             condition = VISIBLE + (" AND o.status IN ('PENDING_APPROVAL','WAITING')" if open_only else "")
             cur.execute(f"SELECT COUNT(*) FROM protected_operations o WHERE {condition}", values)
             total = cur.fetchone()[0]
-            cur.execute(f"""SELECT {COLUMNS} FROM protected_operations o JOIN users i ON i.id=o.initiator_id
+            cur.execute(
+                f"""SELECT {COLUMNS} FROM protected_operations o JOIN users i ON i.id=o.initiator_id
                             JOIN operation_policies p ON p.action=o.policy WHERE {condition}
-                            ORDER BY o.id DESC LIMIT %(limit)s OFFSET %(offset)s""", values)
+                            ORDER BY o.id DESC LIMIT %(limit)s OFFSET %(offset)s""",
+                values,
+            )
             return {"operations": [describe(row) for row in cur.fetchall()], "total": total}
+
         return answer(authorization, action)
 
     @app.get("/api/v1/operations/{operation}")
@@ -142,9 +203,12 @@ def register_protected_operation_routes(app: FastAPI, *, get_database_connection
 
     def end(operation: UUID, status: str, data: EndRequest, authorization: str | None):
         def action(cur, payload):
-            cur.execute("SELECT sg_operation_close(%s,%s,%s,%s)",
-                        (payload["sid"], operation, status, data.reason.replace("\x00", "")))
+            cur.execute(
+                "SELECT sg_operation_close(%s,%s,%s,%s)",
+                (payload["sid"], operation, status, data.reason.replace("\x00", "")),
+            )
             return {"operation": load(cur, payload, operation)}
+
         return answer(authorization, action)
 
     @app.post("/api/v1/operations/{operation}/cancel")

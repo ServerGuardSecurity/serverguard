@@ -44,8 +44,7 @@ def certificate_pins(config: dict[str, str]) -> dict[str, str | None]:
         return {"current": None, "next": None}
     current = Path(configured)
     following = Path(configured + NEXT_SUFFIX)
-    return {"current": fingerprint_of(current),
-            "next": fingerprint_of(following) if following.is_file() else None}
+    return {"current": fingerprint_of(current), "next": fingerprint_of(following) if following.is_file() else None}
 
 
 def _load_config() -> dict[str, str]:
@@ -81,11 +80,27 @@ def prepare(certificate: Path, key: Path, days: int) -> None:
     new_key, new_certificate = _next(key), _next(certificate)
     os.close(os.open(new_key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
     try:
-        _openssl("req", "-x509", "-nodes", "-newkey", "rsa:2048", "-days", str(days),
-                 "-keyout", str(new_key), "-out", str(new_certificate), "-subj", "/CN=ServerGuard Central API",
-                 "-addext", f"subjectAltName={addresses}",
-                 "-addext", "keyUsage=critical,digitalSignature,keyEncipherment",
-                 "-addext", "extendedKeyUsage=serverAuth")
+        _openssl(
+            "req",
+            "-x509",
+            "-nodes",
+            "-newkey",
+            "rsa:2048",
+            "-days",
+            str(days),
+            "-keyout",
+            str(new_key),
+            "-out",
+            str(new_certificate),
+            "-subj",
+            "/CN=ServerGuard Central API",
+            "-addext",
+            f"subjectAltName={addresses}",
+            "-addext",
+            "keyUsage=critical,digitalSignature,keyEncipherment",
+            "-addext",
+            "extendedKeyUsage=serverAuth",
+        )
     except Exception:
         new_key.unlink(missing_ok=True)
         new_certificate.unlink(missing_ok=True)

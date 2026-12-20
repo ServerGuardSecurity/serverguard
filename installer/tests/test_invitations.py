@@ -68,10 +68,14 @@ class RegistrationTest(unittest.TestCase):
         app, log = FastAPI(), []
         connection = SimpleNamespace(cursor=lambda: FakeCursor(user, log))
         api.register_admin_management_routes(
-            app, get_database_connection=lambda: contextlib.nullcontext(connection),
+            app,
+            get_database_connection=lambda: contextlib.nullcontext(connection),
             require_super_admin=lambda header: (None, denied) if denied else ({"id": 1, "username": "root"}, None),
-            resolve_access_grants=None, hash_password=lambda password: "hash:" + password,
-            invitation_expiry_options={15, 60}, create_invitation_link=lambda token: "link:" + token)
+            resolve_access_grants=None,
+            hash_password=lambda password: "hash:" + password,
+            invitation_expiry_options={15, 60},
+            create_invitation_link=lambda token: "link:" + token,
+        )
         route = next(r for r in app.routes if getattr(r, "path", "").endswith("/invitation"))
         answer = route.endpoint(PUBLIC_ID, api.InvitationRecreateRequest(expires_in_minutes=minutes), "Bearer x")
         return answer, [sql for sql, _ in log], log

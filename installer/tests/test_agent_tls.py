@@ -39,9 +39,16 @@ class AgentTlsTest(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
 
     def central(self, pin, **values):
-        storage.write_json(storage.config_path(), {
-            "central_api_url": f"https://127.0.0.1:{self.server.server_port}", "agent_token": "secret" * 8,
-            "agent_token_since": int(time.time()), "certificate_sha256": pin, **values})
+        storage.write_json(
+            storage.config_path(),
+            {
+                "central_api_url": f"https://127.0.0.1:{self.server.server_port}",
+                "agent_token": "secret" * 8,
+                "agent_token_since": int(time.time()),
+                "certificate_sha256": pin,
+                **values,
+            },
+        )
         return Central()
 
     def saved(self):
@@ -49,15 +56,19 @@ class AgentTlsTest(unittest.TestCase):
 
     def test_known_certificate_is_accepted(self):
         self.start()
-        with_colons = ":".join(self.pin[i:i + 2] for i in range(0, 64, 2)).upper()
+        with_colons = ":".join(self.pin[i : i + 2] for i in range(0, 64, 2)).upper()
         for pin in (self.pin, with_colons):
             self.central(pin).heartbeat({})
         self.assertEqual(len(self.server.requests), 2)
 
     def test_nothing_is_sent_to_an_unknown_server(self):
         self.start()
-        for pin, old_switch in (("0" * 64, {}), ("0" * 64, {"tls_verify": False}),
-                                ("", {}), ("", {"tls_verify": False})):
+        for pin, old_switch in (
+            ("0" * 64, {}),
+            ("0" * 64, {"tls_verify": False}),
+            ("", {}),
+            ("", {"tls_verify": False}),
+        ):
             with self.subTest(pin=pin, **old_switch), self.assertRaises(OSError) as caught:
                 self.central(pin, **old_switch).heartbeat({})
             self.assertIn("CERTIFICATE_VERIFY_FAILED" if not pin else "unknown fingerprint", str(caught.exception))
@@ -94,8 +105,9 @@ class AgentTlsTest(unittest.TestCase):
         with self.assertRaises(OSError):  # the old connection settings do not fit any more
             central.heartbeat({})
         central.heartbeat({})
-        self.assertEqual((self.saved()["certificate_sha256"], self.saved()["certificate_sha256_next"]),
-                         (following, None))
+        self.assertEqual(
+            (self.saved()["certificate_sha256"], self.saved()["certificate_sha256_next"]), (following, None)
+        )
 
     def test_unannounced_replacement_is_refused(self):
         self.start()

@@ -41,15 +41,22 @@ from notifications import record_event
 MDS_ROOT = Path("/etc/ssl/certs/GlobalSign_Root_CA_-_R3.pem")  # named by the FIDO Alliance
 MDS_HOST = "mds.fidoalliance.org"
 # A model with one of these has a known weakness.
-BAD_STATUS = {"REVOKED", "USER_VERIFICATION_BYPASS", "ATTESTATION_KEY_COMPROMISE", "USER_KEY_REMOTE_COMPROMISE",
-              "USER_KEY_PHYSICAL_COMPROMISE"}
+BAD_STATUS = {
+    "REVOKED",
+    "USER_VERIFICATION_BYPASS",
+    "ATTESTATION_KEY_COMPROMISE",
+    "USER_KEY_REMOTE_COMPROMISE",
+    "USER_KEY_PHYSICAL_COMPROMISE",
+}
 
 
 def read_list(path: Path, root: Path) -> mds3.MetadataBlobPayload:
     """The FIDO list, after checking that the FIDO Alliance signed it."""
     blob = path.read_bytes().strip()
-    chain = [x509.load_der_x509_certificate(base64.b64decode(item))
-             for item in json.loads(websafe_decode(blob.split(b".")[0])).get("x5c", [])]
+    chain = [
+        x509.load_der_x509_certificate(base64.b64decode(item))
+        for item in json.loads(websafe_decode(blob.split(b".")[0])).get("x5c", [])
+    ]
     trusted = x509.load_pem_x509_certificate(root.read_bytes())
     payload = mds3.parse_blob(blob, trusted.public_bytes(Encoding.DER))
     # The library does not look at names and dates, and the root signs many others.
@@ -93,16 +100,20 @@ def allow_model(cur, arguments) -> None:
     if reason:
         raise RuntimeError(f"This model is not allowed: {reason}.")
     name, roots = entry.metadata_statement.description, list(entry.metadata_statement.attestation_root_certificates)
-    cur.execute("""INSERT INTO security_key_models (aaguid, name, roots) VALUES (%s,%s,%s)
+    cur.execute(
+        """INSERT INTO security_key_models (aaguid, name, roots) VALUES (%s,%s,%s)
                    ON CONFLICT (aaguid) DO UPDATE SET name=EXCLUDED.name, roots=EXCLUDED.roots, disabled_at=NULL""",
-                (arguments.aaguid, name[:255], roots))
+        (arguments.aaguid, name[:255], roots),
+    )
     journal(cur, "model_allowed", "Разрешена модель ключей безопасности", arguments.aaguid, name)
     print("Allowed:", name)
 
 
 def disable_model(cur, arguments) -> None:
-    cur.execute("UPDATE security_key_models SET disabled_at=NOW() WHERE aaguid=%s AND disabled_at IS NULL RETURNING name",
-                (arguments.aaguid,))
+    cur.execute(
+        "UPDATE security_key_models SET disabled_at=NOW() WHERE aaguid=%s AND disabled_at IS NULL RETURNING name",
+        (arguments.aaguid,),
+    )
     row = cur.fetchone()
     if row is None:
         raise RuntimeError("This model is not allowed at the moment.")
@@ -112,8 +123,10 @@ def disable_model(cur, arguments) -> None:
 
 def journal(cur, event: str, title: str, aaguid: UUID, name: str) -> None:
     details = {"username": "root", "model": name, "aaguid": str(aaguid)}
-    cur.execute("SELECT sg_audit(NULL,%s,'security_key_model',%s,'success',%s::jsonb)",
-                ("root.security_key_" + event, str(aaguid), json.dumps(details)))
+    cur.execute(
+        "SELECT sg_audit(NULL,%s,'security_key_model',%s,'success',%s::jsonb)",
+        ("root.security_key_" + event, str(aaguid), json.dumps(details)),
+    )
     record_event(cur, "security_key_" + event, "high", title, details=details)
 
 
@@ -166,11 +179,15 @@ def require_keys(cur, arguments) -> None:
         for name, has_key in people:
             if not has_key:
                 print("Without a working key:", name)
-    cur.execute("UPDATE protected_settings SET keys_required=%s WHERE keys_required<>%s RETURNING 1", (required, required))
+    cur.execute(
+        "UPDATE protected_settings SET keys_required=%s WHERE keys_required<>%s RETURNING 1", (required, required)
+    )
     if cur.fetchone():
         event = "security_key_required" if required else "security_key_not_required"
         title = "Ключи безопасности теперь обязательны" if required else "Ключи безопасности больше не обязательны"
-        cur.execute("SELECT sg_audit(NULL,%s,'protected_settings','keys_required','success','{}'::jsonb)", ("root." + event,))
+        cur.execute(
+            "SELECT sg_audit(NULL,%s,'protected_settings','keys_required','success','{}'::jsonb)", ("root." + event,)
+        )
         record_event(cur, event, "high" if required else "critical", title, details={"username": "root"})
     print("Security keys are required." if required else "The password is enough, keys are not required.")
 
@@ -206,13 +223,16 @@ def parse(arguments: list[str] | None = None) -> argparse.Namespace:
         added.set_defaults(action=action)
         return added
 
-    for name, action, text in (("find-model", find_model, "search the FIDO list"),
-                               ("allow-model", allow_model, "allow a model of security keys")):
+    for name, action, text in (
+        ("find-model", find_model, "search the FIDO list"),
+        ("allow-model", allow_model, "allow a model of security keys"),
+    ):
         item = command(name, action, text)
         item.add_argument("--mds", type=Path, required=True, help="the file from https://mds3.fidoalliance.org/")
         item.add_argument("--root", type=Path, default=MDS_ROOT, help="certificate that signs the list")
-        item.add_argument(*(("text",) if action is find_model else ("aaguid",)),
-                          type=str if action is find_model else UUID)
+        item.add_argument(
+            *(("text",) if action is find_model else ("aaguid",)), type=str if action is find_model else UUID
+        )
     command("disable-model", disable_model, "keys of this model stop working").add_argument("aaguid", type=UUID)
     command("models", list_models, "show the allowed models")
     command("keys", list_keys, "show all security keys")
@@ -221,7 +241,9 @@ def parse(arguments: list[str] | None = None) -> argparse.Namespace:
     item.add_argument("--yes", action="store_true", help="the fingerprint was compared already")
     command("appoint", appoint, "make an administrator a Super Administrator").add_argument("username")
     command("verify", verify, "check all stored signatures again")
-    command("require-keys", require_keys, "whether approvals need a security key").add_argument("state", choices=("on", "off"))
+    command("require-keys", require_keys, "whether approvals need a security key").add_argument(
+        "state", choices=("on", "off")
+    )
     return parser.parse_args(arguments)
 
 

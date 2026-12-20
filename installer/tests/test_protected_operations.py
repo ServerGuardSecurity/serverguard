@@ -45,9 +45,13 @@ class ProtectedOperationsTest(CentralTest):
     def infrastructure(self, servers=2):
         """One data center with a network, a group and servers. Returns {type: public id}."""
         with self.connect() as conn:
+
             def insert(table, returning="id, public_id", **values):
-                return conn.execute(f"INSERT INTO {table} ({','.join(values)}) VALUES ({','.join(['%s'] * len(values))}) "
-                                    f"RETURNING {returning}", tuple(values.values())).fetchone()
+                return conn.execute(
+                    f"INSERT INTO {table} ({','.join(values)}) VALUES ({','.join(['%s'] * len(values))}) "
+                    f"RETURNING {returning}",
+                    tuple(values.values()),
+                ).fetchone()
 
             place = {"organization_id": self.organization}
             dc = insert("data_centers", name="DC", **place)
@@ -56,16 +60,28 @@ class ProtectedOperationsTest(CentralTest):
             place["network_zone_id"] = zone[0]
             group = insert("server_groups", name="Group", **place)
             place["server_group_id"] = group[0]
-            created = {"data_center": str(dc[1]), "network_zone": str(zone[1]), "server_group": str(group[1]),
-                       "ids": {"data_center_id": dc[0], "network_zone_id": zone[0], "server_group_id": group[0]},
-                       "tokens": []}
+            created = {
+                "data_center": str(dc[1]),
+                "network_zone": str(zone[1]),
+                "server_group": str(group[1]),
+                "ids": {"data_center_id": dc[0], "network_zone_id": zone[0], "server_group_id": group[0]},
+                "tokens": [],
+            }
             for number in range(servers):
                 server = insert("servers", name=f"s{number}", status="online", **place)
                 token = uuid.uuid4().hex * 2
-                insert("server_agents", "id", server_id=server[0], agent_status="active",
-                       agent_token_hash=hashlib.sha256(token.encode()).hexdigest())
-                conn.execute("""INSERT INTO server_telemetry_history (server_id, collected_at, telemetry)
-                             VALUES (%s,NOW(),'{}')""", (server[0],))
+                insert(
+                    "server_agents",
+                    "id",
+                    server_id=server[0],
+                    agent_status="active",
+                    agent_token_hash=hashlib.sha256(token.encode()).hexdigest(),
+                )
+                conn.execute(
+                    """INSERT INTO server_telemetry_history (server_id, collected_at, telemetry)
+                             VALUES (%s,NOW(),'{}')""",
+                    (server[0],),
+                )
                 created["tokens"].append(token)
                 created.setdefault("server", str(server[1]))
                 created["ids"].setdefault("server_id", server[0])
@@ -75,12 +91,15 @@ class ProtectedOperationsTest(CentralTest):
         values = {"super_admin_since": "2020-01-01", "super_admin_confirmed": True, **columns}
         with self.connect() as conn:
             user = conn.execute(
-                f"""INSERT INTO users (username, email, password_hash, is_super_admin, is_active, status, {','.join(values)})
-                VALUES (%s,%s,%s,TRUE,TRUE,'active',{','.join(['%s'] * len(values))}) RETURNING id, public_id""",
-                (name, name + "@example.com", self.hash, *values.values())).fetchone()
+                f"""INSERT INTO users (username, email, password_hash, is_super_admin, is_active, status, {",".join(values)})
+                VALUES (%s,%s,%s,TRUE,TRUE,'active',{",".join(["%s"] * len(values))}) RETURNING id, public_id""",
+                (name, name + "@example.com", self.hash, *values.values()),
+            ).fetchone()
             if organization:
-                conn.execute("INSERT INTO organization_members (organization_id, user_id) VALUES (%s,%s)",
-                             (self.organization if organization is True else organization, user[0]))
+                conn.execute(
+                    "INSERT INTO organization_members (organization_id, user_id) VALUES (%s,%s)",
+                    (self.organization if organization is True else organization, user[0]),
+                )
         self.users[name] = user
 
     def token(self, name="boss"):
@@ -91,15 +110,27 @@ class ProtectedOperationsTest(CentralTest):
         return super().key(*arguments, **options) if self.KEYS else None
 
     def preview(self, token, kind, public_id, action=ARCHIVE):
-        return self.post(OPERATIONS + "/preview", {"action": action, "object_type": kind, "object_id": public_id}, token=token)
+        return self.post(
+            OPERATIONS + "/preview", {"action": action, "object_type": kind, "object_id": public_id}, token=token
+        )
 
     def ask(self, token, kind, public_id, action=ARCHIVE, **changes):
         shown = self.preview(token, kind, public_id, action)
         if shown.status_code != 200:
             return shown
-        return self.post(OPERATIONS, {
-            "action": action, "object_type": kind, "object_id": public_id, "reason": "Test reason",
-            "include_children": True, "snapshot_hash": shown.json()["preview"]["snapshot_hash"], **changes}, token=token)
+        return self.post(
+            OPERATIONS,
+            {
+                "action": action,
+                "object_type": kind,
+                "object_id": public_id,
+                "reason": "Test reason",
+                "include_children": True,
+                "snapshot_hash": shown.json()["preview"]["snapshot_hash"],
+                **changes,
+            },
+            token=token,
+        )
 
     def operation(self, token, kind, public_id, action=ARCHIVE):
         answer = self.ask(token, kind, public_id, action)
@@ -136,11 +167,16 @@ class ProtectedOperationsTest(CentralTest):
     def wait_over(self, operation, seconds=86401):
         """As if the waiting period had passed."""
         with self.connect() as conn:
-            conn.execute("""UPDATE protected_operations SET execute_after=execute_after - %(s)s * INTERVAL '1 second',
+            conn.execute(
+                """UPDATE protected_operations SET execute_after=execute_after - %(s)s * INTERVAL '1 second',
                          execute_before=execute_before - %(s)s * INTERVAL '1 second' WHERE public_id=%(o)s""",
-                         {"s": seconds, "o": operation})
-            conn.execute("""UPDATE operation_approvals SET approved_at=approved_at - %s * INTERVAL '1 second'
-                         WHERE operation_id=(SELECT id FROM protected_operations WHERE public_id=%s)""", (seconds, operation))
+                {"s": seconds, "o": operation},
+            )
+            conn.execute(
+                """UPDATE operation_approvals SET approved_at=approved_at - %s * INTERVAL '1 second'
+                         WHERE operation_id=(SELECT id FROM protected_operations WHERE public_id=%s)""",
+                (seconds, operation),
+            )
 
     def ready(self, kind, public_id, action=ARCHIVE, name="boss"):
         """An approved HIGH operation whose waiting period is over."""
@@ -151,13 +187,19 @@ class ProtectedOperationsTest(CentralTest):
         return operation
 
     def status(self, operation):
-        return self.scalar("SELECT status || COALESCE(':' || last_error, '') FROM protected_operations WHERE public_id=%s", operation)
+        return self.scalar(
+            "SELECT status || COALESCE(':' || last_error, '') FROM protected_operations WHERE public_id=%s", operation
+        )
 
     def alive(self):
         """Objects that are not archived, without those of the installation."""
-        return tuple(self.scalar(f"SELECT COUNT(*) FROM {table} WHERE deleted_at IS NULL AND name <> ALL(%s)",
-                                 ["Default Data Center", "IT Network"])
-                     for table in ("data_centers", "network_zones", "server_groups", "servers"))
+        return tuple(
+            self.scalar(
+                f"SELECT COUNT(*) FROM {table} WHERE deleted_at IS NULL AND name <> ALL(%s)",
+                ["Default Data Center", "IT Network"],
+            )
+            for table in ("data_centers", "network_zones", "server_groups", "servers")
+        )
 
     # --------------------------------------------- without confirmation: refused
 
@@ -184,35 +226,62 @@ class ProtectedOperationsTest(CentralTest):
         boss, place = self.token(), self.infrastructure()
         self.confirm(boss)
         before, headers = self.alive(), {"Authorization": "Bearer " + boss, "Idempotency-Key": uuid.uuid4().hex}
-        paths = {"servers": "server", "server-groups": "server_group", "networks": "network_zone", "data-centers": "data_center"}
+        paths = {
+            "servers": "server",
+            "server-groups": "server_group",
+            "networks": "network_zone",
+            "data-centers": "data_center",
+        }
         for path, kind in paths.items():
             answer = self.client.delete(f"/api/v1/infrastructure/{path}/{place[kind]}", headers=headers)
             self.assertEqual((answer.status_code, answer.json()["code"]), (403, "protected_operation_required"))
         olga = f"/api/v1/admin/administrators/{self.users['olga'][1]}"
         self.assertEqual(self.client.delete(olga, headers=headers).status_code, 403)
         self.assertEqual(self.post(olga + "/delete", token=boss, key=uuid.uuid4().hex).status_code, 403)
-        self.assertEqual(self.post(olga + "/access", {"access_grants": [{"scope": "global"}]}, token=boss,
-                                   key=uuid.uuid4().hex).json()["code"], "protected_operation_required")
+        self.assertEqual(
+            self.post(
+                olga + "/access", {"access_grants": [{"scope": "global"}]}, token=boss, key=uuid.uuid4().hex
+            ).json()["code"],
+            "protected_operation_required",
+        )
         person = {"first_name": "A", "last_name": "B", "username": "puppet", "email": "p@example.com"}
         for extra in ({"role_code": "super_admin"}, {"role_code": "viewer", "access_grants": [{"scope": "global"}]}):
-            self.assertEqual(self.post("/api/v1/admin/invitations", {**person, **extra}, token=boss,
-                                       key=uuid.uuid4().hex).json()["code"], "protected_operation_required")
+            self.assertEqual(
+                self.post("/api/v1/admin/invitations", {**person, **extra}, token=boss, key=uuid.uuid4().hex).json()[
+                    "code"
+                ],
+                "protected_operation_required",
+            )
         self.assertEqual(self.alive(), before)
         self.assertEqual(self.scalar("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL"), 2)
-        self.assertEqual(self.scalar("SELECT COUNT(*) FROM security_events WHERE event_type='protected_operation_bypass'"), 9)
+        self.assertEqual(
+            self.scalar("SELECT COUNT(*) FROM security_events WHERE event_type='protected_operation_bypass'"), 9
+        )
         self.assertEqual(self.scalar("SELECT COUNT(*) FROM audit_logs WHERE result='denied'"), 9)
 
     def test_limited_invitation_and_access_still_work(self):
         boss, place = self.token(), self.infrastructure()
         self.confirm(boss)
         grants = [{"scope": "server", "target_id": place["server"]}]
-        answer = self.post("/api/v1/admin/invitations", {
-            "first_name": "A", "last_name": "B", "username": "helper", "email": "h@example.com",
-            "role_code": "viewer", "access_grants": grants}, token=boss, key=uuid.uuid4().hex)
+        answer = self.post(
+            "/api/v1/admin/invitations",
+            {
+                "first_name": "A",
+                "last_name": "B",
+                "username": "helper",
+                "email": "h@example.com",
+                "role_code": "viewer",
+                "access_grants": grants,
+            },
+            token=boss,
+            key=uuid.uuid4().hex,
+        )
         self.assertEqual(answer.status_code, 200, answer.text)
         path = f"/api/v1/admin/administrators/{answer.json()['administrator']['public_id']}"
         grants = [{"scope": "data_center", "target_id": place["data_center"]}]
-        self.assertEqual(self.post(path + "/access", {"access_grants": grants}, token=boss, key=uuid.uuid4().hex).status_code, 200)
+        self.assertEqual(
+            self.post(path + "/access", {"access_grants": grants}, token=boss, key=uuid.uuid4().hex).status_code, 200
+        )
         self.assertEqual(self.post(path + "/invitation", {}, token=boss, key=uuid.uuid4().hex).status_code, 200)
 
     # ------------------------------------------------------ asking and approval
@@ -220,13 +289,24 @@ class ProtectedOperationsTest(CentralTest):
     def test_preview_shows_the_consequences(self):
         boss, place = self.token(), self.infrastructure(servers=3)
         first = place["ids"]["server_id"]
-        self.sql("UPDATE servers SET metadata=jsonb_build_object('connection', jsonb_build_object('parent', %s::bigint)) WHERE id=%s",
-                 first, first + 1)
+        self.sql(
+            "UPDATE servers SET metadata=jsonb_build_object('connection', jsonb_build_object('parent', %s::bigint)) WHERE id=%s",
+            first,
+            first + 1,
+        )
         shown = self.preview(boss, "data_center", place["data_center"]).json()["preview"]
-        self.assertEqual((shown["level"], shown["object_count"], shown["wait_seconds"], shown["needs_second"]), ("HIGH", 6, 300, False))
+        self.assertEqual(
+            (shown["level"], shown["object_count"], shown["wait_seconds"], shown["needs_second"]),
+            ("HIGH", 6, 300, False),
+        )
         self.assertEqual((shown["needs_password"], shown["needs_key"]), (True, self.KEYS))
-        self.assertEqual({k: shown["counts"][k] for k in ("network_zone", "server_group", "server", "agent", "controllers", "online_servers")},
-                         {"network_zone": 1, "server_group": 1, "server": 3, "agent": 3, "controllers": 1, "online_servers": 3})
+        self.assertEqual(
+            {
+                k: shown["counts"][k]
+                for k in ("network_zone", "server_group", "server", "agent", "controllers", "online_servers")
+            },
+            {"network_zone": 1, "server_group": 1, "server": 3, "agent": 3, "controllers": 1, "online_servers": 3},
+        )
         self.assertNotIn("target", shown)
         shown = self.preview(boss, "server", place["server"]).json()["preview"]
         self.assertEqual(shown["counts"]["servers_losing_controller"], 1)
@@ -244,9 +324,20 @@ class ProtectedOperationsTest(CentralTest):
         boss, place = self.token(), self.infrastructure(servers=8)  # 11 objects
         answer = self.ask(boss, "data_center", place["data_center"], level="LOW", wait_seconds=0, policy="agent.enroll")
         shown = answer.json()["operation"]
-        self.assertEqual((shown["level"], shown["policy"], shown["needs_second"]), ("CRITICAL", "infrastructure.archive_mass", True))
-        for action in ("organization.archive", "object.move", "archive.purge", "policy.weaken", "agent.revoke", "nonsense"):
-            self.assertEqual(self.ask(boss, "data_center", place["data_center"], action).json()["code"], "unknown_action")
+        self.assertEqual(
+            (shown["level"], shown["policy"], shown["needs_second"]), ("CRITICAL", "infrastructure.archive_mass", True)
+        )
+        for action in (
+            "organization.archive",
+            "object.move",
+            "archive.purge",
+            "policy.weaken",
+            "agent.revoke",
+            "nonsense",
+        ):
+            self.assertEqual(
+                self.ask(boss, "data_center", place["data_center"], action).json()["code"], "unknown_action"
+            )
 
     def test_many_small_requests_become_a_mass_deletion(self):
         self.add_super()
@@ -279,19 +370,36 @@ class ProtectedOperationsTest(CentralTest):
         for role in ("infrastructure_admin", "ot_admin", "security_admin", "operator", "viewer", "auditor"):
             with self.subTest(role):
                 self.sql("UPDATE user_roles SET role_id=(SELECT id FROM roles WHERE code=%s)", role)
-                for kind, public_id, action in (("server", place["server"], ARCHIVE), ("server", str(uuid.uuid4()), ARCHIVE),
-                                                ("administrator", str(self.users["anna"][1]), "administrator.delete")):
+                for kind, public_id, action in (
+                    ("server", place["server"], ARCHIVE),
+                    ("server", str(uuid.uuid4()), ARCHIVE),
+                    ("administrator", str(self.users["anna"][1]), "administrator.delete"),
+                ):
                     refused = self.preview(olga, kind, public_id, action)
                     self.assertEqual((refused.status_code, refused.json()["code"]), (403, "not_permitted"))
-                    refused = self.post(OPERATIONS, {
-                        "action": action, "object_type": kind, "object_id": public_id, "reason": "Test reason",
-                        "include_children": True, "snapshot_hash": "0" * 64}, token=olga)
+                    refused = self.post(
+                        OPERATIONS,
+                        {
+                            "action": action,
+                            "object_type": kind,
+                            "object_id": public_id,
+                            "reason": "Test reason",
+                            "include_children": True,
+                            "snapshot_hash": "0" * 64,
+                        },
+                        token=olga,
+                    )
                     self.assertEqual((refused.status_code, refused.json()["code"]), (403, "not_permitted"))
                 for operation in (own, critical):
                     with self.refused("not_found"):
                         self.approve(olga, operation, key)
                     for end in ("cancel", "reject"):
-                        self.assertEqual(self.post(f"{OPERATIONS}/{operation}/{end}", {"reason": "not mine"}, token=olga).status_code, 404)
+                        self.assertEqual(
+                            self.post(
+                                f"{OPERATIONS}/{operation}/{end}", {"reason": "not mine"}, token=olga
+                            ).status_code,
+                            404,
+                        )
                 self.assertEqual(self.get(OPERATIONS, olga).json()["total"], 0)
         self.assertEqual((self.status(own), self.status(critical)), ("PENDING_APPROVAL", "PENDING_APPROVAL"))
         self.assertEqual(self.scalar("SELECT COUNT(*) FROM operation_approvals"), 1)
@@ -301,10 +409,16 @@ class ProtectedOperationsTest(CentralTest):
         place = self.infrastructure()
         operation = self.operation(self.token(), "server", place["server"])
         self.confirm(self.token("olga"))
-        session = self.scalar("SELECT s.public_id FROM sessions s JOIN users u ON u.id=s.user_id WHERE u.username='olga'")
+        session = self.scalar(
+            "SELECT s.public_id FROM sessions s JOIN users u ON u.id=s.user_id WHERE u.username='olga'"
+        )
         for code, statement, value in (
             ("not_permitted", "SELECT sg_operation_preview(%s,'infrastructure.archive','server',%s)", place["server"]),
-            ("not_permitted", "SELECT sg_operation_create(%s,'infrastructure.archive','server',%s,'Test reason',TRUE,'x')", place["server"]),
+            (
+                "not_permitted",
+                "SELECT sg_operation_create(%s,'infrastructure.archive','server',%s,'Test reason',TRUE,'x')",
+                place["server"],
+            ),
             ("not_permitted", "SELECT sg_agent_revoke_password(%s,%s)", place["server"]),
             ("not_permitted", "SELECT sg_agent_revoke_begin(%s,%s)", place["server"]),
             ("not_found", "SELECT sg_approval_password(%s,%s)", operation),
@@ -335,19 +449,29 @@ class ProtectedOperationsTest(CentralTest):
     def test_critical_is_blocked_without_a_second_super_administrator(self):
         boss, place = self.token(), self.infrastructure(servers=8)
         self.add_super("puppet", super_admin_confirmed=False)  # invited and never confirmed: does not count
-        self.sql("INSERT INTO admin_invitations (user_id, created_by, token_hash, used_at) VALUES (%s,%s,'t',NOW())",
-                 self.users["puppet"][0], self.users["boss"][0])
+        self.sql(
+            "INSERT INTO admin_invitations (user_id, created_by, token_hash, used_at) VALUES (%s,%s,'t',NOW())",
+            self.users["puppet"][0],
+            self.users["boss"][0],
+        )
         self.add_super("disabled")
         self.sql("UPDATE users SET is_active=FALSE WHERE username='disabled'")
         olga = str(self.users["olga"][1])
-        for kind, public_id, action in (("data_center", place["data_center"], ARCHIVE), ("administrator", olga, "administrator.promote_super")):
-            self.assertEqual(self.preview(boss, kind, public_id, action).json()["preview"]["blockers"], ["no_second_super_admin"])
+        for kind, public_id, action in (
+            ("data_center", place["data_center"], ARCHIVE),
+            ("administrator", olga, "administrator.promote_super"),
+        ):
+            self.assertEqual(
+                self.preview(boss, kind, public_id, action).json()["preview"]["blockers"], ["no_second_super_admin"]
+            )
             refused = self.ask(boss, kind, public_id, action)
             self.assertEqual((refused.status_code, refused.json()["code"]), (409, "no_second_super_admin"))
         # The person concerned is no second person either.
         self.add_super()
         anna = str(self.users["anna"][1])
-        self.assertEqual(self.ask(boss, "administrator", anna, "administrator.delete").json()["code"], "no_second_super_admin")
+        self.assertEqual(
+            self.ask(boss, "administrator", anna, "administrator.delete").json()["code"], "no_second_super_admin"
+        )
         self.assertEqual(self.scalar("SELECT COUNT(*) FROM protected_operations"), 0)
         self.assertEqual(self.ask(boss, "data_center", place["data_center"]).status_code, 200)
 
@@ -371,8 +495,13 @@ class ProtectedOperationsTest(CentralTest):
             self.approve(anna, operation, anna_key, confirm=False)
         self.approve(boss, operation, self.key())
         self.assertEqual(self.approve(anna, operation, anna_key), "WAITING")
-        self.assertEqual(self.scalar("SELECT COUNT(DISTINCT s.user_id) FROM operation_approvals a "
-                                     "JOIN sessions s ON s.public_id=a.session_id AND s.user_id=a.user_id"), 2)
+        self.assertEqual(
+            self.scalar(
+                "SELECT COUNT(DISTINCT s.user_id) FROM operation_approvals a "
+                "JOIN sessions s ON s.public_id=a.session_id AND s.user_id=a.user_id"
+            ),
+            2,
+        )
 
     def test_10_initiator_is_not_the_second_person(self):
         self.add_super()
@@ -386,7 +515,9 @@ class ProtectedOperationsTest(CentralTest):
 
     def test_11_second_person_belongs_to_the_organization(self):
         with self.connect() as conn:
-            foreign = conn.execute("INSERT INTO organizations (name, slug) VALUES ('F','foreign') RETURNING id").fetchone()[0]
+            foreign = conn.execute(
+                "INSERT INTO organizations (name, slug) VALUES ('F','foreign') RETURNING id"
+            ).fetchone()[0]
         self.add_super("stranger", organization=foreign)
         self.add_super()
         _, operation = self.critical()
@@ -395,20 +526,28 @@ class ProtectedOperationsTest(CentralTest):
             self.approve(stranger, operation, self.key("stranger"))
         self.assertEqual(self.get(f"{OPERATIONS}/{operation}", stranger).status_code, 404)
         self.assertEqual(self.get(OPERATIONS, stranger).json()["total"], 0)
-        self.assertEqual(self.post(f"{OPERATIONS}/{operation}/reject", {"reason": "foreign"}, token=stranger).status_code, 404)
+        self.assertEqual(
+            self.post(f"{OPERATIONS}/{operation}/reject", {"reason": "foreign"}, token=stranger).status_code, 404
+        )
 
     def test_second_person_is_independent(self):
         self.add_super()
         _, operation = self.critical()
         self.add_super("puppet", super_admin_confirmed=False)
-        self.sql("INSERT INTO admin_invitations (user_id, created_by, token_hash, used_at) VALUES (%s,%s,'t',NOW())",
-                 self.users["puppet"][0], self.users["boss"][0])
+        self.sql(
+            "INSERT INTO admin_invitations (user_id, created_by, token_hash, used_at) VALUES (%s,%s,'t',NOW())",
+            self.users["puppet"][0],
+            self.users["boss"][0],
+        )
         with self.refused("approver_not_independent"):
             self.approve(self.token("puppet"), operation, self.key("puppet"))
         # A chain: the puppet invites the next one.
         self.add_super("chain", super_admin_confirmed=False)
-        self.sql("INSERT INTO admin_invitations (user_id, created_by, token_hash, used_at) VALUES (%s,%s,'c',NOW())",
-                 self.users["chain"][0], self.users["puppet"][0])
+        self.sql(
+            "INSERT INTO admin_invitations (user_id, created_by, token_hash, used_at) VALUES (%s,%s,'c',NOW())",
+            self.users["chain"][0],
+            self.users["puppet"][0],
+        )
         chain, key = self.token("chain"), self.key("chain")
         with self.refused("approver_not_independent"):
             self.approve(chain, operation, key)
@@ -434,29 +573,43 @@ class ProtectedOperationsTest(CentralTest):
 
     def test_archive_is_complete_and_keeps_history(self):
         place = self.infrastructure()
-        self.sql("INSERT INTO admin_access_grants (user_id, scope_type, target_id) VALUES (%s,'server',%s)",
-                 self.users["olga"][0], place["ids"]["server_id"])
+        self.sql(
+            "INSERT INTO admin_access_grants (user_id, scope_type, target_id) VALUES (%s,'server',%s)",
+            self.users["olga"][0],
+            place["ids"]["server_id"],
+        )
         operation = self.ready("data_center", place["data_center"])
         self.assertEqual(self.worker.run_once(), {operation: "EXECUTED"})
         self.assertEqual(self.alive(), (0, 0, 0, 0))
         self.assertEqual(self.scalar("SELECT COUNT(*) FROM server_telemetry_history"), 2)
-        self.assertEqual(self.scalar("SELECT COUNT(*) FROM servers WHERE archived_by_operation IS NOT NULL "
-                                     "AND purge_after > NOW() + INTERVAL '89 days'"), 2)
-        self.assertEqual(self.scalar("SELECT COUNT(*) FROM admin_access_grants WHERE user_id=%s", self.users["olga"][0]), 0)
-        self.assertEqual(self.scalar("SELECT result->'removed_grants'->0->>'scope_type' FROM protected_operations"), "server")
+        self.assertEqual(
+            self.scalar(
+                "SELECT COUNT(*) FROM servers WHERE archived_by_operation IS NOT NULL "
+                "AND purge_after > NOW() + INTERVAL '89 days'"
+            ),
+            2,
+        )
+        self.assertEqual(
+            self.scalar("SELECT COUNT(*) FROM admin_access_grants WHERE user_id=%s", self.users["olga"][0]), 0
+        )
+        self.assertEqual(
+            self.scalar("SELECT result->'removed_grants'->0->>'scope_type' FROM protected_operations"), "server"
+        )
         for token in place["tokens"]:
             self.assertEqual(self.post("/api/v1/agents/heartbeat", {}, token=token).status_code, 401)
         self.assertEqual(self.worker.execute(operation), "EXECUTED")  # repeated: nothing happens
         self.assertEqual(self.scalar("SELECT COUNT(*) FROM operation_history WHERE event='executed'"), 1)
 
     def test_07_change_after_approval_stops_the_operation(self):
-        for number, change in enumerate((
-            "UPDATE servers SET name='renamed' WHERE id=%(server_id)s",
-            "UPDATE servers SET management_ip='10.0.0.9' WHERE id=%(server_id)s",
-            "UPDATE servers SET deleted_at=NOW() WHERE id=%(server_id)s",
-            "INSERT INTO servers (organization_id, data_center_id, network_zone_id, server_group_id, name) "
-            "SELECT organization_id, data_center_id, id, %(server_group_id)s, 'new' FROM network_zones WHERE id=%(network_zone_id)s",
-        )):
+        for number, change in enumerate(
+            (
+                "UPDATE servers SET name='renamed' WHERE id=%(server_id)s",
+                "UPDATE servers SET management_ip='10.0.0.9' WHERE id=%(server_id)s",
+                "UPDATE servers SET deleted_at=NOW() WHERE id=%(server_id)s",
+                "INSERT INTO servers (organization_id, data_center_id, network_zone_id, server_group_id, name) "
+                "SELECT organization_id, data_center_id, id, %(server_group_id)s, 'new' FROM network_zones WHERE id=%(network_zone_id)s",
+            )
+        ):
             with self.subTest(number):
                 self.setUp()
                 place = self.infrastructure()
@@ -465,8 +618,12 @@ class ProtectedOperationsTest(CentralTest):
                     conn.execute(change, place["ids"])
                 self.worker.run_once()
                 self.assertEqual(self.status(operation), "FAILED:object_changed")
-                self.assertEqual(self.scalar("SELECT deleted_at IS NULL FROM server_groups WHERE id=%s",
-                                             place["ids"]["server_group_id"]), True)
+                self.assertEqual(
+                    self.scalar(
+                        "SELECT deleted_at IS NULL FROM server_groups WHERE id=%s", place["ids"]["server_group_id"]
+                    ),
+                    True,
+                )
 
     def test_07_changed_operation_is_not_the_approved_one(self):
         place = self.infrastructure()
@@ -495,7 +652,9 @@ class ProtectedOperationsTest(CentralTest):
 
     def test_objects_of_another_organization_do_not_exist(self):
         with self.connect() as conn:
-            foreign = conn.execute("INSERT INTO organizations (name, slug) VALUES ('F','foreign') RETURNING id").fetchone()[0]
+            foreign = conn.execute(
+                "INSERT INTO organizations (name, slug) VALUES ('F','foreign') RETURNING id"
+            ).fetchone()[0]
         _, server = self.tree(foreign)
         boss = self.token()
         self.assertEqual(self.preview(boss, "server", server).status_code, 404)
@@ -539,9 +698,21 @@ class ProtectedOperationsTest(CentralTest):
         ids = {k: v for k, v in place["ids"].items()}
         with self.connect_app() as conn:
             conn.execute("SELECT sg_operation_execute(%s)", (operation,))  # not committed yet
-            thread = threading.Thread(target=lambda: results.append(self.post("/api/v1/infrastructure/servers", {
-                **ids, "name": "late", "management_url": "https://x", "public_ip": "8.8.8.8",
-                "management_username": "u"}, token=boss)))
+            thread = threading.Thread(
+                target=lambda: results.append(
+                    self.post(
+                        "/api/v1/infrastructure/servers",
+                        {
+                            **ids,
+                            "name": "late",
+                            "management_url": "https://x",
+                            "public_ip": "8.8.8.8",
+                            "management_username": "u",
+                        },
+                        token=boss,
+                    )
+                )
+            )
             thread.start()
             thread.join(1)
             self.assertEqual(results, [])  # it waits
@@ -592,7 +763,9 @@ class ProtectedOperationsTest(CentralTest):
         operation = self.ready("data_center", place["data_center"])
         self.sql("""CREATE FUNCTION test_failure() RETURNS trigger LANGUAGE plpgsql AS
                  $$ BEGIN RAISE EXCEPTION 'disk full'; END $$""")
-        self.sql("CREATE TRIGGER test_failure BEFORE UPDATE ON data_centers FOR EACH ROW EXECUTE FUNCTION test_failure()")
+        self.sql(
+            "CREATE TRIGGER test_failure BEFORE UPDATE ON data_centers FOR EACH ROW EXECUTE FUNCTION test_failure()"
+        )
         try:  # servers, groups and networks are already changed when this fails
             self.assertEqual(self.worker.run_once(), {operation: "WAITING"})
             self.assertEqual(self.alive(), (1, 1, 1, 2))
@@ -632,7 +805,9 @@ class ProtectedOperationsTest(CentralTest):
         token = self.token("olga")
         operation = self.ready("administrator", olga, "administrator.grant_global")
         self.assertEqual(self.worker.run_once(), {operation: "EXECUTED"})
-        self.assertEqual(self.scalar("SELECT scope_type FROM admin_access_grants WHERE user_id=%s", self.users["olga"][0]), "global")
+        self.assertEqual(
+            self.scalar("SELECT scope_type FROM admin_access_grants WHERE user_id=%s", self.users["olga"][0]), "global"
+        )
         self.sql("UPDATE security_keys SET revoked_at=NOW()")
         operation = self.ready("administrator", olga, "administrator.delete")
         self.assertTrue(self.works(token))
@@ -677,7 +852,14 @@ class ProtectedOperationsTest(CentralTest):
         self.sql("DELETE FROM user_roles")
         self.sql("DELETE FROM users")
         with self.connect_app() as conn:
-            self.assertEqual(len(conn.execute("SELECT * FROM sg_bootstrap_super_admin('x','x@example.com','A','B','hash')").fetchone()), 2)
+            self.assertEqual(
+                len(
+                    conn.execute(
+                        "SELECT * FROM sg_bootstrap_super_admin('x','x@example.com','A','B','hash')"
+                    ).fetchone()
+                ),
+                2,
+            )
 
     # ------------------------------------------------------- rights in PostgreSQL
 
@@ -689,43 +871,76 @@ class ProtectedOperationsTest(CentralTest):
         self.sql("UPDATE protected_operations SET execute_after=NOW() + INTERVAL '1 minute'")
         boss = self.users["boss"][0]
         for statement in (
-            "DELETE FROM servers", "DELETE FROM server_groups", "DELETE FROM network_zones", "DELETE FROM data_centers",
-            "DELETE FROM organizations", "DELETE FROM users", "DELETE FROM server_agents", "TRUNCATE servers CASCADE",
-            "UPDATE servers SET deleted_at=NOW()", "UPDATE server_groups SET deleted_at=NOW()",
-            "UPDATE network_zones SET deleted_at=NOW()", "UPDATE data_centers SET deleted_at=NOW()",
-            "UPDATE organizations SET deleted_at=NOW()", "UPDATE users SET deleted_at=NOW()",
-            "UPDATE servers SET server_group_id=NULL", "UPDATE organization_members SET is_owner=FALSE",
-            "UPDATE users SET is_active=FALSE", "UPDATE users SET is_super_admin=TRUE",
-            "UPDATE users SET super_admin_since='2000-01-01'", "UPDATE admin_invitations SET created_by=1",
+            "DELETE FROM servers",
+            "DELETE FROM server_groups",
+            "DELETE FROM network_zones",
+            "DELETE FROM data_centers",
+            "DELETE FROM organizations",
+            "DELETE FROM users",
+            "DELETE FROM server_agents",
+            "TRUNCATE servers CASCADE",
+            "UPDATE servers SET deleted_at=NOW()",
+            "UPDATE server_groups SET deleted_at=NOW()",
+            "UPDATE network_zones SET deleted_at=NOW()",
+            "UPDATE data_centers SET deleted_at=NOW()",
+            "UPDATE organizations SET deleted_at=NOW()",
+            "UPDATE users SET deleted_at=NOW()",
+            "UPDATE servers SET server_group_id=NULL",
+            "UPDATE organization_members SET is_owner=FALSE",
+            "UPDATE users SET is_active=FALSE",
+            "UPDATE users SET is_super_admin=TRUE",
+            "UPDATE users SET super_admin_since='2000-01-01'",
+            "UPDATE admin_invitations SET created_by=1",
             "INSERT INTO users (username, email, password_hash, is_super_admin) VALUES ('p','p','p',TRUE)",
-            "DELETE FROM server_telemetry_history", "DELETE FROM server_agent_heartbeats",
-            "UPDATE audit_logs SET action='x'", "DELETE FROM audit_logs", "TRUNCATE audit_logs",
+            "DELETE FROM server_telemetry_history",
+            "DELETE FROM server_agent_heartbeats",
+            "UPDATE audit_logs SET action='x'",
+            "DELETE FROM audit_logs",
+            "TRUNCATE audit_logs",
             "INSERT INTO audit_logs (action, resource_type) VALUES ('forged','x')",
-            "UPDATE operation_history SET event='x'", "DELETE FROM operation_history",
+            "UPDATE operation_history SET event='x'",
+            "DELETE FROM operation_history",
             "INSERT INTO operation_history (operation_id, event) VALUES (1,'executed')",
-            "DELETE FROM security_events", "UPDATE security_events SET title='x'",
-            "UPDATE protected_operations SET status='WAITING', execute_after=NOW()", "DELETE FROM protected_operations",
+            "DELETE FROM security_events",
+            "UPDATE security_events SET title='x'",
+            "UPDATE protected_operations SET status='WAITING', execute_after=NOW()",
+            "DELETE FROM protected_operations",
             "INSERT INTO operation_approvals (operation_id, part, user_id, key_id, assertion_id, operation_hash) VALUES (1,'second',1,1,1,'x')",
             f"INSERT INTO security_keys (user_id, kind, aaguid, credential_id, public_key) VALUES ({boss},'backup','{self.MODEL}','x','x')",
-            "UPDATE security_keys SET confirmed_at=NOW(), vouched=TRUE", "DELETE FROM security_keys",
+            "UPDATE security_keys SET confirmed_at=NOW(), vouched=TRUE",
+            "DELETE FROM security_keys",
             f"INSERT INTO security_key_models (aaguid, name, roots) VALUES ('{uuid.uuid4()}','x','{{x}}')",
-            "UPDATE security_key_models SET disabled_at=NULL", "UPDATE security_challenges SET used_at=NULL",
-            "UPDATE security_assertions SET signature='x'", "DELETE FROM security_assertions",
+            "UPDATE security_key_models SET disabled_at=NULL",
+            "UPDATE security_challenges SET used_at=NULL",
+            "UPDATE security_assertions SET signature='x'",
+            "DELETE FROM security_assertions",
             "SELECT sg_root_confirm_key(gen_random_uuid())",
             "SELECT sg_assertion_accept(c, 'x', 'x', 'x', 'x') FROM security_challenges c",
             "SELECT sg_audit_security_key('confirmed', 1, gen_random_uuid(), 'success', '{}')",
-            "UPDATE security_keys SET revoked_at=NULL", "UPDATE protected_settings SET execution_enabled=TRUE",
-            "UPDATE protected_settings SET keys_required=FALSE", "SELECT sg_take_password(gen_random_uuid())",
+            "UPDATE security_keys SET revoked_at=NULL",
+            "UPDATE protected_settings SET execution_enabled=TRUE",
+            "UPDATE protected_settings SET keys_required=FALSE",
+            "SELECT sg_take_password(gen_random_uuid())",
             "SELECT sg_approval_record(o, 'second', 1, gen_random_uuid(), NULL, NULL) FROM protected_operations o",
             "SELECT sg_agent_revoke_now(1, gen_random_uuid(), 'password')",
-            "UPDATE operation_policies SET wait_seconds=0", "UPDATE retention_policies SET keep_days=30",
-            "SELECT sg_archive_objects(o) FROM protected_operations o", "SELECT sg_change_administrator(o) FROM protected_operations o",
+            "UPDATE operation_policies SET wait_seconds=0",
+            "UPDATE retention_policies SET keep_days=30",
+            "SELECT sg_archive_objects(o) FROM protected_operations o",
+            "SELECT sg_change_administrator(o) FROM protected_operations o",
             "SELECT sg_audit_operation(1, gen_random_uuid(), 1, 'x', 1, NULL, 'success', '{}')",
-            "ALTER TABLE audit_logs DISABLE TRIGGER ALL", "DROP TABLE servers", "CREATE TABLE public.x (id int)",
+            "ALTER TABLE audit_logs DISABLE TRIGGER ALL",
+            "DROP TABLE servers",
+            "CREATE TABLE public.x (id int)",
             "CREATE OR REPLACE FUNCTION sg_is_super(p_user BIGINT) RETURNS BOOLEAN LANGUAGE sql AS 'SELECT TRUE'",
-            "SET ROLE serverguard_owner", "SET ROLE serverguard_audit", "SET session_replication_role=replica",
+            "SET ROLE serverguard_owner",
+            "SET ROLE serverguard_audit",
+            "SET session_replication_role=replica",
         ):
-            with self.subTest(statement), self.connect_app() as conn, self.assertRaises(psycopg.errors.InsufficientPrivilege):
+            with (
+                self.subTest(statement),
+                self.connect_app() as conn,
+                self.assertRaises(psycopg.errors.InsufficientPrivilege),
+            ):
                 conn.execute(statement)
         for statement in (
             f"INSERT INTO admin_access_grants (user_id, scope_type) VALUES ({self.users['olga'][0]},'global')",
@@ -733,9 +948,15 @@ class ProtectedOperationsTest(CentralTest):
         ):
             with self.subTest(statement), self.connect_app() as conn, self.refused("protected_operation_required"):
                 conn.execute(statement)
-        with self.connect_app() as conn, self.assertRaisesRegex(psycopg.errors.RaiseException, "written by the database"):
+        with (
+            self.connect_app() as conn,
+            self.assertRaisesRegex(psycopg.errors.RaiseException, "written by the database"),
+        ):
             conn.execute("SELECT sg_audit(1,'operation.executed','x','x','success','{}')")
-        with self.connect_app() as conn, self.assertRaisesRegex(psycopg.errors.RaiseException, "written by the database"):
+        with (
+            self.connect_app() as conn,
+            self.assertRaisesRegex(psycopg.errors.RaiseException, "written by the database"),
+        ):
             conn.execute("SELECT sg_audit(1,'security_key.confirmed','x','x','success','{}')")
         with self.connect_app() as conn, self.refused("waiting"):
             conn.execute("SELECT sg_operation_execute(%s)", (operation,))
@@ -745,7 +966,9 @@ class ProtectedOperationsTest(CentralTest):
         operation = self.ready("server", place["server"])
         self.sql("UPDATE protected_settings SET execution_enabled=FALSE")
         with self.connect_app() as conn:
-            conn.execute("CREATE TEMP TABLE protected_settings (only_row bool, execution_enabled bool, mass_limit int, archive_days int)")
+            conn.execute(
+                "CREATE TEMP TABLE protected_settings (only_row bool, execution_enabled bool, mass_limit int, archive_days int)"
+            )
             conn.execute("INSERT INTO pg_temp.protected_settings VALUES (TRUE, TRUE, 10, 90)")
             with self.refused("execution_disabled"):
                 conn.execute("SELECT sg_operation_execute(%s)", (operation,))
@@ -764,8 +987,12 @@ class ProtectedOperationsTest(CentralTest):
     def test_policy_cannot_go_below_the_minimum(self):
         import psycopg
 
-        for change in ("wait_seconds=60 WHERE action='infrastructure.archive'", "needs_key=FALSE WHERE level='CRITICAL'",
-                       "needs_second=FALSE WHERE level='CRITICAL'", "wait_seconds=3600 WHERE level='CRITICAL'"):
+        for change in (
+            "wait_seconds=60 WHERE action='infrastructure.archive'",
+            "needs_key=FALSE WHERE level='CRITICAL'",
+            "needs_second=FALSE WHERE level='CRITICAL'",
+            "wait_seconds=3600 WHERE level='CRITICAL'",
+        ):
             with self.subTest(change), self.assertRaises(psycopg.errors.CheckViolation):
                 self.sql("UPDATE operation_policies SET " + change)
 
@@ -773,7 +1000,9 @@ class ProtectedOperationsTest(CentralTest):
         from operation_policy import ROUTES, route_action
 
         with self.connect() as conn:
-            known = dict(conn.execute("SELECT action, implemented AND needs_password FROM operation_policies").fetchall())
+            known = dict(
+                conn.execute("SELECT action, implemented AND needs_password FROM operation_policies").fetchall()
+            )
         self.assertTrue(all(known[action] for _, action in ROUTES))
         self.assertEqual(route_action("POST", "/api/v1/infrastructure/servers/x/agent/revoke/"), "agent.revoke")
         self.assertIsNone(route_action("GET", "/api/v1/infrastructure/servers/x/agent"))
@@ -785,16 +1014,28 @@ class ProtectedOperationsTest(CentralTest):
 
         self.add_super()
         place = self.infrastructure()
-        self.sql("""INSERT INTO notification_preferences (user_id, settings) VALUES (%s,'{"in_app": false, "push": false}')
-                 ON CONFLICT (user_id) DO UPDATE SET settings=EXCLUDED.settings""", self.users["boss"][0])
+        self.sql(
+            """INSERT INTO notification_preferences (user_id, settings) VALUES (%s,'{"in_app": false, "push": false}')
+                 ON CONFLICT (user_id) DO UPDATE SET settings=EXCLUDED.settings""",
+            self.users["boss"][0],
+        )
         operation = self.ready("server", place["server"], name="anna")
         self.worker.run_once()
         shown = self.get(f"{OPERATIONS}/{operation}", self.token("anna")).json()["operation"]
-        self.assertEqual([h["event"] for h in shown["history"]], ["created", "approved", "waiting", "reminder", "executed"])
+        self.assertEqual(
+            [h["event"] for h in shown["history"]], ["created", "approved", "waiting", "reminder", "executed"]
+        )
         method = "security_key" if self.KEYS else "password"
-        self.assertEqual([(a["part"], a["username"], a["method"]) for a in shown["approvals"]], [("initiator", "anna", method)])
+        self.assertEqual(
+            [(a["part"], a["username"], a["method"]) for a in shown["approvals"]], [("initiator", "anna", method)]
+        )
         self.assertEqual((shown["needs_key"], shown["history"][1]["details"]["method"]), (self.KEYS, method))
-        self.assertEqual(self.scalar("SELECT COUNT(*) FROM audit_logs WHERE action LIKE 'operation.%%' AND resource_id=%s", operation), 5)
+        self.assertEqual(
+            self.scalar(
+                "SELECT COUNT(*) FROM audit_logs WHERE action LIKE 'operation.%%' AND resource_id=%s", operation
+            ),
+            5,
+        )
 
         worker = notifications.Worker(self.connect_app)
         worker.run_once()
@@ -808,7 +1049,10 @@ class ProtectedOperationsTest(CentralTest):
 
     def test_retention_is_separate(self):
         place = self.infrastructure()
-        self.sql("UPDATE server_telemetry_history SET collected_at=NOW() - INTERVAL '2 years' WHERE server_id=%s", place["ids"]["server_id"])
+        self.sql(
+            "UPDATE server_telemetry_history SET collected_at=NOW() - INTERVAL '2 years' WHERE server_id=%s",
+            place["ids"]["server_id"],
+        )
         with self.connect_app() as conn:
             self.assertEqual(conn.execute("SELECT sg_apply_retention()").fetchone()[0], 0)  # no limit was set
         self.sql("UPDATE retention_policies SET keep_days=365 WHERE data_class='telemetry'")
@@ -901,7 +1145,10 @@ class PasswordOnlyTest(ProtectedOperationsTest):
         import psycopg
 
         self.ready("server", self.infrastructure()["server"])
-        self.assertEqual(self.scalar("SELECT method || (key_id IS NULL AND assertion_id IS NULL)::text FROM operation_approvals"), "passwordtrue")
+        self.assertEqual(
+            self.scalar("SELECT method || (key_id IS NULL AND assertion_id IS NULL)::text FROM operation_approvals"),
+            "passwordtrue",
+        )
         self.assertEqual(self.scalar("SELECT COUNT(*) FROM security_keys"), 0)
         with self.assertRaises(psycopg.errors.CheckViolation):  # nobody can claim a key that was not there
             self.sql("UPDATE operation_approvals SET method='security_key'")
@@ -910,8 +1157,9 @@ class PasswordOnlyTest(ProtectedOperationsTest):
 def load_tests(loader, suite, pattern):
     """PasswordOnlyTest has the tests of its base class too: not a second time."""
     own = [PasswordOnlyTest(name) for name in vars(PasswordOnlyTest) if name.startswith("test_")]
-    return unittest.TestSuite([*(loader.loadTestsFromTestCase(case) for case in (
-        ProtectedOperationsTest, WithKeysTest, MigrationTest)), *own])
+    return unittest.TestSuite(
+        [*(loader.loadTestsFromTestCase(case) for case in (ProtectedOperationsTest, WithKeysTest, MigrationTest)), *own]
+    )
 
 
 @unittest.skipUnless(DSN, "SERVERGUARD_TEST_DSN is not set")
@@ -920,7 +1168,7 @@ class MigrationTest(unittest.TestCase):
 
     def test_schema_and_migration_are_the_same(self):
         migration = (INSTALLER / "fastapi/migration_1.7.0_protected_operations.sql").read_text(encoding="utf-8")
-        self.assertIn(migration[migration.index("DO $$"):], SCHEMA.read_text(encoding="utf-8"))
+        self.assertIn(migration[migration.index("DO $$") :], SCHEMA.read_text(encoding="utf-8"))
 
     def test_upgrade_check_and_rollback(self):
         import sys
@@ -934,7 +1182,11 @@ class MigrationTest(unittest.TestCase):
 
         database = create_database(type(self))
         schema = SCHEMA.read_text(encoding="utf-8")
-        old = schema[:schema.index("-- ============================================================================\n-- Protected operations and database roles")]
+        old = schema[
+            : schema.index(
+                "-- ============================================================================\n-- Protected operations and database roles"
+            )
+        ]
 
         def connect(user="postgres"):
             return psycopg.connect(DSN, dbname=database, user=user)
@@ -974,9 +1226,18 @@ class MigrationTest(unittest.TestCase):
             export = Path(directory) / "operations.json"
             with connect() as conn, conn.cursor() as cur:
                 migrate.roll_back(cur, export)
-            self.assertEqual(set(json.loads(export.read_text(encoding="utf-8"))),
-                             {"protected_operations", "operation_approvals", "operation_history", "security_keys",
-                              "security_key_models", "security_assertions", "protected_settings"})
+            self.assertEqual(
+                set(json.loads(export.read_text(encoding="utf-8"))),
+                {
+                    "protected_operations",
+                    "operation_approvals",
+                    "operation_history",
+                    "security_keys",
+                    "security_key_models",
+                    "security_assertions",
+                    "protected_settings",
+                },
+            )
         after = state()
         self.assertEqual([row[:2] for row in after], [row[:2] for row in before])
         with connect("serverguard_app") as conn:  # works as before

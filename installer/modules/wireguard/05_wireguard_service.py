@@ -1,4 +1,3 @@
-
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
@@ -61,13 +60,9 @@ def run_command(command, timeout=30):
             timeout=timeout,
         )
     except subprocess.TimeoutExpired as exc:
-        raise SetupError(
-            f"Command timed out: {command[0]}"
-        ) from exc
+        raise SetupError(f"Command timed out: {command[0]}") from exc
     except OSError as exc:
-        raise SetupError(
-            f"Cannot execute {command[0]}: {exc}"
-        ) from exc
+        raise SetupError(f"Cannot execute {command[0]}: {exc}") from exc
 
 
 def check_root():
@@ -83,31 +78,20 @@ def check_configuration():
     logger.info("=" * 64)
 
     if WG_CONFIG.is_symlink() or not WG_CONFIG.is_file():
-        raise SetupError(
-            "wg0.conf is missing or is a symbolic link."
-        )
+        raise SetupError("wg0.conf is missing or is a symbolic link.")
 
     config_stat = WG_CONFIG.stat()
 
     if config_stat.st_uid != 0:
-        raise SetupError(
-            "wg0.conf must be owned by root."
-        )
+        raise SetupError("wg0.conf must be owned by root.")
 
     if config_stat.st_mode & 0o777 != 0o600:
-        raise SetupError(
-            "wg0.conf permissions must be 600."
-        )
+        raise SetupError("wg0.conf permissions must be 600.")
 
-    result = run_command(
-        ["wg-quick", "strip", str(WG_CONFIG)]
-    )
+    result = run_command(["wg-quick", "strip", str(WG_CONFIG)])
 
     if result.returncode != 0:
-        raise SetupError(
-            "WireGuard configuration validation failed: "
-            + result.stderr.strip()
-        )
+        raise SetupError("WireGuard configuration validation failed: " + result.stderr.strip())
 
     logger.info("[OK] Configuration syntax is valid.")
     logger.info("[OK] Configuration ownership and permissions are correct.")
@@ -115,9 +99,7 @@ def check_configuration():
     try:
         content = WG_CONFIG.read_text(encoding="ascii")
     except (OSError, UnicodeError) as exc:
-        raise SetupError(
-            f"Cannot read WireGuard configuration: {exc}"
-        ) from exc
+        raise SetupError(f"Cannot read WireGuard configuration: {exc}") from exc
 
     required = (
         "[Interface]",
@@ -128,15 +110,10 @@ def check_configuration():
 
     for item in required:
         if item not in content:
-            raise SetupError(
-                f"Required configuration entry is missing: {item}"
-            )
+            raise SetupError(f"Required configuration entry is missing: {item}")
 
     if "[Peer]" in content:
-        raise SetupError(
-            "Unexpected peer section found. "
-            "Peer configuration is handled by a later module."
-        )
+        raise SetupError("Unexpected peer section found. Peer configuration is handled by a later module.")
 
     logger.info("[OK] VPN address: %s/24", VPN_ADDRESS)
     logger.info("[OK] UDP port: %s", VPN_PORT)
@@ -148,21 +125,14 @@ def check_existing_interface():
     logger.info("INTERFACE STATE CHECK")
     logger.info("=" * 64)
 
-    result = run_command(
-        ["ip", "link", "show", INTERFACE]
-    )
+    result = run_command(["ip", "link", "show", INTERFACE])
 
     if result.returncode == 0:
-        raise SetupError(
-            "wg0 already exists. Refusing to start it again."
-        )
+        raise SetupError("wg0 already exists. Refusing to start it again.")
 
     # Do not treat every error as an absent interface.
     if "does not exist" not in result.stderr.lower():
-        raise SetupError(
-            "Unable to determine whether wg0 exists: "
-            + result.stderr.strip()
-        )
+        raise SetupError("Unable to determine whether wg0 exists: " + result.stderr.strip())
 
     logger.info("[OK] wg0 is not currently created.")
 
@@ -182,14 +152,10 @@ def check_port():
     )
 
     if result.returncode != 0:
-        raise SetupError(
-            "Unable to check UDP port availability."
-        )
+        raise SetupError("Unable to check UDP port availability.")
 
     if result.stdout.strip():
-        raise SetupError(
-            f"UDP port {VPN_PORT} is already in use."
-        )
+        raise SetupError(f"UDP port {VPN_PORT} is already in use.")
 
     logger.info(
         "[OK] UDP port %s is currently available.",
@@ -224,10 +190,7 @@ def check_route_conflict():
             continue
 
         if vpn_network.overlaps(existing_network):
-            raise SetupError(
-                "VPN network overlaps an existing route: "
-                + line
-            )
+            raise SetupError("VPN network overlaps an existing route: " + line)
 
     logger.info(
         "[OK] VPN network %s does not overlap existing routes.",
@@ -247,33 +210,22 @@ def check_protected_services():
         "postgresql",
         "ssh",
     ):
-        result = run_command(
-            ["systemctl", "is-active", service]
-        )
+        result = run_command(["systemctl", "is-active", service])
 
-        if (
-            result.returncode != 0
-            or result.stdout.strip() != "active"
-        ):
-            raise SetupError(
-                f"Protected service is not active: {service}"
-            )
+        if result.returncode != 0 or result.stdout.strip() != "active":
+            raise SetupError(f"Protected service is not active: {service}")
 
         logger.info("[OK] %s is active.", service)
 
     result = run_command(["pg_isready"])
 
     if result.returncode != 0:
-        raise SetupError(
-            "PostgreSQL is not accepting connections."
-        )
+        raise SetupError("PostgreSQL is not accepting connections.")
 
     result = run_command(["sshd", "-t"])
 
     if result.returncode != 0:
-        raise SetupError(
-            "SSH configuration validation failed."
-        )
+        raise SetupError("SSH configuration validation failed.")
 
     logger.info("[OK] PostgreSQL accepts connections.")
     logger.info("[OK] SSH configuration is valid.")
@@ -284,64 +236,41 @@ def verify_service():
     logger.info("WIREGUARD SERVICE VERIFICATION")
     logger.info("=" * 64)
 
-    result = run_command(
-        ["systemctl", "is-active", SERVICE]
-    )
+    result = run_command(["systemctl", "is-active", SERVICE])
 
     if result.returncode != 0 or result.stdout.strip() != "active":
-        raise SetupError(
-            "WireGuard systemd service is not active."
-        )
+        raise SetupError("WireGuard systemd service is not active.")
 
     logger.info("[OK] %s is active.", SERVICE)
 
-    result = run_command(
-        ["systemctl", "is-enabled", SERVICE]
-    )
+    result = run_command(["systemctl", "is-enabled", SERVICE])
 
     if result.returncode != 0 or result.stdout.strip() != "enabled":
-        raise SetupError(
-            "WireGuard autostart is not enabled."
-        )
+        raise SetupError("WireGuard autostart is not enabled.")
 
     logger.info("[OK] WireGuard autostart is enabled.")
 
-    result = run_command(
-        ["ip", "-4", "address", "show", "dev", INTERFACE]
-    )
+    result = run_command(["ip", "-4", "address", "show", "dev", INTERFACE])
 
     if result.returncode != 0:
-        raise SetupError(
-            "Cannot inspect wg0 IPv4 address."
-        )
+        raise SetupError("Cannot inspect wg0 IPv4 address.")
 
     if f"inet {VPN_ADDRESS}/24" not in result.stdout:
-        raise SetupError(
-            "Expected VPN address is not configured."
-        )
+        raise SetupError("Expected VPN address is not configured.")
 
     logger.info(
         "[OK] VPN address %s/24 is assigned to wg0.",
         VPN_ADDRESS,
     )
 
-    result = run_command(
-        ["wg", "show", INTERFACE, "listen-port"]
-    )
+    result = run_command(["wg", "show", INTERFACE, "listen-port"])
 
-    if (
-        result.returncode != 0
-        or result.stdout.strip() != str(VPN_PORT)
-    ):
-        raise SetupError(
-            "WireGuard is not listening on the expected UDP port."
-        )
+    if result.returncode != 0 or result.stdout.strip() != str(VPN_PORT):
+        raise SetupError("WireGuard is not listening on the expected UDP port.")
 
     logger.info("[OK] WireGuard listens on UDP %s.", VPN_PORT)
 
-    result = run_command(
-        ["wg", "show", INTERFACE]
-    )
+    result = run_command(["wg", "show", INTERFACE])
 
     if result.returncode != 0:
         raise SetupError("wg show verification failed.")
@@ -356,9 +285,7 @@ def verify_protected_services_after():
 
     check_protected_services()
 
-    logger.info(
-        "[OK] PostgreSQL and SSH remain operational."
-    )
+    logger.info("[OK] PostgreSQL and SSH remain operational.")
 
 
 def enable_autostart():
@@ -376,10 +303,7 @@ def enable_autostart():
     )
 
     if result.returncode != 0:
-        raise SetupError(
-            "Failed to enable WireGuard autostart: "
-            + result.stderr.strip()
-        )
+        raise SetupError("Failed to enable WireGuard autostart: " + result.stderr.strip())
 
     logger.info("[OK] WireGuard autostart enabled.")
 
@@ -404,20 +328,13 @@ def start_service():
             timeout=15,
         )
 
-        raise SetupError(
-            "Failed to start WireGuard: "
-            + result.stderr.strip()
-            + "\n"
-            + status.stdout.strip()
-        )
+        raise SetupError("Failed to start WireGuard: " + result.stderr.strip() + "\n" + status.stdout.strip())
 
     logger.info("[OK] WireGuard service start command completed.")
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Start WireGuard and enable autostart."
-    )
+    parser = argparse.ArgumentParser(description="Start WireGuard and enable autostart.")
 
     parser.add_argument(
         "--apply",
@@ -467,10 +384,7 @@ def main():
         logger.info("[OK] UDP port %s is configured.", VPN_PORT)
         logger.info("[OK] Autostart is enabled.")
 
-        logger.info(
-            "[WARNING] UFW has not been modified. "
-            "External VPN connections may be blocked."
-        )
+        logger.info("[WARNING] UFW has not been modified. External VPN connections may be blocked.")
 
         return 0
 
@@ -479,9 +393,7 @@ def main():
         return 1
 
     except Exception:
-        logger.exception(
-            "Unexpected error during WireGuard service setup."
-        )
+        logger.exception("Unexpected error during WireGuard service setup.")
         return 1
 
 

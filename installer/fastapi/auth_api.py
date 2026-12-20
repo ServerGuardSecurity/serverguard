@@ -74,9 +74,7 @@ request_guard.register_request_guard(
 install_refusal_handler(app)
 
 password_hasher = PasswordHasher()
-DUMMY_PASSWORD_HASH = password_hasher.hash(
-    "ServerGuard-Dummy-Password-Not-For-Use-2026"
-)
+DUMMY_PASSWORD_HASH = password_hasher.hash("ServerGuard-Dummy-Password-Not-For-Use-2026")
 
 
 @app.middleware("http")
@@ -176,9 +174,7 @@ def load_database_config():
             raise RuntimeError(f"Missing configuration: {key}")
 
     if len(config["SERVERGUARD_AUTH_SECRET"]) < 32:
-        raise RuntimeError(
-            "SERVERGUARD_AUTH_SECRET must contain at least 32 characters."
-        )
+        raise RuntimeError("SERVERGUARD_AUTH_SECRET must contain at least 32 characters.")
 
     return config
 
@@ -373,8 +369,7 @@ def verify_token(authorization: str | None, allow_password_change: bool = False)
         logger.exception("Bearer token verification failed")
         return None
 
-    return {**payload, "must_change_password": bool(must_change),
-            "renewable": renewable, "confirmed": confirmed}
+    return {**payload, "must_change_password": bool(must_change), "renewable": renewable, "confirmed": confirmed}
 
 
 def fetch_primary_role_code(cur, user_id: int, is_super_admin: bool) -> str:
@@ -406,7 +401,9 @@ def count_failed_password(cur, user_id: int, username: str, failed_count: int) -
     )
     if failed_count + 1 >= MAX_FAILED_ATTEMPTS:
         record_event(
-            cur, "account_locked", "high",
+            cur,
+            "account_locked",
+            "high",
             "Учётная запись заблокирована после неудачных входов",
             user_id=user_id,
             details={"username": username, "minutes": LOCK_DURATION_MINUTES},
@@ -523,8 +520,11 @@ def authenticate_user(data: LoginRequest, ip: str | None = None, user_agent: str
         with get_database_connection() as conn:
             with conn.cursor() as cur:
                 failures_here, failures_total = account_failures(cur, username, ip)
-                if (too_many_failures(cur, ip) or failures_here >= MAX_FAILED_ATTEMPTS
-                        or failures_total >= MAX_FAILED_ATTEMPTS_PER_ACCOUNT):
+                if (
+                    too_many_failures(cur, ip)
+                    or failures_here >= MAX_FAILED_ATTEMPTS
+                    or failures_total >= MAX_FAILED_ATTEMPTS_PER_ACCOUNT
+                ):
                     return {
                         "success": False,
                         "code": "too_many_attempts",
@@ -612,11 +612,17 @@ def authenticate_user(data: LoginRequest, ip: str | None = None, user_agent: str
                     # account itself is not locked: that would lock out its owner.
                     if failures_total + 1 == MAX_FAILED_ATTEMPTS_PER_ACCOUNT:
                         record_event(
-                            cur, "account_locked", "high",
+                            cur,
+                            "account_locked",
+                            "high",
                             "Подбор пароля с разных адресов: вход в учётную запись приостановлен",
-                            user_id=uid, ip=ip,
-                            details={"username": stored_username, "minutes": LOCK_DURATION_MINUTES,
-                                     "attempts": MAX_FAILED_ATTEMPTS_PER_ACCOUNT},
+                            user_id=uid,
+                            ip=ip,
+                            details={
+                                "username": stored_username,
+                                "minutes": LOCK_DURATION_MINUTES,
+                                "attempts": MAX_FAILED_ATTEMPTS_PER_ACCOUNT,
+                            },
                         )
                     return {
                         "success": False,
@@ -880,8 +886,7 @@ def api_login(data: LoginRequest, request: Request):
     address = ip_or_none(ip)
     result, status = authenticate_user(data, address, request.headers.get("user-agent", ""))
     if status in (200, 401):
-        remember_attempt(data.username, address, status == 200,
-                         None if status == 200 else "invalid_credentials")
+        remember_attempt(data.username, address, status == 200, None if status == 200 else "invalid_credentials")
 
     if status == 200:
         clean_up_security_records()
@@ -899,8 +904,11 @@ def api_login(data: LoginRequest, request: Request):
             },
         )
         record_login(
-            get_database_connection, success=True,
-            username=admin["username"], ip=ip, user_id=admin["id"],
+            get_database_connection,
+            success=True,
+            username=admin["username"],
+            ip=ip,
+            user_id=admin["id"],
         )
         return result
 
@@ -915,8 +923,10 @@ def api_login(data: LoginRequest, request: Request):
     )
     if status == 401:
         record_login(
-            get_database_connection, success=False,
-            username=data.username.strip(), ip=ip,
+            get_database_connection,
+            success=False,
+            username=data.username.strip(),
+            ip=ip,
         )
     return JSONResponse(status_code=status, content=result)
 
@@ -1054,7 +1064,10 @@ def api_change_password(
                     if password_hasher.verify(stored_hash, data.new_password):
                         return JSONResponse(
                             status_code=400,
-                            content={"success": False, "message": "New password must differ from the current password."},
+                            content={
+                                "success": False,
+                                "message": "New password must differ from the current password.",
+                            },
                         )
                 except VerifyMismatchError:
                     pass
@@ -1084,9 +1097,13 @@ def api_change_password(
                         (user_id,),
                     )
                 record_event(
-                    cur, "administrator_registered" if must_change else "password_changed", "info",
+                    cur,
+                    "administrator_registered" if must_change else "password_changed",
+                    "info",
                     "Администратор завершил регистрацию" if must_change else "Изменён пароль администратора",
-                    user_id=user_id, ip=ip, details={"username": username},
+                    user_id=user_id,
+                    ip=ip,
+                    details={"username": username},
                 )
 
         logger.info("Password changed successfully for user ID %s; forced_change=%s", user_id, bool(must_change))
@@ -1204,10 +1221,7 @@ def admin_access_tree(authorization: str | None = Header(default=None)):
 
 
 def build_invitation_link(api_url: str, tls_pin: str | None, token: str) -> str:
-    link = (
-        "serverguard://invite?api=" + quote(api_url, safe="")
-        + "&token=" + quote(token, safe="")
-    )
+    link = "serverguard://invite?api=" + quote(api_url, safe="") + "&token=" + quote(token, safe="")
     return link + "&pin=" + tls_pin if tls_pin else link
 
 
@@ -1225,10 +1239,7 @@ def create_admin_invitation(
     """Create an administrator account, its access scope and a one-time link."""
     ip = audit.client_ip(request)
 
-    if (
-        data.expires_in_minutes is not None
-        and data.expires_in_minutes not in INVITATION_EXPIRY_OPTIONS
-    ):
+    if data.expires_in_minutes is not None and data.expires_in_minutes not in INVITATION_EXPIRY_OPTIONS:
         return JSONResponse(
             status_code=422,
             content={
@@ -1309,9 +1320,7 @@ def create_admin_invitation(
 
     temporary_password = secrets.token_urlsafe(15)
     raw_invitation_token = secrets.token_urlsafe(32)
-    token_hash = hashlib.sha256(
-        raw_invitation_token.encode("utf-8")
-    ).hexdigest()
+    token_hash = hashlib.sha256(raw_invitation_token.encode("utf-8")).hexdigest()
 
     try:
         with get_database_connection() as conn:
@@ -1391,9 +1400,7 @@ def create_admin_invitation(
 
                 role_is_super_admin = role[2].lower() == "super_admin"
 
-                grant_rows, grant_error = resolve_access_grants(
-                    cur, data.access_grants, role[2].lower()
-                )
+                grant_rows, grant_error = resolve_access_grants(cur, data.access_grants, role[2].lower())
                 if grant_error:
                     audit.event(
                         "registration",
@@ -1412,9 +1419,12 @@ def create_admin_invitation(
                 # Full power only by a protected operation, for somebody who has registered.
                 if role_is_super_admin or ("global", None) in grant_rows:
                     return block(
-                        get_database_connection, creator["id"], creator_name,
+                        get_database_connection,
+                        creator["id"],
+                        creator_name,
                         "administrator.promote_super" if role_is_super_admin else "administrator.grant_global",
-                        "administrator", username,
+                        "administrator",
+                        username,
                     )
 
                 password_hash = password_hasher.hash(temporary_password)
@@ -1453,8 +1463,12 @@ def create_admin_invitation(
                     )
 
                 record_event(
-                    cur, "administrator_created", "medium",
-                    "Создан администратор", user_id=creator["id"], ip=ip,
+                    cur,
+                    "administrator_created",
+                    "medium",
+                    "Создан администратор",
+                    user_id=creator["id"],
+                    ip=ip,
                     details={"username": creator_name, "administrator": username, "role": role[2]},
                 )
 
@@ -1565,9 +1579,7 @@ def create_admin_invitation(
 def verify_admin_invitation(data: InvitationVerifyRequest, request: Request):
     """Verify the raw invitation token without consuming the invitation."""
     ip = audit.client_ip(request)
-    token_hash = hashlib.sha256(
-        data.token.strip().encode("utf-8")
-    ).hexdigest()
+    token_hash = hashlib.sha256(data.token.strip().encode("utf-8")).hexdigest()
 
     try:
         with get_database_connection() as conn:
@@ -1806,15 +1818,12 @@ def get_administrator(
                         continue
 
                     cur.execute(
-                        f"SELECT public_id FROM {table} "
-                        "WHERE id = %s AND deleted_at IS NULL LIMIT 1",
+                        f"SELECT public_id FROM {table} WHERE id = %s AND deleted_at IS NULL LIMIT 1",
                         (target_id,),
                     )
                     found = cur.fetchone()
                     if found is not None:
-                        grants.append(
-                            {"scope": scope_type, "target_id": str(found[0])}
-                        )
+                        grants.append({"scope": scope_type, "target_id": str(found[0])})
 
         return {
             "success": True,
