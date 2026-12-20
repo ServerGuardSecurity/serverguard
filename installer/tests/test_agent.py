@@ -8,8 +8,12 @@ import contextlib
 import io
 import json
 import tempfile
+import sys
 import threading
 import unittest
+
+if sys.platform != "linux":
+    raise unittest.SkipTest("the agent runs on Linux only (pwd, ping, journald)")
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
