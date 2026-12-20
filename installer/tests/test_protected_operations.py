@@ -208,7 +208,10 @@ class ProtectedOperationsTest(CentralTest):
         before = self.alive()
         for kind in ("data_center", "network_zone", "server_group", "server"):
             operation = self.operation(boss, kind, place[kind])
-            without = lambda: self.post(f"{OPERATIONS}/{operation}/approve", token=boss).json()["code"]
+
+            def without(operation=operation):
+                return self.post(f"{OPERATIONS}/{operation}/approve", token=boss).json()["code"]
+
             self.assertEqual(without(), "confirmation_required")  # signing in is not enough
             self.assertEqual(self.post("/api/v1/auth/confirm", {"password": "wrong"}, token=boss).status_code, 403)
             self.assertEqual(without(), "confirmation_required")
@@ -979,10 +982,13 @@ class ProtectedOperationsTest(CentralTest):
         self.token()
         self.sql("SELECT sg_audit(NULL,'test','x','x','success','{}')")
         for statement in ("UPDATE audit_logs SET action='x'", "DELETE FROM audit_logs", "TRUNCATE audit_logs"):
-            with self.subTest(statement), self.assertRaises(psycopg.errors.RaiseException):
-                with self.connect() as conn:
-                    conn.execute("SET ROLE serverguard_audit")
-                    conn.execute(statement)
+            with (
+                self.subTest(statement),
+                self.assertRaises(psycopg.errors.RaiseException),
+                self.connect() as conn,
+            ):
+                conn.execute("SET ROLE serverguard_audit")
+                conn.execute(statement)
 
     def test_policy_cannot_go_below_the_minimum(self):
         import psycopg

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
 """
 ServerGuard Central - PostgreSQL Service Setup
@@ -579,10 +578,7 @@ def main():
         print_footer(False)
         return EXIT_ERROR
 
-    if args.verify:
-        success = verify_postgresql_service()
-    else:
-        success = configure_postgresql_service()
+    success = verify_postgresql_service() if args.verify else configure_postgresql_service()
 
     print_footer(success)
 

@@ -18,7 +18,7 @@ def _read_interface_counters() -> dict[str, dict[str, int]]:
     """Read cumulative RX/TX byte counters from Linux /proc/net/dev."""
     counters: dict[str, dict[str, int]] = {}
 
-    with open(PROC_NET_DEV, "r", encoding="utf-8") as stream:
+    with open(PROC_NET_DEV, encoding="utf-8") as stream:
         for raw_line in stream:
             if ":" not in raw_line:
                 continue
@@ -59,7 +59,7 @@ def collect_network_statistics() -> dict[str, Any]:
     The cumulative counters are included so the client can calculate its own
     rates if the API is later moved to multiple workers or WebSockets.
     """
-    global _previous_snapshot
+    global _previous_snapshot  # noqa: PLW0603 - one process, rates need the last sample
 
     now = time.monotonic()
     timestamp = time.time()

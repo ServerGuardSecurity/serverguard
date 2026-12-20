@@ -7,7 +7,7 @@ The SQL is checked on Central itself by ``migrate.py --check``.
 
 import sys
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -17,7 +17,7 @@ try:
 except ImportError:  # fastapi or psycopg is not installed
     n = None
 
-NOW = datetime(2026, 12, 18, 12, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
 
 
 def event(kind="ssh_login_failed", level="medium", server=1, **values):

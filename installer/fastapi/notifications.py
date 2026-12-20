@@ -20,8 +20,9 @@ import ipaddress
 import logging
 import threading
 from dataclasses import dataclass, field
-from datetime import datetime, time, timedelta, timezone
-from typing import Any, Callable, Literal
+from datetime import datetime, time, timedelta, UTC
+from typing import Any, Literal
+from collections.abc import Callable
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -219,7 +220,7 @@ def local_time(moment: datetime, name: str) -> datetime:
     try:
         return moment.astimezone(ZoneInfo(name))
     except (KeyError, ValueError, OSError):
-        return moment.astimezone(timezone.utc)
+        return moment.astimezone(UTC)
 
 
 def is_quiet(preferences: Preferences, now: datetime) -> bool:
@@ -240,9 +241,13 @@ def decide(recipient: Recipient, event: Event, policy: Policy, now: datetime) ->
     wanted = recipient.preferences
     if event.category not in wanted.categories or event.level not in wanted.levels:
         return False, None
-    if not wanted.all_servers and event.server_id is not None:
-        if event.server not in {str(i) for i in wanted.servers} and event.group not in {str(i) for i in wanted.groups}:
-            return False, None
+    if (
+        not wanted.all_servers
+        and event.server_id is not None
+        and event.server not in {str(i) for i in wanted.servers}
+        and event.group not in {str(i) for i in wanted.groups}
+    ):
+        return False, None
     push = None
     if wanted.push and event.level in wanted.push_levels:
         push = "suppressed" if is_quiet(wanted, now) else "pending"
@@ -996,7 +1001,7 @@ def register_notification_routes(
             try:
                 ZoneInfo(data.timezone)
             except (KeyError, ValueError, OSError):
-                raise Denied(422, "Unknown time zone.")
+                raise Denied(422, "Unknown time zone.") from None
             # The first summary covers the time from now on.
             cur.execute(
                 """INSERT INTO notification_preferences (user_id, settings) VALUES (%s,%s)

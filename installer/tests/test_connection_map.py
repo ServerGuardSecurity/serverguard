@@ -90,7 +90,7 @@ class TreeTest(unittest.TestCase):
 
     def test_damaged_places_are_repaired(self):
         nodes = [node(i) for i in range(1, 6)]
-        for item, parent in zip(nodes, (2, 1, 3, 99, 0)):  # loop, itself, missing, Central
+        for item, parent in zip(nodes, (2, 1, 3, 99, 0), strict=True):  # loop, itself, missing, Central
             item.connection["parent"] = parent
         self.check(nodes, cm.build_tree(nodes, cm.MapSettings()), cm.MapSettings())
 

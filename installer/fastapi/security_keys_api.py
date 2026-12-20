@@ -23,7 +23,8 @@ Administrator if the owner has none, or by root on Central (security_admin.py).
 from __future__ import annotations
 
 import logging
-from typing import Annotated, Any, Callable, Literal
+from typing import Annotated, Any, Literal
+from collections.abc import Callable
 from uuid import UUID
 
 import psycopg

@@ -7,7 +7,7 @@ A real Central does not know this manufacturer and refuses such a key.
 import hashlib
 import os
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -27,7 +27,7 @@ def certificate(subject, public_key, issuer, signer, ca, aaguid=None, host=None)
         x509.NameAttribute(x509.NameOID.ORGANIZATIONAL_UNIT_NAME, "Authenticator Attestation"),
         x509.NameAttribute(x509.NameOID.COMMON_NAME, subject),
     ]
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     builder = (
         x509.CertificateBuilder()
         .subject_name(x509.Name(name))
@@ -118,4 +118,4 @@ class SoftKey:
         }
 
 
-__all__ = ["COPYABLE", "Manufacturer", "PRESENT", "SoftKey", "VERIFIED", "der", "websafe_decode", "websafe_encode"]
+__all__ = ["COPYABLE", "PRESENT", "VERIFIED", "Manufacturer", "SoftKey", "der", "websafe_decode", "websafe_encode"]

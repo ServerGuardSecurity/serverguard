@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
 """
 ServerGuard Central - Ubuntu System Updates
@@ -404,10 +403,7 @@ def is_real_package_operation(process_name, cmdline):
         if not normalized_cmdline:
             return True
 
-        if "unattended-upgrade" in normalized_cmdline:
-            return True
-
-        return False
+        return "unattended-upgrade" in normalized_cmdline
 
     # --------------------------------------------------------
     # apt.systemd.daily.
@@ -416,10 +412,7 @@ def is_real_package_operation(process_name, cmdline):
     # package index updates or package operations.
     # --------------------------------------------------------
 
-    if normalized_name == "apt.systemd.daily":
-        return True
-
-    return False
+    return normalized_name == "apt.systemd.daily"
 
 
 def find_active_package_manager_processes():
@@ -502,7 +495,7 @@ def find_locked_package_files():
             )
 
         except subprocess.TimeoutExpired:
-            raise RuntimeError(f"Timeout while checking package lock: {lock_file}")
+            raise RuntimeError(f"Timeout while checking package lock: {lock_file}") from None
 
         except OSError as exc:
             raise RuntimeError(f"Cannot inspect package lock {lock_file}: {exc}") from exc

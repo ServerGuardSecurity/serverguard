@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
 """
 ServerGuard - WireGuard Server Key Generation
@@ -23,7 +22,6 @@ import argparse
 import logging
 import os
 import re
-import stat
 import subprocess
 import sys
 from pathlib import Path

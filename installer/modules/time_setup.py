@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
 """
 ServerGuard Central - Time Setup Module
@@ -32,9 +31,9 @@ import time
 import urllib.error
 import urllib.request
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from email.utils import parsedate_to_datetime
-from typing import Optional, Any
+from typing import Any
 
 
 APP_NAME = "ServerGuard Central"
@@ -155,7 +154,7 @@ def is_container() -> bool:
         return False
 
 
-def get_clock_offset() -> Optional[float]:
+def get_clock_offset() -> float | None:
     """Seconds between this clock and the time of a public HTTPS site."""
 
     for url in TIME_REFERENCE_URLS:
@@ -170,7 +169,7 @@ def get_clock_offset() -> Optional[float]:
                 header = error.headers.get("Date")
 
             if header:
-                return (datetime.now(timezone.utc) - parsedate_to_datetime(header)).total_seconds()
+                return (datetime.now(UTC) - parsedate_to_datetime(header)).total_seconds()
 
         except (OSError, ValueError, TypeError) as error:
             logger.debug("Cannot read the time of %s: %s", url, error)
@@ -213,7 +212,7 @@ def configure_timezone() -> bool:
             logger.info("Timezone is already configured correctly.")
             return True
 
-    except Exception as error:
+    except (RuntimeError, OSError, subprocess.SubprocessError) as error:
         logger.error("Cannot read current timezone: %s", error)
         return False
 
@@ -235,7 +234,7 @@ def configure_ntp() -> bool:
     try:
         can_ntp = get_timedatectl_properties().get("CanNTP", "yes")
 
-    except Exception as error:
+    except (RuntimeError, OSError, subprocess.SubprocessError) as error:
         logger.error("Cannot read the NTP state: %s", error)
         return False
 
@@ -285,7 +284,7 @@ def install_timesyncd() -> bool:
     return True
 
 
-def is_timesyncd_installed() -> Optional[bool]:
+def is_timesyncd_installed() -> bool | None:
     try:
         result = run_command(["systemctl", "list-unit-files", NTP_SERVICE, "--no-legend"])
 
@@ -371,7 +370,7 @@ def check_clock_synchronization(properties: dict) -> bool:
         try:
             properties = get_timedatectl_properties()
 
-        except Exception as error:
+        except (RuntimeError, OSError, subprocess.SubprocessError) as error:
             logger.warning("Cannot read the clock state: %s", error)
 
     synchronized = properties.get("NTPSynchronized", "no")
@@ -392,7 +391,7 @@ def check_clock_synchronization(properties: dict) -> bool:
 
         logger.error(
             "System clock is not synchronized and %s.",
-            "could not be checked over HTTPS" if offset is None else "is wrong by {:.0f} seconds".format(abs(offset)),
+            "could not be checked over HTTPS" if offset is None else f"is wrong by {abs(offset):.0f} seconds",
         )
         return False
 
@@ -438,7 +437,7 @@ def verify_configuration() -> bool:
     try:
         properties = get_timedatectl_properties()
 
-    except Exception as error:
+    except (RuntimeError, OSError, subprocess.SubprocessError) as error:
         logger.error("Cannot verify time configuration: %s", error)
         return False
 
@@ -477,7 +476,7 @@ def verify_configuration() -> bool:
 # ============================================================
 
 
-def run(options: Optional[Any] = None) -> bool:
+def run(options: Any | None = None) -> bool:
     setup_logger()
 
     logger.info("=" * 60)

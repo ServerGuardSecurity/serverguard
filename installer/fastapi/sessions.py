@@ -16,7 +16,8 @@ from __future__ import annotations
 import hashlib
 import logging
 import secrets
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 from uuid import UUID
 
 import psycopg

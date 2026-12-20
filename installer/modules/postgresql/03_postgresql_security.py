@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
 """
 ServerGuard Central - PostgreSQL Security Setup
@@ -39,7 +38,6 @@ import argparse
 import datetime
 import logging
 import os
-import pwd
 import shutil
 import subprocess
 import sys
@@ -61,6 +59,8 @@ MANAGED_RULES = [
     "host    all   all   ::1/128                     scram-sha-256",
 ]
 
+logger = logging.getLogger("serverguard.postgresql.security")
+
 
 def configure_logging():
     logging.basicConfig(
@@ -70,15 +70,15 @@ def configure_logging():
 
 
 def log_info(message):
-    logging.info(message)
+    logger.info(message)
 
 
 def log_warning(message):
-    logging.warning(message)
+    logger.warning(message)
 
 
 def log_error(message):
-    logging.error(message)
+    logger.error(message)
 
 
 def run_command(command, check=True, capture=True):
@@ -193,7 +193,7 @@ def get_config_paths(cluster):
 
 
 def create_backup_directory():
-    timestamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
+    timestamp = datetime.datetime.now(datetime.UTC).strftime("%Y%m%d-%H%M%S")
 
     backup_directory = BACKUP_ROOT / timestamp
 
@@ -445,11 +445,7 @@ def verify_hba_managed_block(hba_path):
         1,
     )[0]
 
-    for rule in MANAGED_RULES:
-        if rule not in block:
-            return False
-
-    return True
+    return all(rule in block for rule in MANAGED_RULES)
 
 
 def verify_cluster(cluster):
@@ -457,7 +453,7 @@ def verify_cluster(cluster):
 
     log_info(f"Verifying PostgreSQL security: {label}")
 
-    postgresql_conf, hba_path = get_config_paths(cluster)
+    _, hba_path = get_config_paths(cluster)
 
     if not verify_hba_managed_block(hba_path):
         raise RuntimeError(f"Managed secure pg_hba.conf rules are missing or incomplete: {hba_path}")
@@ -562,14 +558,14 @@ def apply_security():
 
             try:
                 restore_cluster_configs(backup)
-            except Exception as rollback_exc:
+            except Exception as rollback_exc:  # noqa: BLE001 - roll back the rest, report every failure
                 rollback_errors.append(f"{cluster_label(cluster)}: {rollback_exc}")
 
         if not rollback_errors:
             for cluster in clusters:
                 try:
                     restart_cluster(cluster)
-                except Exception as rollback_exc:
+                except Exception as rollback_exc:  # noqa: BLE001 - restart the rest, report every failure
                     rollback_errors.append(f"{cluster_label(cluster)} restart: {rollback_exc}")
 
         if rollback_errors:
@@ -624,7 +620,7 @@ def main():
 
         return 0
 
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - last resort of a command line program: report and exit
         log_error(str(exc))
         log_error("POSTGRESQL SECURITY SETUP FAILED")
         return 1

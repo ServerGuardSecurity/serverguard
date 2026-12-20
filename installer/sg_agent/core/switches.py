@@ -6,9 +6,11 @@ Anything not listed is on. A switch works only if all its parents are on.
 
 from __future__ import annotations
 
-import sys
+import logging
 
 from sg_agent.core import storage
+
+logger = logging.getLogger("sg_agent.switches")
 
 
 class Switches:
@@ -30,7 +32,7 @@ class Switches:
         self._stamp = stamp
         values = storage.read_json(storage.switches_path())
         if not isinstance(values, dict) or not all(isinstance(v, bool) for v in values.values()):
-            print(f"{storage.switches_path()} is not valid; keeping previous switches.", file=sys.stderr, flush=True)
+            logger.warning("%s is not valid; keeping previous switches", storage.switches_path())
             return
         self.values = values
 

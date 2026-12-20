@@ -617,7 +617,7 @@ class SecurityKeysTest(ProtectedOperationsTest):
                     self.on_central("allow-model", *options, self.new_model)
             options = self.fido_list(directory)
             options[1].write_bytes(options[1].read_bytes().replace(b".", b".e30", 1))
-            with self.assertRaises(Exception):
+            with self.assertRaises(Exception):  # noqa: B017 - any refusal of a damaged file will do
                 self.on_central("allow-model", *options, self.new_model)
 
 

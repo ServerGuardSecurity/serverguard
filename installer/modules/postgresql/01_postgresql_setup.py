@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
 """
 ServerGuard Central - PostgreSQL Setup
@@ -362,7 +361,7 @@ def install_postgresql():
             [
                 "apt-get",
                 "-o",
-                "DPkg::Lock::Timeout={}".format(APT_LOCK_TIMEOUT),
+                f"DPkg::Lock::Timeout={APT_LOCK_TIMEOUT}",
                 "update",
             ],
             "APT package index update",
@@ -392,11 +391,12 @@ def install_postgresql():
     install_command = [
         "apt-get",
         "-o",
-        "DPkg::Lock::Timeout={}".format(APT_LOCK_TIMEOUT),
+        f"DPkg::Lock::Timeout={APT_LOCK_TIMEOUT}",
         "install",
         "-y",
         "--no-install-recommends",
-    ] + missing_packages
+        *missing_packages,
+    ]
 
     if not run_command(
         install_command,
