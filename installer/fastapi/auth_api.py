@@ -25,9 +25,10 @@ from fastapi import FastAPI, Header, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+import lifecycle
 import request_guard
 import sessions
-from audit_logger import audit
+from audit_logger import audit, configure_console_logging, request_id
 from certificate import certificate_pins
 from network_monitor import collect_network_statistics
 from infrastructure_api import register_infrastructure_routes
@@ -49,11 +50,15 @@ MAX_FAILED_ATTEMPTS_PER_IP = 20
 # from many addresses. Then the account waits as well, whoever signs in.
 MAX_FAILED_ATTEMPTS_PER_ACCOUNT = 50
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s | %(levelname)s | %(message)s",
-)
+configure_console_logging()
 logger = logging.getLogger("serverguard.auth")
+
+# Accepted from clients and agents to follow one operation through the logs.
+REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9._-]{8,64}")
+# Successful routine calls are not journaled: agents make them every few seconds.
+ROUTINE_PATHS = frozenset(
+    {"/health", "/api/v1/agents/heartbeat", "/api/v1/agents/telemetry", "/api/v1/agents/connections"}
+)
 
 app = FastAPI(
     title="ServerGuard Central Authentication API",
@@ -62,6 +67,7 @@ app = FastAPI(
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
+    lifespan=lifecycle.lifespan,
 )
 
 # Before the audit middleware, so that refused requests are journaled too.
@@ -80,7 +86,19 @@ DUMMY_PASSWORD_HASH = password_hasher.hash("ServerGuard-Dummy-Password-Not-For-U
 
 @app.middleware("http")
 async def audit_http_middleware(request: Request, call_next):
-    """Логирует каждый HTTP-запрос: кто, откуда, куда, какой статус."""
+    """Логирует HTTP-запросы: кто, откуда, куда, какой статус."""
+    incoming = request.headers.get("x-request-id", "")
+    current = incoming if REQUEST_ID_PATTERN.fullmatch(incoming) else uuid.uuid4().hex
+    token = request_id.set(current)
+    try:
+        response = await _journal_request(request, call_next)
+    finally:
+        request_id.reset(token)
+    response.headers["X-Request-ID"] = current
+    return response
+
+
+async def _journal_request(request: Request, call_next):
     started = time.perf_counter()
     ip = audit.client_ip(request)
     user = signed_username(request.headers.get("authorization"))
@@ -99,6 +117,8 @@ async def audit_http_middleware(request: Request, call_next):
         )
         raise
 
+    if response.status_code < 400 and request.url.path in ROUTINE_PATHS:
+        return response
     audit.event(
         "access",
         "http_request",
@@ -226,11 +246,25 @@ def clean_up_security_records() -> None:
             logger.exception("Old security records were not removed")
 
 
-@app.on_event("startup")
 def initialize_serverguard_organization():
     # Создаёт папку логов ГГГГ-ММ-ДД_ЧЧ-ММ-СС автоматически.
     session = audit.start()
-    logger.info("Audit log folder: %s", session)
+    logger.info("ServerGuard Central %s starting; audit log folder: %s", app.version, session)
+    try:
+        config = load_database_config()
+    except RuntimeError:
+        logger.critical("Configuration %s cannot be used", CONFIG_FILE, exc_info=True)
+        raise
+    # Names and addresses only: the file also holds the database password and the token secret.
+    logger.info(
+        "Configuration %s loaded: database %s on %s:%s, ssl %s, public URL %s",
+        CONFIG_FILE,
+        config["SERVERGUARD_DB_NAME"],
+        config["SERVERGUARD_DB_HOST"],
+        config["SERVERGUARD_DB_PORT"],
+        config.get("SERVERGUARD_DB_SSLMODE", "disable"),
+        config.get("SERVERGUARD_PUBLIC_API_URL", "not set"),
+    )
     audit.event(
         "system",
         "server_started",
@@ -251,9 +285,13 @@ def initialize_serverguard_organization():
         raise
 
 
-@app.on_event("shutdown")
 def audit_shutdown():
+    logger.info("ServerGuard Central stopping")
     audit.event("system", "server_stopped", success=True)
+
+
+lifecycle.on_startup(app, initialize_serverguard_organization)
+lifecycle.on_shutdown(app, audit_shutdown)
 
 
 def base64url_encode(data: bytes) -> str:

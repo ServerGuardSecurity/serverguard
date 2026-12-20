@@ -1154,6 +1154,7 @@ def register_infrastructure_routes(
             )
             enrollment = cur.fetchone()
             if not enrollment:
+                logger.warning("Agent enrollment refused: token invalid or expired")
                 return _error(401, "Enrollment token is invalid or expired.")
             enrollment_id, server_id = enrollment
             agent_token = secrets.token_urlsafe(48)
@@ -1173,6 +1174,7 @@ def register_infrastructure_routes(
                          last_seen_at=NOW(), updated_at=NOW() WHERE id=%s""",
                 (data.hostname, server_id),
             )
+        logger.info("Agent enrolled: server %s, version %s, host %s", server_id, data.agent_version, data.hostname)
         return {"success": True, "agent_token": agent_token, "server_id": server_id, "api_base_path": "/api/v1/agents"}
 
     @app.post("/api/v1/agents/rotate-token")

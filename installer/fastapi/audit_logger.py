@@ -2,19 +2,86 @@
 """ServerGuard audit logging.
 
 Каждый запуск сервера создаёт папку ГГГГ-ММ-ДД_ЧЧ-ММ-СС с файлами логов.
-Формат событий: JSON Lines (одна строка = один JSON) для чтения из C++.
+Формат событий: JSON Lines (одна строка = один JSON).
+
+Файлы ограничены по размеру (ротация), папки старых запусков удаляются
+через SERVERGUARD_LOG_RETENTION_DAYS дней (по умолчанию 90). Каждая запись
+несёт request_id запроса, к которому относится: по нему связываются
+журнал доступа, system.log и X-Request-ID агента или клиента.
 """
 
+import contextvars
 import json
 import logging
+import logging.handlers
 import os
 import platform
 import re
+import shutil
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
 
 ENV_LOG_DIR = "SERVERGUARD_LOG_DIR"
+ENV_RETENTION_DAYS = "SERVERGUARD_LOG_RETENTION_DAYS"
+DEFAULT_RETENTION_DAYS = 90
+MAX_FILE_BYTES = 20 * 1024 * 1024
+BACKUP_FILES = 5
+SESSION_NAME = re.compile(r"\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(_\d+)?")
+LOG_FORMAT = "%(asctime)s | %(levelname)-8s | %(name)s | request_id=%(request_id)s | %(message)s"
+DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
+
+# Identifier of the HTTP request being handled; "-" outside of requests.
+request_id: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="-")
+
+
+class RequestIdFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.request_id = request_id.get()
+        return True
+
+
+def _handler(handler: logging.Handler) -> logging.Handler:
+    handler.setFormatter(logging.Formatter(LOG_FORMAT, datefmt=DATE_FORMAT))
+    handler.addFilter(RequestIdFilter())
+    return handler
+
+
+def configure_console_logging(level: int = logging.INFO) -> None:
+    """stderr of the service: systemd passes it to the journal."""
+    root = logging.getLogger()
+    if not any(getattr(h, "serverguard_console", False) for h in root.handlers):
+        console = _handler(logging.StreamHandler())
+        console.serverguard_console = True  # type: ignore[attr-defined]
+        root.addHandler(console)
+    if root.level == logging.NOTSET or root.level > level:
+        root.setLevel(level)
+
+
+def remove_old_sessions(root: Path, days: int) -> list[str]:
+    """Delete log folders of runs that ended more than ``days`` ago."""
+    limit = time.time() - days * 86400
+    removed = []
+    for folder in root.iterdir():
+        if folder.is_symlink() or not folder.is_dir() or not SESSION_NAME.fullmatch(folder.name):
+            continue
+        newest = max((item.stat().st_mtime for item in folder.iterdir()), default=folder.stat().st_mtime)
+        if newest < limit:
+            shutil.rmtree(folder, ignore_errors=True)
+            removed.append(folder.name)
+    return removed
+
+
+def _retention_days() -> int:
+    value = os.environ.get(ENV_RETENTION_DAYS, "").strip()
+    try:
+        return max(1, int(value)) if value else DEFAULT_RETENTION_DAYS
+    except ValueError:
+        logging.getLogger("serverguard.audit").warning("Ignoring %s=%r: not a number", ENV_RETENTION_DAYS, value)
+        return DEFAULT_RETENTION_DAYS
+
+
 SENSITIVE_PARTS = (
     "password",
     "passwd",
@@ -93,11 +160,9 @@ class AuditLogger:
                 pass
 
             # Все обычные logger.info / logger.exception -> system.log
-            handler = logging.FileHandler(session / "system.log", encoding="utf-8")
-            handler.setFormatter(
-                logging.Formatter(
-                    "%(asctime)s | %(levelname)s | %(name)s | %(message)s",
-                    datefmt="%Y-%m-%d %H:%M:%S",
+            handler = _handler(
+                logging.handlers.RotatingFileHandler(
+                    session / "system.log", maxBytes=MAX_FILE_BYTES, backupCount=BACKUP_FILES, encoding="utf-8"
                 )
             )
             root_logger = logging.getLogger()
@@ -125,17 +190,39 @@ class AuditLogger:
                 encoding="utf-8",
             )
             os.chmod(info_path, 0o600)
+
+            days = _retention_days()
+            removed = remove_old_sessions(root, days)
+            if removed:
+                logging.getLogger("serverguard.audit").info(
+                    "Removed %d log folders older than %d days", len(removed), days
+                )
             return session
 
     # ---------- запись ----------
     def _append(self, filename: str, line: str) -> None:
+        path = self.session_dir / filename
+        try:
+            if path.stat().st_size >= MAX_FILE_BYTES:
+                self._rotate(path)
+        except FileNotFoundError:
+            pass
         fd = os.open(
-            self.session_dir / filename,
+            path,
             os.O_WRONLY | os.O_APPEND | os.O_CREAT,
             0o600,
         )
         with os.fdopen(fd, "a", encoding="utf-8") as handle:
             handle.write(line + "\n")
+
+    @staticmethod
+    def _rotate(path: Path) -> None:
+        """name -> name.1 -> ... -> name.BACKUP_FILES (the oldest is dropped)."""
+        for number in range(BACKUP_FILES - 1, 0, -1):
+            older = path.with_name(f"{path.name}.{number}")
+            if older.exists():
+                older.replace(path.with_name(f"{path.name}.{number + 1}"))
+        path.replace(path.with_name(f"{path.name}.1"))
 
     def event(
         self,
@@ -166,6 +253,7 @@ class AuditLogger:
                 "user": user,
                 "ip": ip,
                 "success": success,
+                "request_id": request_id.get(),
                 "details": clean_details,
             }
             json_line = json.dumps(record, ensure_ascii=False, separators=(",", ":"))
@@ -173,7 +261,7 @@ class AuditLogger:
             text_line = (
                 (
                     f"{record['time']} | {level:<7} | {category.upper():<12} | "
-                    f"{action} | user={user or '-'} | ip={ip or '-'} | "
+                    f"{action} | request_id={record['request_id']} | user={user or '-'} | ip={ip or '-'} | "
                     f"success={'-' if success is None else success} | "
                     f"{json.dumps(clean_details, ensure_ascii=False)}"
                 )
