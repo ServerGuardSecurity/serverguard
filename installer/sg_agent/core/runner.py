@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import sys
+import logging
 import time
-from typing import Callable
+from collections.abc import Callable
 
 from sg_agent.core import storage
 from sg_agent.core.central import Central
@@ -22,9 +22,7 @@ INTERVAL_MINIMUMS = {"interval_seconds": 2, "security_scan_interval": 5}
 INTERVAL_DEFAULTS = {"interval_seconds": 5, "security_scan_interval": 15}
 MAX_INTERVAL = 3600
 
-
-def log(message: str) -> None:
-    print(message, file=sys.stderr, flush=True)
+logger = logging.getLogger("sg_agent.runner")
 
 
 class Runner:
@@ -46,14 +44,14 @@ class Runner:
         """Run one action; a failure never affects the others."""
         try:
             action()
-        except Exception as error:
+        except Exception as error:  # one failing module must not stop the others
             text = f"{type(error).__name__}: {error}"
             if self.errors.get(name) != text:  # do not repeat it every cycle
-                log(f"{name} failed: {text}")
+                logger.warning("%s failed: %s", name, text, exc_info=logger.isEnabledFor(logging.DEBUG))
                 self.errors[name] = text
             return False
         if self.errors.pop(name, None):
-            log(f"{name} recovered")
+            logger.info("%s recovered", name)
         return True
 
     def tick(self) -> None:
@@ -61,7 +59,7 @@ class Runner:
         for module in self.modules:
             enabled = self.switches.is_enabled(module.name)
             if self.active.get(module.name) != enabled:
-                log(f"{module.name}: {'on' if enabled else 'off'}")
+                logger.info("%s: %s", module.name, "on" if enabled else "off")
                 self.active[module.name] = enabled
                 self.due.pop(module.name, None)
                 if not enabled:
@@ -107,7 +105,7 @@ class Runner:
         self.apply(configuration)
         self.central.heartbeat(self.state())  # confirm at once
         if configuration.get("restart") is True:
-            log("Restart requested by Central")
+            logger.info("Restart requested by Central")
             raise SystemExit(0)  # systemd starts the agent again
 
     def apply(self, configuration: dict) -> None:
@@ -131,7 +129,7 @@ class Runner:
         # Saved last: if anything above fails, Central offers the changes again.
         self.version = int(configuration["version"])
         storage.write_json(storage.state_path("agent"), {"configuration_version": self.version})
-        log(f"Applied configuration {self.version} from Central")
+        logger.info("Applied configuration %s from Central", self.version)
 
 
 def migrate_old_state() -> None:
@@ -154,6 +152,7 @@ def run() -> None:
     central = Central()
     central.enroll_if_needed()
     runner = Runner(central)
+    logger.info("Agent started: %d modules, Central %s", len(runner.modules), central.config["central_api_url"])
     while True:
         runner.tick()
         time.sleep(TICK_SECONDS)

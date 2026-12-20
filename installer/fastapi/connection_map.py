@@ -22,17 +22,20 @@ Stored data (no schema change):
 from __future__ import annotations
 
 import ipaddress
+import logging
 import math
 import threading
 import time
-import traceback
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 from uuid import UUID
 
 from fastapi import FastAPI, Header
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StrictBool
+
+logger = logging.getLogger("serverguard.connection_map")
 
 SETTINGS_KEY = "connection_map"
 SWEEP_SECONDS = 15
@@ -378,10 +381,10 @@ class ConnectionMap:
             try:
                 self.sweep()
                 self.last_error = ""
-            except Exception as error:  # the database may be restarting
+            except Exception as error:  # the thread must survive a restarting database
                 if repr(error) != self.last_error:  # do not repeat it every cycle
                     self.last_error = repr(error)
-                    traceback.print_exc()
+                    logger.exception("Connection map sweep failed")
             if self.stopping.wait(SWEEP_SECONDS):
                 return
 
@@ -618,7 +621,7 @@ def register_connection_map_routes(
 
     @app.get("/api/v1/infrastructure/map/settings")
     def get_map_settings(authorization: str | None = Header(default=None)):
-        access, denied = authorize(authorization, "view")
+        _, denied = authorize(authorization, "view")
         if denied:
             return denied
         with get_database_connection() as conn, conn.cursor() as cur:

@@ -24,6 +24,7 @@ ignore = [
     "RUF001", "RUF002", "RUF003",  # Cyrillic text in messages and comments is intended
     "PLW2901",                     # reassigning a loop variable after cleaning it is clear enough
     "SIM105",                      # contextlib.suppress is not clearer than try/except/pass
+    "E501",                        # the formatter wraps code; long SQL and messages stay whole
 ]
 
 [tool.ruff.lint.flake8-bugbear]
@@ -35,7 +36,9 @@ extend-immutable-calls = ["fastapi.Header", "fastapi.Query", "fastapi.Depends", 
 "installer/fastapi/{setup_https,migrate,security_admin,certificate,server}.py" = ["T201"]
 "installer/sg_agent/core/cli.py" = ["T201"]
 "installer/modules/**" = ["T201"]
-"installer/tests/**" = ["T201"]
+"installer/tests/**" = ["T201", "E731", "PLW0108"]  # short lambdas keep table-like tests readable
+# The level prefix is part of the format string, not eager formatting of the values.
+"installer/modules/wireguard/0[12]_*.py" = ["G003"]
 
 [tool.ruff.format]
 quote-style = "double"

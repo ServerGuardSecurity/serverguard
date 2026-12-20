@@ -63,7 +63,7 @@ class Connections(Module):
 
         self.failures = {key: count for key, count in self.failures.items() if key in targets}
         self.results = {key: ok for key, ok in self.results.items() if key in targets}
-        for key, ok in zip(targets, ping([address for _, address in targets])):
+        for key, ok in zip(targets, ping([address for _, address in targets]), strict=True):
             self.failures[key] = 0 if ok else self.failures.get(key, 0) + 1
             if ok or self.failures[key] >= FAILURES_BEFORE_REPORT:
                 self.results[key] = ok

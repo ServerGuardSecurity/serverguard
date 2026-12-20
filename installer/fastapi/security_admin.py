@@ -25,7 +25,7 @@ import argparse
 import base64
 import json
 import sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 from pathlib import Path
 from uuid import UUID
 
@@ -63,7 +63,7 @@ def read_list(path: Path, root: Path) -> mds3.MetadataBlobPayload:
     names = chain[0].extensions.get_extension_for_class(x509.SubjectAlternativeName).value
     if MDS_HOST not in names.get_values_for_type(x509.DNSName):
         raise RuntimeError("The list was not signed by the FIDO Alliance.")
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if any(not item.not_valid_before_utc <= now <= item.not_valid_after_utc for item in chain):
         raise RuntimeError("The certificate of the list is not valid today.")
     if payload.next_update < date.today():
@@ -257,6 +257,6 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - last resort of a command line program: report and exit
         print(f"FAILED: {error}", file=sys.stderr)
-        raise SystemExit(1)
+        raise SystemExit(1) from None

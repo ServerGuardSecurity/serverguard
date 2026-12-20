@@ -13,7 +13,8 @@ All of this is for Super Administrators. Approving: security_keys_api.py.
 
 from __future__ import annotations
 
-from typing import Any, Callable, Literal
+from typing import Any, Literal
+from collections.abc import Callable
 from uuid import UUID
 
 from fastapi import FastAPI, Header, Query

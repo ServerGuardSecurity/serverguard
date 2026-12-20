@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
 
 from sg_agent import VERSION
-from sg_agent.core import runner
+from sg_agent.core import logs, runner
 from sg_agent.core.module import discover
 from sg_agent.core.switches import Switches
 
@@ -22,7 +23,11 @@ def main(arguments: list[str]) -> int:
     options = parser.parse_args(arguments)
 
     if options.command in (None, "run"):
-        runner.run()
+        logs.configure()
+        try:
+            runner.run()
+        except KeyboardInterrupt:
+            logging.getLogger("sg_agent").info("Agent stopped")
         return 0
 
     _, titles = discover()

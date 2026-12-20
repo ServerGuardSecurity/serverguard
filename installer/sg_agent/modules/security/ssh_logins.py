@@ -6,6 +6,7 @@ import json
 import re
 import subprocess
 import time
+from typing import ClassVar
 
 from sg_agent.core.module import Module
 
@@ -92,7 +93,7 @@ def read_journal(position: list[str]) -> list[dict]:
 
 class SshLogins(Module):
     title = "Входы по SSH"
-    options = {"successful": "Удачные входы", "failed": "Неудачные входы"}
+    options: ClassVar[dict[str, str]] = {"successful": "Удачные входы", "failed": "Неудачные входы"}
 
     def run(self) -> None:
         state = self.load_state()

@@ -11,16 +11,20 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import socket
 import ssl
 import time
 import urllib.error
 import urllib.request
+import uuid
 from urllib.parse import urlsplit
 
 from sg_agent import VERSION
 from sg_agent.core import storage
+
+logger = logging.getLogger("sg_agent.central")
 
 TIMEOUT = 10
 PIN_KEYS = ("certificate_sha256", "certificate_sha256_next")
@@ -91,7 +95,10 @@ class Central:
         )
 
     def call(self, path: str, payload: dict) -> dict:
-        headers = {"Content-Type": "application/json", "Accept": "application/json"}
+        # Central writes the same identifier into its access log.
+        request_id = uuid.uuid4().hex
+        headers = {"Content-Type": "application/json", "Accept": "application/json", "X-Request-ID": request_id}
+        logger.debug("POST %s request_id=%s", path, request_id)
         if self.config.get("agent_token"):
             headers["Authorization"] = "Bearer " + self.config["agent_token"]
         request = urllib.request.Request(
@@ -129,6 +136,7 @@ class Central:
         self.config["agent_token_since"] = int(time.time())
         self.config.pop("enrollment_token", None)
         self.save_config()
+        logger.info("Enrolled with Central %s", self.config["central_api_url"])
 
     def save_config(self) -> None:
         storage.write_json(storage.config_path(), self.config, directory_mode=0o750)
@@ -158,7 +166,7 @@ class Central:
         # Without the certificate in use the agent would lock itself out.
         if self.fingerprint is None or self.fingerprint not in pins:
             return
-        values = dict(zip(PIN_KEYS, pins))
+        values = dict(zip(PIN_KEYS, pins, strict=True))
         if any(normalize_pin(self.config.get(key)) != value for key, value in values.items()):
             self.config.update(values)
             self.save_config()

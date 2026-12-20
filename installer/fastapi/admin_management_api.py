@@ -176,91 +176,90 @@ def register_admin_management_routes(
             )
 
         try:
-            with get_database_connection() as conn:
-                with conn.cursor() as cur:
-                    target = _load_target_for_update(cur, public_id)
-                    if target is None:
-                        return JSONResponse(
-                            status_code=404,
-                            content={"success": False, "message": "Administrator was not found."},
-                        )
-
-                    target_id, is_super, target_name, role_code = target
-                    role_code = role_code or ""
-
-                    if is_super or role_code == SUPER_ADMIN_ROLE_CODE:
-                        return JSONResponse(
-                            status_code=409,
-                            content={
-                                "success": False,
-                                "message": "Super Administrator always has full access and cannot be changed.",
-                            },
-                        )
-
-                    if target_id == creator["id"]:
-                        return JSONResponse(
-                            status_code=409,
-                            content={"success": False, "message": "You cannot change your own access."},
-                        )
-
-                    rows, grant_error = resolve_access_grants(cur, data.access_grants, role_code)
-                    if grant_error:
-                        return JSONResponse(
-                            status_code=400,
-                            content={"success": False, "message": grant_error},
-                        )
-
-                    if ("global", None) in rows:
-                        cur.execute(
-                            "SELECT 1 FROM admin_access_grants WHERE user_id = %s AND scope_type = 'global'",
-                            (target_id,),
-                        )
-                        if cur.fetchone() is None:
-                            return block(
-                                get_database_connection,
-                                creator["id"],
-                                creator["username"],
-                                "administrator.grant_global",
-                                "administrator",
-                                public_id,
-                            )
-                        return {
-                            "success": True,
-                            "message": "Access updated.",
-                            "access": {"global": True, "grants_count": 1},
-                        }
-
-                    cur.execute(
-                        "DELETE FROM admin_access_grants WHERE user_id = %s",
-                        (target_id,),
+            with get_database_connection() as conn, conn.cursor() as cur:
+                target = _load_target_for_update(cur, public_id)
+                if target is None:
+                    return JSONResponse(
+                        status_code=404,
+                        content={"success": False, "message": "Administrator was not found."},
                     )
 
-                    for scope_type, internal_id in rows:
-                        cur.execute(
-                            """INSERT INTO admin_access_grants
-                            (user_id, scope_type, target_id, created_by)
-                            VALUES (%s, %s, %s, %s)""",
-                            (target_id, scope_type, internal_id, creator["id"]),
-                        )
+                target_id, is_super, target_name, role_code = target
+                role_code = role_code or ""
 
-                    _write_audit(
-                        cur,
-                        creator["id"],
-                        "administrator.access_update",
-                        public_id,
-                        {
-                            "target_user_id": target_id,
-                            "scopes": [scope for scope, _ in rows],
+                if is_super or role_code == SUPER_ADMIN_ROLE_CODE:
+                    return JSONResponse(
+                        status_code=409,
+                        content={
+                            "success": False,
+                            "message": "Super Administrator always has full access and cannot be changed.",
                         },
                     )
-                    record_event(
-                        cur,
-                        "administrator_access_changed",
-                        "medium",
-                        "Изменены права администратора",
-                        user_id=creator["id"],
-                        details={"username": creator["username"], "administrator": target_name},
+
+                if target_id == creator["id"]:
+                    return JSONResponse(
+                        status_code=409,
+                        content={"success": False, "message": "You cannot change your own access."},
                     )
+
+                rows, grant_error = resolve_access_grants(cur, data.access_grants, role_code)
+                if grant_error:
+                    return JSONResponse(
+                        status_code=400,
+                        content={"success": False, "message": grant_error},
+                    )
+
+                if ("global", None) in rows:
+                    cur.execute(
+                        "SELECT 1 FROM admin_access_grants WHERE user_id = %s AND scope_type = 'global'",
+                        (target_id,),
+                    )
+                    if cur.fetchone() is None:
+                        return block(
+                            get_database_connection,
+                            creator["id"],
+                            creator["username"],
+                            "administrator.grant_global",
+                            "administrator",
+                            public_id,
+                        )
+                    return {
+                        "success": True,
+                        "message": "Access updated.",
+                        "access": {"global": True, "grants_count": 1},
+                    }
+
+                cur.execute(
+                    "DELETE FROM admin_access_grants WHERE user_id = %s",
+                    (target_id,),
+                )
+
+                for scope_type, internal_id in rows:
+                    cur.execute(
+                        """INSERT INTO admin_access_grants
+                            (user_id, scope_type, target_id, created_by)
+                            VALUES (%s, %s, %s, %s)""",
+                        (target_id, scope_type, internal_id, creator["id"]),
+                    )
+
+                _write_audit(
+                    cur,
+                    creator["id"],
+                    "administrator.access_update",
+                    public_id,
+                    {
+                        "target_user_id": target_id,
+                        "scopes": [scope for scope, _ in rows],
+                    },
+                )
+                record_event(
+                    cur,
+                    "administrator_access_changed",
+                    "medium",
+                    "Изменены права администратора",
+                    user_id=creator["id"],
+                    details={"username": creator["username"], "administrator": target_name},
+                )
 
             return {
                 "success": True,
@@ -301,47 +300,46 @@ def register_admin_management_routes(
         temporary_password = secrets.token_urlsafe(15)
         try:
             link = create_invitation_link(token)
-            with get_database_connection() as conn:
-                with conn.cursor() as cur:
-                    if _load_target_for_update(cur, public_id) is None:
-                        return refuse(404, "Administrator was not found.")
-                    cur.execute(
-                        """SELECT u.id, u.username, u.first_name, u.last_name, u.email,
+            with get_database_connection() as conn, conn.cursor() as cur:
+                if _load_target_for_update(cur, public_id) is None:
+                    return refuse(404, "Administrator was not found.")
+                cur.execute(
+                    """SELECT u.id, u.username, u.first_name, u.last_name, u.email,
                                   u.must_change_password, u.is_active AND u.status = 'active',
                                   (SELECT r.name FROM user_roles ur JOIN roles r ON r.id = ur.role_id
                                    WHERE ur.user_id = u.id ORDER BY r.code LIMIT 1)
                         FROM users u WHERE u.public_id = %s AND u.deleted_at IS NULL""",
-                        (public_id,),
-                    )
-                    user_id, username, first, last, email, not_registered, active, role_name = cur.fetchone()
-                    if not not_registered:
-                        return refuse(409, "The administrator has already registered. A new link is not needed.")
-                    if not active:
-                        return refuse(409, "The account is disabled.")
+                    (public_id,),
+                )
+                user_id, username, first, last, email, not_registered, active, role_name = cur.fetchone()
+                if not not_registered:
+                    return refuse(409, "The administrator has already registered. A new link is not needed.")
+                if not active:
+                    return refuse(409, "The account is disabled.")
 
-                    replace_invitation(
-                        cur,
-                        user_id,
-                        creator["id"],
-                        hashlib.sha256(token.encode("utf-8")).hexdigest(),
-                        hash_password(temporary_password),
-                        data.expires_in_minutes,
-                    )
-                    _write_audit(
-                        cur,
-                        creator["id"],
-                        "administrator.invitation_recreate",
-                        public_id,
-                        {"target_user_id": user_id, "expires_in_minutes": data.expires_in_minutes},
-                    )
-                    record_event(
-                        cur,
-                        "invitation_recreated",
-                        "medium",
-                        "Создана новая ссылка приглашения",
-                        user_id=creator["id"],
-                        details={"username": creator["username"], "administrator": username},
-                    )
+                replace_invitation(
+                    cur,
+                    user_id,
+                    creator["id"],
+                    hashlib.sha256(token.encode("utf-8")).hexdigest(),
+                    hash_password(temporary_password),
+                    data.expires_in_minutes,
+                )
+                _write_audit(
+                    cur,
+                    creator["id"],
+                    "administrator.invitation_recreate",
+                    public_id,
+                    {"target_user_id": user_id, "expires_in_minutes": data.expires_in_minutes},
+                )
+                record_event(
+                    cur,
+                    "invitation_recreated",
+                    "medium",
+                    "Создана новая ссылка приглашения",
+                    user_id=creator["id"],
+                    details={"username": creator["username"], "administrator": username},
+                )
 
             return {
                 "success": True,

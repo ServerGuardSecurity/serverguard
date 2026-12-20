@@ -4,6 +4,7 @@
 import argparse
 import grp
 import hashlib
+import http.client
 import ipaddress
 import json
 import os
@@ -79,7 +80,7 @@ class SetupError(RuntimeError):
 def run(cmd, check=True):
     """Run a command and return its completed process with combined output."""
     cmd = [str(x) for x in cmd]
-    process = subprocess.run(
+    process = subprocess.run(  # noqa: PLW1510 - the caller decides, see check
         cmd,
         text=True,
         stdout=subprocess.PIPE,
@@ -536,7 +537,7 @@ def wait_api():
                 if response.status == 200 and body.get("success"):
                     print(f"Auth API health check passed (attempt {attempt}).")
                     return
-        except Exception as error:
+        except (OSError, ValueError, http.client.HTTPException) as error:
             last_error = error
         time.sleep(2)
 
@@ -552,8 +553,8 @@ def get_public_ip():
                 ip = response.read().decode("utf-8").strip()
             socket.inet_aton(ip)
             return ip
-        except Exception:
-            pass
+        except (OSError, ValueError, http.client.HTTPException):
+            continue
     raise SetupError("Cannot detect the public IPv4 address.")
 
 
@@ -753,7 +754,7 @@ def verify_https():
                 if response.status == 200 and body.get("success"):
                     print("HTTPS health check passed.")
                     return body
-        except Exception as error:
+        except (OSError, ValueError, http.client.HTTPException) as error:
             last_error = error
         time.sleep(2)
 
@@ -858,6 +859,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - last resort of a command line program: report and exit
         print(f"\nHTTPS/SSL SETUP FAILED:\n{error}", file=sys.stderr)
         sys.exit(1)

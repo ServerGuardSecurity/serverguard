@@ -2,7 +2,17 @@
 """ServerGuard initial Super Administrator bootstrap (stdin mode).
 Creates SSL certificate automatically if missing."""
 
-import sys, json, re, logging, argparse, os, tempfile, ssl, hashlib, subprocess, ipaddress
+import sys
+import json
+import re
+import logging
+import argparse
+import os
+import tempfile
+import ssl
+import hashlib
+import subprocess
+import ipaddress
 from pathlib import Path
 from urllib.parse import urlsplit
 import psycopg
@@ -197,26 +207,23 @@ def register(data):
         hashed = password_hasher.hash(data.password)
     except HashingError:
         return {"success": False, "message": "Password hashing failed."}, 500
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT pg_advisory_xact_lock(%s)", (748291635,))
-            cur.execute("SELECT id FROM users WHERE is_super_admin=TRUE AND deleted_at IS NULL LIMIT 1")
-            if cur.fetchone():
-                return {"success": False, "message": "Super Administrator already exists. Registration closed."}, 403
-            cur.execute(
-                "SELECT id FROM users WHERE deleted_at IS NULL AND LOWER(username)=LOWER(%s) LIMIT 1", (username,)
-            )
-            if cur.fetchone():
-                return {"success": False, "message": "Username already exists."}, 409
-            cur.execute("SELECT id FROM users WHERE deleted_at IS NULL AND LOWER(email)=LOWER(%s) LIMIT 1", (email,))
-            if cur.fetchone():
-                return {"success": False, "message": "Email already exists."}, 409
-            # Works only while there has never been a Super Administrator.
-            cur.execute(
-                "SELECT id, public_id FROM sg_bootstrap_super_admin(%s,%s,%s,%s,%s)",
-                (username, email, first, last, hashed),
-            )
-            uid, pub = cur.fetchone()
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("SELECT pg_advisory_xact_lock(%s)", (748291635,))
+        cur.execute("SELECT id FROM users WHERE is_super_admin=TRUE AND deleted_at IS NULL LIMIT 1")
+        if cur.fetchone():
+            return {"success": False, "message": "Super Administrator already exists. Registration closed."}, 403
+        cur.execute("SELECT id FROM users WHERE deleted_at IS NULL AND LOWER(username)=LOWER(%s) LIMIT 1", (username,))
+        if cur.fetchone():
+            return {"success": False, "message": "Username already exists."}, 409
+        cur.execute("SELECT id FROM users WHERE deleted_at IS NULL AND LOWER(email)=LOWER(%s) LIMIT 1", (email,))
+        if cur.fetchone():
+            return {"success": False, "message": "Email already exists."}, 409
+        # Works only while there has never been a Super Administrator.
+        cur.execute(
+            "SELECT id, public_id FROM sg_bootstrap_super_admin(%s,%s,%s,%s,%s)",
+            (username, email, first, last, hashed),
+        )
+        uid, pub = cur.fetchone()
     return {
         "success": True,
         "message": "Super Administrator registered successfully.",

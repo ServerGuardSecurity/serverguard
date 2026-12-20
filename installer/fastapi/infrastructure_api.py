@@ -22,17 +22,19 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
+import logging
 import math
 import secrets
 import time
-import traceback
-from datetime import datetime, timezone
-from typing import Any, Callable
+from datetime import datetime, UTC
+from typing import Any
+from collections.abc import Callable
 from uuid import UUID
 
 from fastapi import FastAPI, Header, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StrictBool
+import psycopg
 from psycopg.types.json import Jsonb
 
 from connection_map import register_connection_map_routes
@@ -48,6 +50,8 @@ from connection_map import register_connection_map_routes
 # (protected_operations.py), whatever this table says.
 # --------------------------------------------------------------------------
 ALL_PERMISSIONS = {"view", "operate", "manage"}
+
+logger = logging.getLogger("serverguard.infrastructure")
 
 ROLE_PERMISSIONS: dict[str, set[str]] = {
     "super_admin": {"view", "operate", "manage"},
@@ -247,7 +251,7 @@ def _json_event(row: tuple[Any, ...]) -> dict[str, Any]:
         details.pop(internal, None)
     for key in EVENT_TIME_KEYS:
         if isinstance(details.get(key), (int, float)) and 0 <= details[key] <= 253402300799:
-            details[key] = datetime.fromtimestamp(details[key], timezone.utc).isoformat(timespec="seconds")
+            details[key] = datetime.fromtimestamp(details[key], UTC).isoformat(timespec="seconds")
     username = details.get("username")
     if not username and isinstance(details.get("usernames"), list):
         username = ", ".join(str(name) for name in details["usernames"])
@@ -502,8 +506,8 @@ def register_infrastructure_routes(
                     return None, _error(401, "User is no longer active.")
 
                 access = build_access(cur, user[0], user[1], bool(user[2]))
-        except Exception:
-            traceback.print_exc()
+        except (psycopg.Error, RuntimeError, OSError):
+            logger.exception("Authorization failed")
             return None, _error(503, "Authorization service unavailable.")
 
         if not access.can(action):
@@ -1001,7 +1005,7 @@ def register_infrastructure_routes(
         if not agent:
             return None, _error(404, "The server has no agent.")
         keys = ("id", "version", "status", "last_heartbeat_at", "online", "configuration_version", "metadata")
-        return {**dict(zip(keys, agent)), "server_id": server[0], "organization_id": server[1]}, None
+        return {**dict(zip(keys, agent, strict=True)), "server_id": server[0], "organization_id": server[1]}, None
 
     def agent_view(agent: dict[str, Any], access: Access) -> dict[str, Any]:
         """Agent state for the client, with changes still on their way applied."""
@@ -1218,7 +1222,7 @@ def register_infrastructure_routes(
             try:
                 answer["certificate"] = certificate_pins()
             except (OSError, ValueError, RuntimeError):
-                traceback.print_exc()  # monitoring goes on without it
+                logger.exception("Certificate pins could not be read")  # monitoring goes on without it
         watch = connections.watch_for(server_id)
         if watch is not None:
             answer["watch"] = watch

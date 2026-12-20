@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
 """
 ServerGuard Central - User Setup Module
@@ -48,7 +47,7 @@ import subprocess
 import sys
 
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 
 # ============================================================
@@ -432,7 +431,7 @@ def verify_user_group_relationship() -> bool:
 # ============================================================
 
 
-def inspect_directory(name: str, path: Path) -> Dict[str, Any]:
+def inspect_directory(name: str, path: Path) -> dict[str, Any]:
 
     result = {
         "name": name,
@@ -505,7 +504,7 @@ def inspect_directory(name: str, path: Path) -> Dict[str, Any]:
     return result
 
 
-def check_directories() -> Dict[str, Dict[str, Any]]:
+def check_directories() -> dict[str, dict[str, Any]]:
 
     logger.info("Inspecting ServerGuard directories...")
 
@@ -533,7 +532,7 @@ def check_user_access(path: Path, access_type: str) -> bool:
     flag = access_flags.get(access_type)
 
     if flag is None:
-        raise ValueError("Unsupported access type: {}".format(access_type))
+        raise ValueError(f"Unsupported access type: {access_type}")
 
     result = run_command(["runuser", "-u", SERVICE_USER, "--", "test", flag, str(path)])
 
@@ -881,7 +880,7 @@ def execute_setup(dry_run: bool = False) -> bool:
 # ============================================================
 
 
-def run(options: Optional[Any] = None) -> bool:
+def run(options: Any | None = None) -> bool:
 
     dry_run = False
 

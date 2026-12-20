@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
 """
 ServerGuard Central - System Diagnostics
@@ -18,14 +17,13 @@ IMPORTANT:
 import os
 import sys
 import json
-import time
 import socket
 import logging
 import platform
 import subprocess
 
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 
 # ============================================================
@@ -69,7 +67,7 @@ class DiagnosticReport:
         self.data = {
             "module": MODULE_NAME,
             "version": MODULE_VERSION,
-            "checked_at": datetime.now(timezone.utc).isoformat(),
+            "checked_at": datetime.now(UTC).isoformat(),
             "hostname": socket.gethostname(),
             "system": {},
             "hardware": {},
