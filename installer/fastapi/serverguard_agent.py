@@ -58,8 +58,7 @@ def collect_telemetry() -> dict:
                     values[key] = int(parts[0]) * 1024
         total = values.get("MemTotal", 0)
         available = values.get("MemAvailable", values.get("MemFree", 0))
-        memory = {"total_bytes": total, "used_bytes": max(total - available, 0),
-                  "available_bytes": available}
+        memory = {"total_bytes": total, "used_bytes": max(total - available, 0), "available_bytes": available}
     except (OSError, ValueError):
         memory = {"total_bytes": 0, "used_bytes": 0, "available_bytes": 0}
 
@@ -101,11 +100,15 @@ def save_config(config: dict) -> None:
 def enroll_if_needed(config: dict) -> dict:
     if config.get("agent_token"):
         return config
-    result = api_call(config, "/api/v1/agents/enroll", {
-        "token": config["enrollment_token"],
-        "agent_version": VERSION,
-        "hostname": socket.gethostname(),
-    })
+    result = api_call(
+        config,
+        "/api/v1/agents/enroll",
+        {
+            "token": config["enrollment_token"],
+            "agent_version": VERSION,
+            "hostname": socket.gethostname(),
+        },
+    )
     config["agent_token"] = result["agent_token"]
     config.pop("enrollment_token", None)
     save_config(config)
@@ -119,11 +122,15 @@ def run() -> None:
         try:
             telemetry = collect_telemetry()
             api_call(config, "/api/v1/agents/telemetry", telemetry)
-            api_call(config, "/api/v1/agents/heartbeat", {
-                "token": "agent-heartbeat",
-                "agent_version": VERSION,
-                "hostname": telemetry["hostname"],
-            })
+            api_call(
+                config,
+                "/api/v1/agents/heartbeat",
+                {
+                    "token": "agent-heartbeat",
+                    "agent_version": VERSION,
+                    "hostname": telemetry["hostname"],
+                },
+            )
         except (OSError, ValueError, KeyError, RuntimeError, urllib.error.URLError):
             # The next cycle retries without exposing credentials in logs.
             pass

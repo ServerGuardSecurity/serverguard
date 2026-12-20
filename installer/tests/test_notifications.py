@@ -21,17 +21,35 @@ NOW = datetime(2026, 12, 18, 12, 0, tzinfo=timezone.utc)
 
 
 def event(kind="ssh_login_failed", level="medium", server=1, **values):
-    return n.Event(**{"id": 1, "type": kind, "level": level, "category": n.category_of(kind), "source": "agent",
-                      "title": kind, "occurred_at": NOW, "server_id": server,
-                      "server": f"p{server}" if server else None, "zone": 7, **values})
+    return n.Event(
+        **{
+            "id": 1,
+            "type": kind,
+            "level": level,
+            "category": n.category_of(kind),
+            "source": "agent",
+            "title": kind,
+            "occurred_at": NOW,
+            "server_id": server,
+            "server": f"p{server}" if server else None,
+            "zone": 7,
+            **values,
+        }
+    )
 
 
 def user(servers=None, categories=None, view=True, **preferences):
     """A user with access to everything or only to the given servers."""
-    access = SimpleNamespace(full=servers is None, can=lambda action: view,
-                             server_ok=lambda i: servers is None or i in servers)
-    return n.Recipient(id=1, username="u", access=access, categories=set(categories or n.CATEGORIES),
-                       preferences=n.Preferences(**preferences))
+    access = SimpleNamespace(
+        full=servers is None, can=lambda action: view, server_ok=lambda i: servers is None or i in servers
+    )
+    return n.Recipient(
+        id=1,
+        username="u",
+        access=access,
+        categories=set(categories or n.CATEGORIES),
+        preferences=n.Preferences(**preferences),
+    )
 
 
 @unittest.skipUnless(n, "fastapi and psycopg are not installed")
@@ -51,8 +69,16 @@ class RecipientsTest(unittest.TestCase):
         self.assertEqual(self.decide(viewer, critical), (True, "pending"))
 
     def test_mandatory_critical_cannot_be_switched_off(self):
-        silent = user(in_app=False, push=False, categories=[], levels=[], all_servers=False,
-                      quiet=True, quiet_from="00:00", quiet_to="23:59")
+        silent = user(
+            in_app=False,
+            push=False,
+            categories=[],
+            levels=[],
+            all_servers=False,
+            quiet=True,
+            quiet_from="00:00",
+            quiet_to="23:59",
+        )
         item = event("controller_lost", "critical")
         self.assertEqual(self.decide(silent, item), (True, "pending"))
         self.assertEqual(self.decide(silent, item, mandatory_critical=False), (False, None))

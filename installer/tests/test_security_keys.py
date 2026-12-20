@@ -30,7 +30,9 @@ class SecurityKeysTest(ProtectedOperationsTest):
 
     def begin(self, token, kind="primary"):
         self.confirm(token)
-        answer = self.post(KEYS + "/register/begin", {"kind": kind, "label": "My key"}, token=token, key=uuid.uuid4().hex)
+        answer = self.post(
+            KEYS + "/register/begin", {"kind": kind, "label": "My key"}, token=token, key=uuid.uuid4().hex
+        )
         self.assertEqual(answer.status_code, 200, answer.text)
         return answer.json()
 
@@ -57,8 +59,12 @@ class SecurityKeysTest(ProtectedOperationsTest):
         import security_admin
 
         output = io.StringIO()
-        with self.connect() as conn, conn.cursor() as cur, contextlib.redirect_stdout(output), \
-                mock.patch("builtins.input", return_value=answer):
+        with (
+            self.connect() as conn,
+            conn.cursor() as cur,
+            contextlib.redirect_stdout(output),
+            mock.patch("builtins.input", return_value=answer),
+        ):
             parsed = security_admin.parse([str(item) for item in arguments])
             parsed.action(cur, parsed)
         return output.getvalue()
@@ -89,7 +95,9 @@ class SecurityKeysTest(ProtectedOperationsTest):
         boss, device = self.token(), self.device()
         key = self.register(boss, device)
         shown = self.get(KEYS, boss).json()["security_keys"][0]
-        self.assertEqual((shown["id"], shown["model"], shown["label"], shown["confirmed_at"]), (key, "Test key", "My key", None))
+        self.assertEqual(
+            (shown["id"], shown["model"], shown["label"], shown["confirmed_at"]), (key, "Test key", "My key", None)
+        )
         place = self.infrastructure()
         operation = self.operation(boss, "server", place["server"])
         with self.refused("security_key_invalid"):  # not confirmed yet
@@ -110,10 +118,13 @@ class SecurityKeysTest(ProtectedOperationsTest):
         boss, device = self.token(), self.key("olga")
         options = self.begin(boss)["options"]
         chosen = options["authenticatorSelection"]
-        self.assertEqual((chosen["authenticatorAttachment"], chosen["userVerification"], options["attestation"]),
-                         ("cross-platform", "required", "direct"))
+        self.assertEqual(
+            (chosen["authenticatorAttachment"], chosen["userVerification"], options["attestation"]),
+            ("cross-platform", "required", "direct"),
+        )
         self.assertEqual([item["alg"] for item in options["pubKeyCredParams"]], [-7, -8])
         from tests.authenticator import websafe_encode
+
         # The device of somebody else cannot be used once more.
         self.assertEqual([item["id"] for item in options["excludeCredentials"]], [websafe_encode(device.credential_id)])
 
@@ -202,8 +213,11 @@ class SecurityKeysTest(ProtectedOperationsTest):
 
     def test_revoking_an_agent_needs_rights_and_the_own_key(self):
         place = self.infrastructure()
-        self.sql("INSERT INTO admin_access_grants (user_id, scope_type, target_id) VALUES (%s,'server',%s)",
-                 self.users["olga"][0], place["ids"]["server_id"])
+        self.sql(
+            "INSERT INTO admin_access_grants (user_id, scope_type, target_id) VALUES (%s,'server',%s)",
+            self.users["olga"][0],
+            place["ids"]["server_id"],
+        )
         boss, olga, key, foreign = self.token(), self.token("olga"), self.key(), self.key("olga")
         self.confirm(boss)
         self.confirm(olga)
@@ -231,6 +245,7 @@ class SecurityKeysTest(ProtectedOperationsTest):
                     return key.get(question)
                 finally:
                     key.flags = PRESENT | VERIFIED
+
             return answer
 
         def changed(field):
@@ -239,6 +254,7 @@ class SecurityKeysTest(ProtectedOperationsTest):
                 raw = bytearray(websafe_decode(body[field]))
                 raw[-1] ^= 1
                 return {**body, field: websafe_encode(bytes(raw))}
+
             return answer
 
         def without_pin_flag_added(question):  # the flag is set after signing
@@ -249,19 +265,27 @@ class SecurityKeysTest(ProtectedOperationsTest):
 
         cases = {
             "other private key": lambda q: key.get(q, signer=ec.generate_private_key(ec.SECP256R1())),
-            "changed signature": changed("signature"), "changed device data": changed("authenticator_data"),
+            "changed signature": changed("signature"),
+            "changed device data": changed("authenticator_data"),
             "garbage": lambda q: {**key.get(q), "signature": "AAAA"},
             "other origin": lambda q: key.get(q, origin="https://evil.example"),
             "other Central": lambda q: key.get(q, rp_id="other.serverguard.internal"),
-            "without PIN": other_flags(PRESENT), "without touch": other_flags(VERIFIED),
-            "copyable key": other_flags(PRESENT | VERIFIED | COPYABLE), "flag added": without_pin_flag_added,
+            "without PIN": other_flags(PRESENT),
+            "without touch": other_flags(VERIFIED),
+            "copyable key": other_flags(PRESENT | VERIFIED | COPYABLE),
+            "flag added": without_pin_flag_added,
         }
         for name, answer in cases.items():
             with self.subTest(name):
-                self.assertEqual(self.send(boss, operation, answer(self.question(boss, operation))), "signature_invalid")
+                self.assertEqual(
+                    self.send(boss, operation, answer(self.question(boss, operation))), "signature_invalid"
+                )
         self.assertEqual(self.status(operation), "PENDING_APPROVAL")
         self.assertEqual(self.rejected_events(), len(cases))
-        self.assertEqual(self.scalar("SELECT COUNT(*) FROM audit_logs WHERE action='security_key.rejected' AND result='denied'"), len(cases))
+        self.assertEqual(
+            self.scalar("SELECT COUNT(*) FROM audit_logs WHERE action='security_key.rejected' AND result='denied'"),
+            len(cases),
+        )
 
     def test_06_challenge_works_once(self):
         self.add_super()
@@ -286,8 +310,10 @@ class SecurityKeysTest(ProtectedOperationsTest):
         self.add_super()
         boss, operation = self.critical()
         body = self.key().get(self.question(boss, operation))
-        self.assertEqual(sorted(self.parallel(lambda: self.send(boss, operation, body), 4)),
-                         ["PENDING_APPROVAL"] + ["challenge_used"] * 3)
+        self.assertEqual(
+            sorted(self.parallel(lambda: self.send(boss, operation, body), 4)),
+            ["PENDING_APPROVAL"] + ["challenge_used"] * 3,
+        )
         self.assertEqual(self.scalar("SELECT COUNT(*) FROM operation_approvals"), 1)
 
     def test_06_challenge_belongs_to_one_thing(self):
@@ -314,7 +340,9 @@ class SecurityKeysTest(ProtectedOperationsTest):
         self.sql("UPDATE security_keys SET sign_count=100")
         with self.refused("security_key_cloned"):
             self.approve(boss, operation, key)
-        self.assertEqual(self.scalar("SELECT severity FROM security_events WHERE event_type='security_key_rejected'"), "critical")
+        self.assertEqual(
+            self.scalar("SELECT severity FROM security_events WHERE event_type='security_key_rejected'"), "critical"
+        )
 
     def test_too_many_attempts(self):
         boss, operation = self.waiting_for_key()
@@ -335,9 +363,17 @@ class SecurityKeysTest(ProtectedOperationsTest):
             question = self.question(boss, operation)
             body = key.get(question, **options)
             with self.connect_app() as conn, self.refused(code):
-                conn.execute("SELECT sg_approval_finish(%s,%s,%s,%s,%s,%s)", (
-                    session, body["challenge_id"], *(websafe_decode(body[name]) for name in (
-                        "credential_id", "authenticator_data", "client_data", "signature"))))
+                conn.execute(
+                    "SELECT sg_approval_finish(%s,%s,%s,%s,%s,%s)",
+                    (
+                        session,
+                        body["challenge_id"],
+                        *(
+                            websafe_decode(body[name])
+                            for name in ("credential_id", "authenticator_data", "client_data", "signature")
+                        ),
+                    ),
+                )
 
         finish("response_invalid", origin="https://evil.example")
         finish("response_invalid", rp_id="other.serverguard.internal")
@@ -359,9 +395,17 @@ class SecurityKeysTest(ProtectedOperationsTest):
         body = self.key().get(self.question(boss, operation), signer=ec.generate_private_key(ec.SECP256R1()))
         session = self.scalar("SELECT public_id FROM sessions WHERE status='active' ORDER BY id DESC LIMIT 1")
         with self.connect_app() as conn:
-            status = conn.execute("SELECT sg_approval_finish(%s,%s,%s,%s,%s,%s)", (
-                session, body["challenge_id"], *(websafe_decode(body[name]) for name in (
-                    "credential_id", "authenticator_data", "client_data", "signature")))).fetchone()[0]
+            status = conn.execute(
+                "SELECT sg_approval_finish(%s,%s,%s,%s,%s,%s)",
+                (
+                    session,
+                    body["challenge_id"],
+                    *(
+                        websafe_decode(body[name])
+                        for name in ("credential_id", "authenticator_data", "client_data", "signature")
+                    ),
+                ),
+            ).fetchone()[0]
         self.assertEqual(status, "WAITING")
         with self.assertRaisesRegex(RuntimeError, "without a valid signature"):
             self.on_central("verify")
@@ -376,7 +420,9 @@ class SecurityKeysTest(ProtectedOperationsTest):
         key, backup = self.key(), self.key(kind="backup")
         other = self.operation(boss, "server", self.infrastructure()["server"])
         self.assertEqual(self.approve(boss, operation, key), "WAITING")
-        self.assertEqual(self.revoke(self.token(), self.public_id(key), confirm=False).json()["code"], "confirmation_required")
+        self.assertEqual(
+            self.revoke(self.token(), self.public_id(key), confirm=False).json()["code"], "confirmation_required"
+        )
         body = key.get(self.question(boss, other))  # signed before the key was revoked
         answer = self.revoke(boss, self.public_id(key))
         self.assertEqual(answer.json()["cancelled_operations"], 1)
@@ -423,7 +469,9 @@ class SecurityKeysTest(ProtectedOperationsTest):
         self.on_central("require-keys", "on")  # nothing changes
         self.on_central("require-keys", "off")
         self.assertFalse(self.scalar("SELECT keys_required FROM protected_settings"))
-        self.assertEqual(self.scalar("SELECT COUNT(*) FROM audit_logs WHERE action LIKE 'root.security_key%%required'"), 2)
+        self.assertEqual(
+            self.scalar("SELECT COUNT(*) FROM audit_logs WHERE action LIKE 'root.security_key%%required'"), 2
+        )
         self.on_central("disable-model", self.MODEL)
         self.assertFalse(self.get(KEYS, boss).json()["available"])
 
@@ -456,9 +504,15 @@ class SecurityKeysTest(ProtectedOperationsTest):
         import notifications
 
         olga, boss_key = self.token("olga"), self.key()
-        self.sql("INSERT INTO admin_access_grants (user_id, scope_type, target_id) VALUES (%s,'server',1)", self.users["olga"][0])
-        self.sql("""INSERT INTO notification_preferences (user_id, settings) VALUES (%s,'{"in_app": false, "push": false}')
-                 ON CONFLICT (user_id) DO UPDATE SET settings=EXCLUDED.settings""", self.users["olga"][0])
+        self.sql(
+            "INSERT INTO admin_access_grants (user_id, scope_type, target_id) VALUES (%s,'server',1)",
+            self.users["olga"][0],
+        )
+        self.sql(
+            """INSERT INTO notification_preferences (user_id, settings) VALUES (%s,'{"in_app": false, "push": false}')
+                 ON CONFLICT (user_id) DO UPDATE SET settings=EXCLUDED.settings""",
+            self.users["olga"][0],
+        )
         key = self.register(olga, self.device())
         boss = self.token()
         self.confirm_with(boss, key, boss_key)
@@ -468,9 +522,14 @@ class SecurityKeysTest(ProtectedOperationsTest):
         worker.run_once()
         for token in (olga, boss):
             found = self.get("/api/v1/notifications", token).json()["notifications"]
-            self.assertLessEqual({"security_key_registered", "security_key_confirmed", "security_key_revoked"},
-                                 {item["event_type"] for item in found})
-        self.assertEqual(self.scalar("SELECT COUNT(*) FROM audit_logs WHERE action LIKE 'security_key.%%' AND resource_id=%s", key), 3)
+            self.assertLessEqual(
+                {"security_key_registered", "security_key_confirmed", "security_key_revoked"},
+                {item["event_type"] for item in found},
+            )
+        self.assertEqual(
+            self.scalar("SELECT COUNT(*) FROM audit_logs WHERE action LIKE 'security_key.%%' AND resource_id=%s", key),
+            3,
+        )
 
     def test_evidence_is_final(self):
         import psycopg
@@ -488,7 +547,9 @@ class SecurityKeysTest(ProtectedOperationsTest):
 
     # ------------------------------------------------------- the FIDO list
 
-    def fido_list(self, directory, host="mds.fidoalliance.org", next_update=None, status="FIDO_CERTIFIED_L2", **statement):
+    def fido_list(
+        self, directory, host="mds.fidoalliance.org", next_update=None, status="FIDO_CERTIFIED_L2", **statement
+    ):
         """A list in the format of the FIDO Alliance, signed by another test authority."""
         import base64
 
@@ -500,14 +561,32 @@ class SecurityKeysTest(ProtectedOperationsTest):
         authority, signer = Manufacturer("List authority"), ec.generate_private_key(ec.SECP256R1())
         leaf = authority.certify("List", signer.public_key(), host=host)
         self.new_model = uuid.uuid4()
-        payload = {"legalHeader": "x", "no": 1, "nextUpdate": str(next_update or date.today() + timedelta(days=20)), "entries": [{
-            "aaguid": str(self.new_model), "timeOfLastStatusChange": "2024-01-01",
-            "statusReports": [{"status": status, "effectiveDate": "2024-01-01"}],
-            "metadataStatement": {
-                "description": "Example Key 5", "authenticatorVersion": 1, "schema": 3, "upv": [{"major": 1, "minor": 0}],
-                "aaguid": str(self.new_model), "attestationTypes": ["basic_full"], "keyProtection": ["hardware", "secure_element"],
-                "matcherProtection": ["on_chip"], "attachmentHint": ["external", "wired"], "tcDisplay": [],
-                "attestationRootCertificates": [base64.b64encode(der(self.manufacturer.root)).decode()], **statement}}]}
+        payload = {
+            "legalHeader": "x",
+            "no": 1,
+            "nextUpdate": str(next_update or date.today() + timedelta(days=20)),
+            "entries": [
+                {
+                    "aaguid": str(self.new_model),
+                    "timeOfLastStatusChange": "2024-01-01",
+                    "statusReports": [{"status": status, "effectiveDate": "2024-01-01"}],
+                    "metadataStatement": {
+                        "description": "Example Key 5",
+                        "authenticatorVersion": 1,
+                        "schema": 3,
+                        "upv": [{"major": 1, "minor": 0}],
+                        "aaguid": str(self.new_model),
+                        "attestationTypes": ["basic_full"],
+                        "keyProtection": ["hardware", "secure_element"],
+                        "matcherProtection": ["on_chip"],
+                        "attachmentHint": ["external", "wired"],
+                        "tcDisplay": [],
+                        "attestationRootCertificates": [base64.b64encode(der(self.manufacturer.root)).decode()],
+                        **statement,
+                    },
+                }
+            ],
+        }
         header = {"alg": "ES256", "typ": "JWT", "x5c": [base64.b64encode(der(leaf)).decode()]}
         message = ".".join(websafe_encode(json.dumps(part).encode()) for part in (header, payload)).encode()
         signature = signer.sign(message, ec.ECDSA(hashes.SHA256()))
@@ -523,11 +602,14 @@ class SecurityKeysTest(ProtectedOperationsTest):
             self.on_central("allow-model", *options, self.new_model)
             self.assertIn("Example Key 5", self.on_central("models"))
             from tests.authenticator import SoftKey
+
             self.register(self.token(), SoftKey(self.manufacturer, self.new_model))
 
             for problem, changes in {
-                "FIDO Alliance": {"host": "example.com"}, "out of date": {"next_update": date.today() - timedelta(days=1)},
-                "known weakness": {"status": "REVOKED"}, "hardware device": {"keyProtection": ["software"]},
+                "FIDO Alliance": {"host": "example.com"},
+                "out of date": {"next_update": date.today() - timedelta(days=1)},
+                "known weakness": {"status": "REVOKED"},
+                "hardware device": {"keyProtection": ["software"]},
                 "origin": {"attestationTypes": ["basic_surrogate"]},
             }.items():
                 with self.subTest(problem), self.assertRaisesRegex(RuntimeError, problem):

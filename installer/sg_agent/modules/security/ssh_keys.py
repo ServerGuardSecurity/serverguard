@@ -42,8 +42,13 @@ def parse(path: Path, username: str) -> dict[str, dict]:
             continue
         value = fingerprint(parts[index + 1])
         if value:
-            keys[f"{path}|{value}"] = {"username": username, "key_type": parts[index],
-                                       "fingerprint": value, "file": str(path), "line": number}
+            keys[f"{path}|{value}"] = {
+                "username": username,
+                "key_type": parts[index],
+                "fingerprint": value,
+                "file": str(path),
+                "line": number,
+            }
     return keys
 
 
@@ -58,8 +63,7 @@ def collect(previous: dict) -> dict[str, dict]:
                 keys.update(parse(path, entry.pw_name))
             except OSError:
                 # Unreadable is not the same as empty: keep what was known.
-                keys.update({identity: key for identity, key in previous.items()
-                             if key["file"] == str(path)})
+                keys.update({identity: key for identity, key in previous.items() if key["file"] == str(path)})
     return keys
 
 

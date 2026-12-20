@@ -31,15 +31,21 @@ def main() -> None:
         test.sql("DELETE FROM security_key_models")  # as after the installation
     devices = {"anna": test.key("anna")}
     places = [test.infrastructure(servers=2), test.infrastructure(servers=8)]
-    test.sql("INSERT INTO admin_access_grants (user_id, scope_type, target_id) VALUES (%s,'data_center',%s)",
-             test.users["olga"][0], places[1]["ids"]["data_center_id"])
+    test.sql(
+        "INSERT INTO admin_access_grants (user_id, scope_type, target_id) VALUES (%s,'data_center',%s)",
+        test.users["olga"][0],
+        places[1]["ids"]["data_center_id"],
+    )
     test.sql("UPDATE data_centers SET name='Завод' WHERE id=%s", places[1]["ids"]["data_center_id"])
     app = test.api.app
 
     @app.post("/test/places")
     def show_places():
-        return {"success": True, "keys": test.KEYS, "places": [{key: value for key, value in place.items() if isinstance(value, str)}
-                                            for place in places]}
+        return {
+            "success": True,
+            "keys": test.KEYS,
+            "places": [{key: value for key, value in place.items() if isinstance(value, str)} for place in places],
+        }
 
     @app.post("/test/device")
     def device(body: dict[str, Any] = Body()):
@@ -66,8 +72,15 @@ def main() -> None:
 
     print(f"READY https://127.0.0.1:{port} {test.pin}", flush=True)
     try:
-        uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning", timeout_keep_alive=75,  # like nginx
-                    ssl_certfile=str(test.certificate), ssl_keyfile=str(test.certificate.with_suffix(".key")))
+        uvicorn.run(
+            app,
+            host="127.0.0.1",
+            port=port,
+            log_level="warning",
+            timeout_keep_alive=75,  # like nginx
+            ssl_certfile=str(test.certificate),
+            ssl_keyfile=str(test.certificate.with_suffix(".key")),
+        )
     finally:
         ProtectedOperationsTest.doClassCleanups()
 

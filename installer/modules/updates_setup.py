@@ -1,4 +1,3 @@
-
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
@@ -80,9 +79,7 @@ SUPPORTED_UBUNTU_RELEASES = {
     "26.04",
 }
 
-LOG_DIR = Path(
-    "/var/log/serverguard-installer"
-)
+LOG_DIR = Path("/var/log/serverguard-installer")
 
 LOG_FILE = LOG_DIR / "updates_setup.log"
 
@@ -144,9 +141,7 @@ PACKAGE_LOCK_FILES = [
 # LOGGING
 # ============================================================
 
-logger = logging.getLogger(
-    "ServerGuardUpdates"
-)
+logger = logging.getLogger("ServerGuardUpdates")
 
 
 def setup_logging():
@@ -182,6 +177,7 @@ def setup_logging():
 # COMMAND EXECUTION
 # ============================================================
 
+
 def run_command(
     command,
     timeout=COMMAND_TIMEOUT,
@@ -189,10 +185,7 @@ def run_command(
     check=True,
 ):
 
-    command = [
-        str(item)
-        for item in command
-    ]
+    command = [str(item) for item in command]
 
     logger.info(
         "COMMAND: %s",
@@ -208,7 +201,6 @@ def run_command(
         environment.update(env)
 
     try:
-
         result = subprocess.run(
             command,
             cwd="/",
@@ -223,67 +215,43 @@ def run_command(
         output = result.stdout or ""
 
         if output:
-
             for line in output.rstrip().splitlines():
-
                 logger.info(
                     "%s",
                     line,
                 )
 
         if check and result.returncode != 0:
-
-            raise RuntimeError(
-                f"Command failed with exit code "
-                f"{result.returncode}: "
-                + " ".join(command)
-            )
+            raise RuntimeError(f"Command failed with exit code {result.returncode}: " + " ".join(command))
 
         return result
 
     except subprocess.TimeoutExpired as exc:
-
-        raise RuntimeError(
-            "Command timed out: "
-            + " ".join(command)
-        ) from exc
+        raise RuntimeError("Command timed out: " + " ".join(command)) from exc
 
     except OSError as exc:
-
-        raise RuntimeError(
-            f"Cannot execute command "
-            f"{' '.join(command)}: {exc}"
-        ) from exc
+        raise RuntimeError(f"Cannot execute command {' '.join(command)}: {exc}") from exc
 
 
 # ============================================================
 # BASIC SYSTEM CHECKS
 # ============================================================
 
+
 def check_root():
 
     if os.geteuid() != 0:
+        raise RuntimeError("Run this script as root.")
 
-        raise RuntimeError(
-            "Run this script as root."
-        )
-
-    logger.info(
-        "[PASS] Root privileges confirmed."
-    )
+    logger.info("[PASS] Root privileges confirmed.")
 
 
 def read_os_release():
 
-    os_release = Path(
-        "/etc/os-release"
-    )
+    os_release = Path("/etc/os-release")
 
     if not os_release.is_file():
-
-        raise RuntimeError(
-            "/etc/os-release not found."
-        )
+        raise RuntimeError("/etc/os-release not found.")
 
     values = {}
 
@@ -291,7 +259,6 @@ def read_os_release():
         encoding="utf-8",
         errors="replace",
     ).splitlines():
-
         if "=" not in line:
             continue
 
@@ -300,11 +267,7 @@ def read_os_release():
             1,
         )
 
-        values[key] = (
-            value.strip()
-            .strip('"')
-            .strip("'")
-        )
+        values[key] = value.strip().strip('"').strip("'")
 
     return values
 
@@ -314,10 +277,7 @@ def check_ubuntu():
     values = read_os_release()
 
     if values.get("ID") != "ubuntu":
-
-        raise RuntimeError(
-            "Ubuntu Server is required."
-        )
+        raise RuntimeError("Ubuntu Server is required.")
 
     version = values.get(
         "VERSION_ID",
@@ -325,10 +285,8 @@ def check_ubuntu():
     )
 
     if version not in SUPPORTED_UBUNTU_RELEASES:
-
         raise RuntimeError(
-            f"Unsupported Ubuntu version: {version}. "
-            "Install ServerGuard Central on Ubuntu Server 24.04 or 26.04."
+            f"Unsupported Ubuntu version: {version}. Install ServerGuard Central on Ubuntu Server 24.04 or 26.04."
         )
 
     logger.info(
@@ -350,21 +308,16 @@ def check_dependencies():
     ]
 
     for command in required:
-
         if shutil.which(command) is None:
+            raise RuntimeError(f"Required command not found: {command}")
 
-            raise RuntimeError(
-                f"Required command not found: {command}"
-            )
-
-    logger.info(
-        "[PASS] Required package-manager commands are available."
-    )
+    logger.info("[PASS] Required package-manager commands are available.")
 
 
 # ============================================================
 # PROCESS INFORMATION
 # ============================================================
+
 
 def read_process_information(process_dir):
 
@@ -372,30 +325,30 @@ def read_process_information(process_dir):
     cmdline_file = process_dir / "cmdline"
 
     try:
-
         process_name = comm_file.read_text(
             encoding="utf-8",
             errors="replace",
         ).strip()
 
     except (OSError, ProcessLookupError):
-
         return None, None
 
     try:
-
         raw_cmdline = cmdline_file.read_bytes()
 
-        cmdline = raw_cmdline.replace(
-            b"\x00",
-            b" ",
-        ).decode(
-            "utf-8",
-            errors="replace",
-        ).strip()
+        cmdline = (
+            raw_cmdline.replace(
+                b"\x00",
+                b" ",
+            )
+            .decode(
+                "utf-8",
+                errors="replace",
+            )
+            .strip()
+        )
 
     except (OSError, ProcessLookupError):
-
         cmdline = ""
 
     return process_name, cmdline
@@ -405,15 +358,12 @@ def read_process_information(process_dir):
 # ACTIVE PACKAGE MANAGER PROCESS DETECTION
 # ============================================================
 
+
 def is_real_package_operation(process_name, cmdline):
 
-    normalized_name = (
-        process_name.strip().lower()
-    )
+    normalized_name = process_name.strip().lower()
 
-    normalized_cmdline = (
-        cmdline.strip().lower()
-    )
+    normalized_cmdline = cmdline.strip().lower()
 
     # --------------------------------------------------------
     # Ignore unattended-upgrade shutdown waiter.
@@ -427,11 +377,7 @@ def is_real_package_operation(process_name, cmdline):
     # itself indicate that packages are being installed.
     # --------------------------------------------------------
 
-    if (
-        "unattended-upgrade-shutdown" in normalized_cmdline
-        and "--wait-for-signal" in normalized_cmdline
-    ):
-
+    if "unattended-upgrade-shutdown" in normalized_cmdline and "--wait-for-signal" in normalized_cmdline:
         return False
 
     # --------------------------------------------------------
@@ -443,7 +389,6 @@ def is_real_package_operation(process_name, cmdline):
         "apt-get",
         "dpkg",
     }:
-
         return True
 
     # --------------------------------------------------------
@@ -456,12 +401,10 @@ def is_real_package_operation(process_name, cmdline):
     # --------------------------------------------------------
 
     if normalized_name == "unattended-upgr":
-
         if not normalized_cmdline:
             return True
 
         if "unattended-upgrade" in normalized_cmdline:
-
             return True
 
         return False
@@ -474,7 +417,6 @@ def is_real_package_operation(process_name, cmdline):
     # --------------------------------------------------------
 
     if normalized_name == "apt.systemd.daily":
-
         return True
 
     return False
@@ -482,43 +424,28 @@ def is_real_package_operation(process_name, cmdline):
 
 def find_active_package_manager_processes():
 
-    proc_dir = Path(
-        "/proc"
-    )
+    proc_dir = Path("/proc")
 
     active_processes = []
 
     current_pid = os.getpid()
 
     try:
-
-        process_entries = list(
-            proc_dir.iterdir()
-        )
+        process_entries = list(proc_dir.iterdir())
 
     except OSError as exc:
-
-        raise RuntimeError(
-            f"Cannot inspect running processes: {exc}"
-        ) from exc
+        raise RuntimeError(f"Cannot inspect running processes: {exc}") from exc
 
     for process_dir in process_entries:
-
         if not process_dir.name.isdigit():
             continue
 
-        pid = int(
-            process_dir.name
-        )
+        pid = int(process_dir.name)
 
         if pid == current_pid:
             continue
 
-        process_name, cmdline = (
-            read_process_information(
-                process_dir
-            )
-        )
+        process_name, cmdline = read_process_information(process_dir)
 
         if not process_name:
             continue
@@ -527,7 +454,6 @@ def find_active_package_manager_processes():
             process_name,
             cmdline or "",
         ):
-
             continue
 
         active_processes.append(
@@ -545,30 +471,23 @@ def find_active_package_manager_processes():
 # APT/DPKG LOCK DETECTION
 # ============================================================
 
+
 def find_locked_package_files():
 
-    fuser_path = shutil.which(
-        "fuser"
-    )
+    fuser_path = shutil.which("fuser")
 
     if fuser_path is None:
-
-        logger.warning(
-            "[WARNING] fuser is not installed. "
-            "APT/DPKG lock-holder verification is unavailable."
-        )
+        logger.warning("[WARNING] fuser is not installed. APT/DPKG lock-holder verification is unavailable.")
 
         return []
 
     locked_files = []
 
     for lock_file in PACKAGE_LOCK_FILES:
-
         if not lock_file.exists():
             continue
 
         try:
-
             result = subprocess.run(
                 [
                     fuser_path,
@@ -583,32 +502,16 @@ def find_locked_package_files():
             )
 
         except subprocess.TimeoutExpired:
-
-            raise RuntimeError(
-                f"Timeout while checking package lock: "
-                f"{lock_file}"
-            )
+            raise RuntimeError(f"Timeout while checking package lock: {lock_file}")
 
         except OSError as exc:
-
-            raise RuntimeError(
-                f"Cannot inspect package lock "
-                f"{lock_file}: {exc}"
-            ) from exc
+            raise RuntimeError(f"Cannot inspect package lock {lock_file}: {exc}") from exc
 
         if result.returncode == 0:
-
-            locked_files.append(
-                str(lock_file)
-            )
+            locked_files.append(str(lock_file))
 
         elif result.returncode not in (1,):
-
-            raise RuntimeError(
-                f"fuser returned unexpected exit code "
-                f"{result.returncode} while checking "
-                f"{lock_file}."
-            )
+            raise RuntimeError(f"fuser returned unexpected exit code {result.returncode} while checking {lock_file}.")
 
     return locked_files
 
@@ -617,17 +520,15 @@ def find_locked_package_files():
 # PACKAGE MANAGER IDLE CHECK
 # ============================================================
 
+
 def wait_for_cloud_init():
 
     if shutil.which("cloud-init") is None:
         return
 
-    logger.info(
-        "Waiting until the first start of the server (cloud-init) is finished."
-    )
+    logger.info("Waiting until the first start of the server (cloud-init) is finished.")
 
     try:
-
         # The result does not matter here, only that it is over.
         subprocess.run(
             ["cloud-init", "status", "--wait"],
@@ -640,7 +541,6 @@ def wait_for_cloud_init():
         )
 
     except (OSError, subprocess.TimeoutExpired) as exc:
-
         logger.warning(
             "[WARNING] cloud-init did not finish in time: %s",
             exc,
@@ -659,7 +559,6 @@ def wait_for_package_manager():
     last_report = None
 
     while True:
-
         active_processes = find_active_package_manager_processes()
         locked_files = find_locked_package_files()
 
@@ -673,10 +572,8 @@ def wait_for_package_manager():
 
         # Also shows in the console of the program that work goes on.
         if last_report is None or now - last_report >= 60:
-
             logger.info(
-                "The server is installing its own updates. Waiting "
-                "(up to %d more minutes)...",
+                "The server is installing its own updates. Waiting (up to %d more minutes)...",
                 int((deadline - now) // 60) + 1,
             )
 
@@ -696,25 +593,17 @@ def check_package_manager_idle():
     active_processes, locked_files = wait_for_package_manager()
 
     if active_processes:
-
         for process in active_processes:
-
             logger.error(
-                "Active package-manager operation: "
-                "PID=%s NAME=%s COMMAND=%s",
+                "Active package-manager operation: PID=%s NAME=%s COMMAND=%s",
                 process["pid"],
                 process["name"],
                 process["cmdline"],
             )
 
-        raise RuntimeError(
-            "An actual APT/DPKG operation is running. "
-            "Verification has been stopped."
-        )
+        raise RuntimeError("An actual APT/DPKG operation is running. Verification has been stopped.")
 
-    logger.info(
-        "[PASS] No active APT/DPKG installation processes detected."
-    )
+    logger.info("[PASS] No active APT/DPKG installation processes detected.")
 
     # --------------------------------------------------------
     # Check real lock holders.
@@ -725,31 +614,23 @@ def check_package_manager_idle():
     # --------------------------------------------------------
 
     if locked_files:
-
         for lock_file in locked_files:
-
             logger.error(
                 "APT/DPKG lock is currently held: %s",
                 lock_file,
             )
 
-        raise RuntimeError(
-            "APT/DPKG lock is held by another process. "
-            "Verification has been stopped."
-        )
+        raise RuntimeError("APT/DPKG lock is held by another process. Verification has been stopped.")
 
-    logger.info(
-        "[PASS] No active APT/DPKG locks detected."
-    )
+    logger.info("[PASS] No active APT/DPKG locks detected.")
 
-    logger.info(
-        "[PASS] Package manager is available."
-    )
+    logger.info("[PASS] Package manager is available.")
 
 
 # ============================================================
 # APT UPDATE
 # ============================================================
+
 
 def repair_interrupted_installation():
 
@@ -775,7 +656,6 @@ def update_package_indexes():
 
     # DPkg::Lock::Timeout does not cover the lock of the package lists.
     for attempt in range(1, 6):
-
         result = run_command(
             [
                 "apt-get",
@@ -789,21 +669,19 @@ def update_package_indexes():
             break
 
         logger.warning(
-            "Package indexes could not be updated, trying again "
-            "in 30 seconds (attempt %d of 5).",
+            "Package indexes could not be updated, trying again in 30 seconds (attempt %d of 5).",
             attempt,
         )
 
         time.sleep(30)
 
-    logger.info(
-        "APT package indexes updated successfully."
-    )
+    logger.info("APT package indexes updated successfully.")
 
 
 # ============================================================
 # CHECK AVAILABLE UPDATES
 # ============================================================
+
 
 def check_available_updates():
 
@@ -811,11 +689,13 @@ def check_available_updates():
     logger.info("CHECKING AVAILABLE UBUNTU UPDATES")
     logger.info("=" * 60)
 
-    result = run_command([
-        "apt-get",
-        "-s",
-        "upgrade",
-    ])
+    result = run_command(
+        [
+            "apt-get",
+            "-s",
+            "upgrade",
+        ]
+    )
 
     return result.stdout or ""
 
@@ -823,6 +703,7 @@ def check_available_updates():
 # ============================================================
 # INSTALL UBUNTU UPDATES
 # ============================================================
+
 
 def install_updates():
 
@@ -846,14 +727,13 @@ def install_updates():
         env=environment,
     )
 
-    logger.info(
-        "Ubuntu package updates installed successfully."
-    )
+    logger.info("Ubuntu package updates installed successfully.")
 
 
 # ============================================================
 # PACKAGE MANAGER AUDIT
 # ============================================================
+
 
 def verify_dpkg_audit():
 
@@ -871,30 +751,16 @@ def verify_dpkg_audit():
     )
 
     if result.returncode != 0:
+        raise RuntimeError(f"dpkg --audit failed with exit code {result.returncode}.")
 
-        raise RuntimeError(
-            f"dpkg --audit failed with exit code "
-            f"{result.returncode}."
-        )
-
-    output = (
-        result.stdout or ""
-    ).strip()
+    output = (result.stdout or "").strip()
 
     if output:
+        logger.error("[FAIL] DPKG reports incomplete or inconsistent packages.")
 
-        logger.error(
-            "[FAIL] DPKG reports incomplete or inconsistent packages."
-        )
+        raise RuntimeError("DPKG audit reported problems. Review the output above.")
 
-        raise RuntimeError(
-            "DPKG audit reported problems. "
-            "Review the output above."
-        )
-
-    logger.info(
-        "[PASS] DPKG database audit completed without problems."
-    )
+    logger.info("[PASS] DPKG database audit completed without problems.")
 
 
 def verify_apt_consistency():
@@ -913,20 +779,15 @@ def verify_apt_consistency():
     )
 
     if result.returncode != 0:
+        raise RuntimeError(f"apt-get check failed with exit code {result.returncode}.")
 
-        raise RuntimeError(
-            f"apt-get check failed with exit code "
-            f"{result.returncode}."
-        )
-
-    logger.info(
-        "[PASS] APT package consistency check completed."
-    )
+    logger.info("[PASS] APT package consistency check completed.")
 
 
 # ============================================================
 # AVAILABLE UPDATE ANALYSIS
 # ============================================================
+
 
 def analyze_available_updates(output):
 
@@ -950,47 +811,28 @@ def analyze_available_updates(output):
     )
 
     for line in output.splitlines():
-
-        match = summary_pattern.search(
-            line
-        )
+        match = summary_pattern.search(line)
 
         if match:
+            summary["upgraded"] = int(match.group(1))
 
-            summary["upgraded"] = int(
-                match.group(1)
-            )
+            summary["newly_installed"] = int(match.group(2))
 
-            summary["newly_installed"] = int(
-                match.group(2)
-            )
+            summary["to_remove"] = int(match.group(3))
 
-            summary["to_remove"] = int(
-                match.group(3)
-            )
-
-            summary["not_upgraded"] = int(
-                match.group(4)
-            )
+            summary["not_upgraded"] = int(match.group(4))
 
     collecting_held_back = False
 
     for line in output.splitlines():
-
         stripped = line.strip()
 
-        if (
-            "kept back" in stripped.lower()
-            or "held back" in stripped.lower()
-        ):
-
+        if "kept back" in stripped.lower() or "held back" in stripped.lower():
             collecting_held_back = True
             continue
 
         if collecting_held_back:
-
             if not stripped:
-
                 collecting_held_back = False
                 continue
 
@@ -1003,13 +845,10 @@ def analyze_available_updates(output):
                     "Done",
                 )
             ):
-
                 collecting_held_back = False
                 continue
 
-            summary["held_back"].extend(
-                stripped.split()
-            )
+            summary["held_back"].extend(stripped.split())
 
     logger.info(
         "Packages to upgrade: %s",
@@ -1032,49 +871,34 @@ def analyze_available_updates(output):
     )
 
     if summary["held_back"]:
-
-        logger.warning(
-            "Some packages are being kept back:"
-        )
+        logger.warning("Some packages are being kept back:")
 
         for package in summary["held_back"]:
-
             logger.warning(
                 "Held-back package: %s",
                 package,
             )
 
     if summary["not_upgraded"] > 0:
-
         logger.warning(
             "%s package(s) are not upgraded.",
             summary["not_upgraded"],
         )
 
     if summary["upgraded"] > 0:
-
         logger.warning(
             "%s package(s) have available upgrades.",
             summary["upgraded"],
         )
 
     if summary["to_remove"] > 0:
-
         logger.warning(
-            "APT simulation reports %s package removal(s). "
-            "No packages have been removed by verification.",
+            "APT simulation reports %s package removal(s). No packages have been removed by verification.",
             summary["to_remove"],
         )
 
-    if (
-        summary["upgraded"] == 0
-        and summary["newly_installed"] == 0
-        and summary["not_upgraded"] == 0
-    ):
-
-        logger.info(
-            "[PASS] No pending package updates detected."
-        )
+    if summary["upgraded"] == 0 and summary["newly_installed"] == 0 and summary["not_upgraded"] == 0:
+        logger.info("[PASS] No pending package updates detected.")
 
     return summary
 
@@ -1083,62 +907,47 @@ def analyze_available_updates(output):
 # CHECK REBOOT REQUIREMENT
 # ============================================================
 
+
 def check_reboot_requirement():
 
-    reboot_marker = Path(
-        "/var/run/reboot-required"
-    )
+    reboot_marker = Path("/var/run/reboot-required")
 
     logger.info("=" * 60)
     logger.info("CHECKING REBOOT REQUIREMENT")
     logger.info("=" * 60)
 
     if reboot_marker.exists():
+        logger.warning("[WARNING] A system reboot is required.")
 
-        logger.warning(
-            "[WARNING] A system reboot is required."
-        )
-
-        packages_file = Path(
-            "/var/run/reboot-required.pkgs"
-        )
+        packages_file = Path("/var/run/reboot-required.pkgs")
 
         if packages_file.is_file():
-
             try:
-
                 packages = packages_file.read_text(
                     encoding="utf-8",
                     errors="replace",
                 ).splitlines()
 
                 for package in packages:
-
                     package = package.strip()
 
                     if package:
-
                         logger.warning(
                             "Package requiring reboot: %s",
                             package,
                         )
 
             except OSError as exc:
-
                 logger.warning(
                     "Cannot read reboot package list: %s",
                     exc,
                 )
 
-        logger.warning(
-            "Automatic reboot is disabled."
-        )
+        logger.warning("Automatic reboot is disabled.")
 
         return True
 
-    logger.info(
-        "[PASS] System reboot is not required."
-    )
+    logger.info("[PASS] System reboot is not required.")
 
     return False
 
@@ -1146,6 +955,7 @@ def check_reboot_requirement():
 # ============================================================
 # READ-ONLY VERIFICATION
 # ============================================================
+
 
 def verify_updates():
 
@@ -1155,10 +965,7 @@ def verify_updates():
     logger.info("MODE: READ-ONLY")
     logger.info("=" * 60)
 
-    logger.info(
-        "No package installation or system modification "
-        "will be performed."
-    )
+    logger.info("No package installation or system modification will be performed.")
 
     # 1. Root privileges
 
@@ -1186,18 +993,19 @@ def verify_updates():
 
     # 7. Simulate available updates
 
-    output = run_command(
-        [
-            "apt-get",
-            "-s",
-            "upgrade",
-        ],
-        timeout=VERIFY_COMMAND_TIMEOUT,
-    ).stdout or ""
-
-    update_summary = analyze_available_updates(
-        output
+    output = (
+        run_command(
+            [
+                "apt-get",
+                "-s",
+                "upgrade",
+            ],
+            timeout=VERIFY_COMMAND_TIMEOUT,
+        ).stdout
+        or ""
     )
+
+    update_summary = analyze_available_updates(output)
 
     # 8. Check reboot requirement
 
@@ -1209,21 +1017,13 @@ def verify_updates():
     logger.info("UBUNTU UPDATES VERIFICATION SUMMARY")
     logger.info("=" * 60)
 
-    logger.info(
-        "DPKG audit: PASS"
-    )
+    logger.info("DPKG audit: PASS")
 
-    logger.info(
-        "APT consistency: PASS"
-    )
+    logger.info("APT consistency: PASS")
 
-    logger.info(
-        "APT/DPKG operations: PASS"
-    )
+    logger.info("APT/DPKG operations: PASS")
 
-    logger.info(
-        "APT/DPKG locks: PASS"
-    )
+    logger.info("APT/DPKG locks: PASS")
 
     logger.info(
         "Available upgrades: %s",
@@ -1257,34 +1057,21 @@ def verify_updates():
     logger.info("=" * 60)
 
     if warning_count:
-
         logger.warning(
             "VERIFICATION PASSED WITH %s WARNING(S).",
             warning_count,
         )
 
-        logger.warning(
-            "The package manager is healthy, but "
-            "some updates or a reboot may be pending."
-        )
+        logger.warning("The package manager is healthy, but some updates or a reboot may be pending.")
 
     else:
+        logger.info("VERIFICATION PASSED WITHOUT WARNINGS.")
 
-        logger.info(
-            "VERIFICATION PASSED WITHOUT WARNINGS."
-        )
+    logger.info("UBUNTU UPDATES VERIFICATION COMPLETED.")
 
-    logger.info(
-        "UBUNTU UPDATES VERIFICATION COMPLETED."
-    )
+    logger.info("No packages were installed, removed or modified.")
 
-    logger.info(
-        "No packages were installed, removed or modified."
-    )
-
-    logger.info(
-        "Exit code: 0"
-    )
+    logger.info("Exit code: 0")
 
     logger.info("=" * 60)
 
@@ -1295,43 +1082,29 @@ def verify_updates():
 # ARGUMENTS
 # ============================================================
 
+
 def parse_arguments():
 
-    parser = argparse.ArgumentParser(
-        description=(
-            "ServerGuard Central - Ubuntu System Updates"
-        )
-    )
+    parser = argparse.ArgumentParser(description=("ServerGuard Central - Ubuntu System Updates"))
 
-    modes = parser.add_mutually_exclusive_group(
-        required=True
-    )
+    modes = parser.add_mutually_exclusive_group(required=True)
 
     modes.add_argument(
         "--dry-run",
         action="store_true",
-        help=(
-            "Refresh APT indexes and check available "
-            "updates without installing."
-        ),
+        help=("Refresh APT indexes and check available updates without installing."),
     )
 
     modes.add_argument(
         "--apply",
         action="store_true",
-        help=(
-            "Refresh APT indexes and install available "
-            "Ubuntu updates."
-        ),
+        help=("Refresh APT indexes and install available Ubuntu updates."),
     )
 
     modes.add_argument(
         "--verify",
         action="store_true",
-        help=(
-            "Perform read-only verification of the "
-            "Ubuntu package manager."
-        ),
+        help=("Perform read-only verification of the Ubuntu package manager."),
     )
 
     return parser.parse_args()
@@ -1341,18 +1114,16 @@ def parse_arguments():
 # MAIN
 # ============================================================
 
+
 def main():
 
     try:
-
         options = parse_arguments()
 
         setup_logging()
 
         logger.info("=" * 60)
-        logger.info(
-            "SERVERGUARD - UBUNTU SYSTEM UPDATES"
-        )
+        logger.info("SERVERGUARD - UBUNTU SYSTEM UPDATES")
         logger.info(
             "Version: %s",
             VERSION,
@@ -1364,7 +1135,6 @@ def main():
         # ----------------------------------------------------
 
         if options.verify:
-
             return verify_updates()
 
         # ----------------------------------------------------
@@ -1372,16 +1142,10 @@ def main():
         # ----------------------------------------------------
 
         if options.apply:
-
-            logger.info(
-                "MODE: APPLY"
-            )
+            logger.info("MODE: APPLY")
 
         else:
-
-            logger.info(
-                "MODE: DRY RUN"
-            )
+            logger.info("MODE: DRY RUN")
 
         check_root()
         check_ubuntu()
@@ -1413,14 +1177,9 @@ def main():
         # ----------------------------------------------------
 
         if options.dry_run:
-
             logger.info("=" * 60)
-            logger.info(
-                "DRY RUN COMPLETED"
-            )
-            logger.info(
-                "No packages were installed."
-            )
+            logger.info("DRY RUN COMPLETED")
+            logger.info("No packages were installed.")
             logger.info("=" * 60)
 
             return 0
@@ -1435,10 +1194,12 @@ def main():
         # CHECK PACKAGE MANAGER
         # ----------------------------------------------------
 
-        run_command([
-            "apt-get",
-            "check",
-        ])
+        run_command(
+            [
+                "apt-get",
+                "check",
+            ]
+        )
 
         # ----------------------------------------------------
         # CHECK REBOOT REQUIREMENT
@@ -1451,32 +1212,22 @@ def main():
         # ----------------------------------------------------
 
         logger.info("=" * 60)
-        logger.info(
-            "UBUNTU SYSTEM UPDATES COMPLETED SUCCESSFULLY"
-        )
+        logger.info("UBUNTU SYSTEM UPDATES COMPLETED SUCCESSFULLY")
         logger.info("=" * 60)
 
         return 0
 
     except KeyboardInterrupt:
-
-        logger.error(
-            "Operation interrupted by user."
-        )
+        logger.error("Operation interrupted by user.")
 
         return 1
 
     except Exception as error:
-
         # The handlers belong to the root logger, see setup_logging().
         if logger.hasHandlers():
-
-            logger.exception(
-                "UBUNTU SYSTEM UPDATE FAILED."
-            )
+            logger.exception("UBUNTU SYSTEM UPDATE FAILED.")
 
         else:
-
             print(
                 f"ERROR: Ubuntu update failed: {error}",
                 file=sys.stderr,
@@ -1490,7 +1241,4 @@ def main():
 # ============================================================
 
 if __name__ == "__main__":
-
-    sys.exit(
-        main()
-    )
+    sys.exit(main())

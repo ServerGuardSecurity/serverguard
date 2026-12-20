@@ -72,7 +72,8 @@ def _add_refresh_token(cur, session_id: int, family: UUID | None = None) -> tupl
         """INSERT INTO session_refresh_tokens (session_id, token_hash, token_family, expires_at)
         SELECT id, %s, COALESCE(%s, gen_random_uuid()), expires_at FROM sessions WHERE id=%s
         RETURNING id""",
-        (_hash(raw), family, session_id))
+        (_hash(raw), family, session_id),
+    )
     return cur.fetchone()[0], raw
 
 
@@ -83,17 +84,28 @@ def create_session(cur, user_id: int, device: Device | None, ip: str | None, use
                                  user_agent, expires_at)
         VALUES (%s,%s,%s,%s,%s,%s, NOW() + make_interval(secs => %s))
         RETURNING id, public_id""",
-        (user_id, _clean(device.name) if device else None, _clean(device.operating_system) if device else None,
-         _clean(device.client_version) if device else None, ip, user_agent.replace("\x00", "")[:500],
-         SESSION_HOURS * 3600 if device else LEGACY_TOKEN_SECONDS))
+        (
+            user_id,
+            _clean(device.name) if device else None,
+            _clean(device.operating_system) if device else None,
+            _clean(device.client_version) if device else None,
+            ip,
+            user_agent.replace("\x00", "")[:500],
+            SESSION_HOURS * 3600 if device else LEGACY_TOKEN_SECONDS,
+        ),
+    )
     session_id, public_id = cur.fetchone()
     refresh_token = _add_refresh_token(cur, session_id)[1] if device else None
-    return {"public_id": str(public_id), "refresh_token": refresh_token,
-            "lifetime": ACCESS_TOKEN_SECONDS if device else LEGACY_TOKEN_SECONDS}
+    return {
+        "public_id": str(public_id),
+        "refresh_token": refresh_token,
+        "lifetime": ACCESS_TOKEN_SECONDS if device else LEGACY_TOKEN_SECONDS,
+    }
 
 
-def revoke_sessions(cur, user_id: int, revoked_by: int | None, reason: str, *, only: str | None = None,
-                    keep: str | None = None) -> int:
+def revoke_sessions(
+    cur, user_id: int, revoked_by: int | None, reason: str, *, only: str | None = None, keep: str | None = None
+) -> int:
     """Revoke sessions of one user: all, one (only) or all but one (keep)."""
     cur.execute(
         """UPDATE sessions SET status='revoked', revoked_at=NOW(), revoked_by=%(by)s, revoke_reason=%(reason)s
@@ -101,11 +113,15 @@ def revoke_sessions(cur, user_id: int, revoked_by: int | None, reason: str, *, o
           AND (%(only)s::uuid IS NULL OR public_id=%(only)s::uuid)
           AND (%(keep)s::uuid IS NULL OR public_id<>%(keep)s::uuid)
         RETURNING id""",
-        {"user": user_id, "by": revoked_by, "reason": reason, "only": only, "keep": keep})
+        {"user": user_id, "by": revoked_by, "reason": reason, "only": only, "keep": keep},
+    )
     revoked = [row[0] for row in cur.fetchall()]
     if revoked:
-        cur.execute("""UPDATE session_refresh_tokens SET revoked_at=NOW()
-                    WHERE session_id=ANY(%s) AND revoked_at IS NULL""", (revoked,))
+        cur.execute(
+            """UPDATE session_refresh_tokens SET revoked_at=NOW()
+                    WHERE session_id=ANY(%s) AND revoked_at IS NULL""",
+            (revoked,),
+        )
     return len(revoked)
 
 
@@ -124,29 +140,51 @@ def renew(cur, raw_token: str, ip: str | None) -> dict[str, Any] | None:
         JOIN sessions s ON s.id=t.session_id
         JOIN users u ON u.id=s.user_id
         WHERE t.token_hash=%s FOR UPDATE OF t, s""",
-        (_hash(raw_token),))
+        (_hash(raw_token),),
+    )
     row = cur.fetchone()
     if row is None:
         return None
-    (token_id, family, consumed, token_valid, session_id, public_id, session_valid, remaining,
-     user_id, username, user_active) = row
+    (
+        token_id,
+        family,
+        consumed,
+        token_valid,
+        session_id,
+        public_id,
+        session_valid,
+        remaining,
+        user_id,
+        username,
+        user_active,
+    ) = row
 
     if consumed and session_valid:
         revoke_sessions(cur, user_id, None, "Refresh token reused", only=str(public_id))
-        record_event(cur, "refresh_token_reused", "critical",
-                     "Повторно использован токен обновления: сессия завершена",
-                     user_id=user_id, ip=ip, details={"username": username})
+        record_event(
+            cur,
+            "refresh_token_reused",
+            "critical",
+            "Повторно использован токен обновления: сессия завершена",
+            user_id=user_id,
+            ip=ip,
+            details={"username": username},
+        )
         logger.warning("Refresh token reuse: session %s revoked", public_id)
         return None
     if consumed or not token_valid or not session_valid or not user_active:
         return None
 
     new_id, raw = _add_refresh_token(cur, session_id, family)
-    cur.execute("UPDATE session_refresh_tokens SET consumed_at=NOW(), replaced_by=%s WHERE id=%s",
-                (new_id, token_id))
+    cur.execute("UPDATE session_refresh_tokens SET consumed_at=NOW(), replaced_by=%s WHERE id=%s", (new_id, token_id))
     cur.execute("UPDATE sessions SET last_activity_at=NOW() WHERE id=%s", (session_id,))
-    return {"public_id": str(public_id), "refresh_token": raw, "user_id": user_id, "username": username,
-            "lifetime": max(1, min(ACCESS_TOKEN_SECONDS, int(remaining)))}
+    return {
+        "public_id": str(public_id),
+        "refresh_token": raw,
+        "user_id": user_id,
+        "username": username,
+        "lifetime": max(1, min(ACCESS_TOKEN_SECONDS, int(remaining))),
+    }
 
 
 def clean_up(cur) -> None:
@@ -164,11 +202,22 @@ def list_sessions(cur, user_id: int, current: str | None) -> list[dict[str, Any]
                   authenticated_at, last_activity_at, expires_at
         FROM sessions WHERE user_id=%s AND status='active' AND expires_at > NOW()
         ORDER BY last_activity_at DESC LIMIT 200""",
-        (user_id,))
-    return [{"id": str(row[0]), "device": row[1] or "", "operating_system": row[2] or "",
-             "client_version": row[3] or "", "ip": row[4], "authenticated_at": row[5].timestamp(),
-             "last_activity_at": row[6].timestamp(), "expires_at": row[7].timestamp(),
-             "current": str(row[0]) == current} for row in cur.fetchall()]
+        (user_id,),
+    )
+    return [
+        {
+            "id": str(row[0]),
+            "device": row[1] or "",
+            "operating_system": row[2] or "",
+            "client_version": row[3] or "",
+            "ip": row[4],
+            "authenticated_at": row[5].timestamp(),
+            "last_activity_at": row[6].timestamp(),
+            "expires_at": row[7].timestamp(),
+            "current": str(row[0]) == current,
+        }
+        for row in cur.fetchall()
+    ]
 
 
 def register_session_routes(
@@ -197,13 +246,20 @@ def register_session_routes(
                 session = renew(cur, data.refresh_token, client_ip(request))
             if session is None:
                 return signed_out()
-            token, expires = issue_token(session["user_id"], session["username"], session["public_id"],
-                                         session["lifetime"])
+            token, expires = issue_token(
+                session["user_id"], session["username"], session["public_id"], session["lifetime"]
+            )
         except (psycopg.Error, RuntimeError, OSError, ValueError):
             logger.exception("Session could not be renewed")
             return refuse(503, "Authentication service unavailable.")
-        return {"success": True, "token": token, "token_type": "Bearer", "expires_at": expires,
-                "expires_in": session["lifetime"], "refresh_token": session["refresh_token"]}
+        return {
+            "success": True,
+            "token": token,
+            "token_type": "Bearer",
+            "expires_at": expires,
+            "expires_in": session["lifetime"],
+            "refresh_token": session["refresh_token"],
+        }
 
     @app.post("/api/v1/auth/logout")
     def logout(data: LogoutRequest | None = None, authorization: str | None = Header(default=None)):
@@ -213,9 +269,11 @@ def register_session_routes(
             if payload is not None:
                 owner = (int(payload["sub"]), payload["sid"])
             elif data is not None and data.refresh_token:
-                cur.execute("""SELECT s.user_id, s.public_id FROM session_refresh_tokens t
+                cur.execute(
+                    """SELECT s.user_id, s.public_id FROM session_refresh_tokens t
                             JOIN sessions s ON s.id=t.session_id WHERE t.token_hash=%s""",
-                            (_hash(data.refresh_token),))
+                    (_hash(data.refresh_token),),
+                )
                 owner = cur.fetchone()
             else:
                 owner = None
@@ -233,8 +291,9 @@ def register_session_routes(
         with get_database_connection() as conn, conn.cursor() as cur:
             correct = check_password(cur, int(payload["sub"]), data.password)
             if correct:
-                cur.execute("UPDATE sessions SET confirmed_at=NOW() WHERE public_id=%s AND status='active'",
-                            (payload["sid"],))
+                cur.execute(
+                    "UPDATE sessions SET confirmed_at=NOW() WHERE public_id=%s AND status='active'", (payload["sid"],)
+                )
         if correct is None:
             return refuse(429, "Too many attempts. Try again later.")
         if not correct:
@@ -256,10 +315,17 @@ def register_session_routes(
             return signed_out()
         user_id = int(payload["sub"])
         with get_database_connection() as conn, conn.cursor() as cur:
-            count = revoke_sessions(cur, user_id, user_id, "Ended by the user",
-                                    keep=None if data.include_current else payload["sid"])
-            record_event(cur, "sessions_revoked", "info", "Завершены сессии пользователя", user_id=user_id,
-                         details={"username": payload["username"], "sessions": count})
+            count = revoke_sessions(
+                cur, user_id, user_id, "Ended by the user", keep=None if data.include_current else payload["sid"]
+            )
+            record_event(
+                cur,
+                "sessions_revoked",
+                "info",
+                "Завершены сессии пользователя",
+                user_id=user_id,
+                details={"username": payload["username"], "sessions": count},
+            )
         return {"success": True, "revoked": count}
 
     @app.post("/api/v1/auth/sessions/{session_id}/revoke")
@@ -288,13 +354,19 @@ def register_session_routes(
             user = find_user(cur, admin_public_id)
             if user is None:
                 return refuse(404, "Administrator was not found.")
-            count = revoke_sessions(cur, user[0], actor["id"], "Ended by an administrator",
-                                    only=str(session_id) if session_id else None)
+            count = revoke_sessions(
+                cur, user[0], actor["id"], "Ended by an administrator", only=str(session_id) if session_id else None
+            )
             if session_id and not count:
                 return refuse(404, "The session was not found.")
-            record_event(cur, "sessions_revoked", "medium", "Завершены сессии администратора",
-                         user_id=actor["id"], details={"username": actor["username"], "administrator": user[1],
-                                                       "sessions": count})
+            record_event(
+                cur,
+                "sessions_revoked",
+                "medium",
+                "Завершены сессии администратора",
+                user_id=actor["id"],
+                details={"username": actor["username"], "administrator": user[1], "sessions": count},
+            )
         return {"success": True, "revoked": count}
 
     @app.get("/api/v1/admin/administrators/{admin_public_id}/sessions")
@@ -313,6 +385,7 @@ def register_session_routes(
         return revoke_for(admin_public_id, None, authorization)
 
     @app.post("/api/v1/admin/administrators/{admin_public_id}/sessions/{session_id}/revoke")
-    def revoke_administrator_session(admin_public_id: UUID, session_id: UUID,
-                                     authorization: str | None = Header(default=None)):
+    def revoke_administrator_session(
+        admin_public_id: UUID, session_id: UUID, authorization: str | None = Header(default=None)
+    ):
         return revoke_for(admin_public_id, session_id, authorization)

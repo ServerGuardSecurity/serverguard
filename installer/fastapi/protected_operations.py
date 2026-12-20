@@ -34,12 +34,26 @@ logger = logging.getLogger("serverguard.operations")
 WORKER_SECONDS = 5
 REFUSED = "SG001"  # SQLSTATE of refusals by the database functions
 STATUS_CODES = {
-    "session_ended": 401, "not_found": 404, "not_permitted": 403, "own_account": 403, "confirmation_required": 403,
-    "protected_operation_required": 403, "reason_required": 422, "unknown_action": 422, "too_many_attempts": 429,
-    "security_key_required": 403, "security_key_invalid": 403, "signature_invalid": 403,
-    "registration_invalid": 403, "response_invalid": 403,
-    "security_key_cloned": 403, "model_not_allowed": 403, "owner_key_needed": 403, "other_person_needed": 403,
-    "same_person": 403, "unavailable": 503,
+    "session_ended": 401,
+    "not_found": 404,
+    "not_permitted": 403,
+    "own_account": 403,
+    "confirmation_required": 403,
+    "protected_operation_required": 403,
+    "reason_required": 422,
+    "unknown_action": 422,
+    "too_many_attempts": 429,
+    "security_key_required": 403,
+    "security_key_invalid": 403,
+    "signature_invalid": 403,
+    "registration_invalid": 403,
+    "response_invalid": 403,
+    "security_key_cloned": 403,
+    "model_not_allowed": 403,
+    "owner_key_needed": 403,
+    "other_person_needed": 403,
+    "same_person": 403,
+    "unavailable": 503,
 }
 # More refused attempts of one person in ten minutes are not stored.
 MAX_BLOCKED_EVENTS = 50
@@ -53,12 +67,14 @@ def refusal(error: psycopg.Error) -> tuple[str, str] | None:
 
 
 def answer_refusal(code: str, explanation: str) -> JSONResponse:
-    return JSONResponse(status_code=STATUS_CODES.get(code, 409),
-                        content={"success": False, "code": code, "message": explanation})
+    return JSONResponse(
+        status_code=STATUS_CODES.get(code, 409), content={"success": False, "code": code, "message": explanation}
+    )
 
 
 def install_refusal_handler(app: FastAPI) -> None:
     """Refusals of database triggers become answers, other errors stay errors."""
+
     @app.exception_handler(psycopg.Error)
     def handle(request: Request, error: psycopg.Error):
         found = refusal(error)
@@ -67,8 +83,9 @@ def install_refusal_handler(app: FastAPI) -> None:
         return answer_refusal(*found)
 
 
-def run_request(connect: Callable[[], Any], payload: dict[str, Any] | None,
-                action: Callable[[Any, dict[str, Any]], dict[str, Any]]):
+def run_request(
+    connect: Callable[[], Any], payload: dict[str, Any] | None, action: Callable[[Any, dict[str, Any]], dict[str, Any]]
+):
     """Answer a request with ``action(cursor, token)``, carried out in one transaction."""
     if payload is None:
         return answer_refusal("session_ended", "The session has ended. Sign in again.")
@@ -87,35 +104,53 @@ def run_request(connect: Callable[[], Any], payload: dict[str, Any] | None,
         return answer_refusal("unavailable", "Protected operations are temporarily unavailable.")
 
 
-def write_audit(cur, actor_id: int | None, action: str, resource_type: str, resource_id: str, result: str,
-                details: dict[str, Any]) -> None:
-    cur.execute("SELECT sg_audit(%s::bigint,%s,%s,%s,%s,%s)",
-                (actor_id, action, resource_type, resource_id, result, Jsonb(details)))
+def write_audit(
+    cur, actor_id: int | None, action: str, resource_type: str, resource_id: str, result: str, details: dict[str, Any]
+) -> None:
+    cur.execute(
+        "SELECT sg_audit(%s::bigint,%s,%s,%s,%s,%s)",
+        (actor_id, action, resource_type, resource_id, result, Jsonb(details)),
+    )
 
 
-def block(connect: Callable[[], Any], user_id: int, username: str, action: str, object_type: str,
-          object_id: str) -> JSONResponse:
+def block(
+    connect: Callable[[], Any], user_id: int, username: str, action: str, object_type: str, object_id: str
+) -> JSONResponse:
     """Answer of the old endpoints that once did this directly."""
     try:
         with connect() as conn, conn.cursor() as cur:
-            cur.execute("""SELECT COUNT(*) FROM security_events WHERE event_type='protected_operation_bypass'
-                           AND user_id=%s AND occurred_at > NOW() - INTERVAL '10 minutes'""", (user_id,))
+            cur.execute(
+                """SELECT COUNT(*) FROM security_events WHERE event_type='protected_operation_bypass'
+                           AND user_id=%s AND occurred_at > NOW() - INTERVAL '10 minutes'""",
+                (user_id,),
+            )
             if cur.fetchone()[0] < MAX_BLOCKED_EVENTS:
                 details = {"username": username, "action": action, "object_type": object_type, "object_id": object_id}
                 write_audit(cur, user_id, "protected_operation.bypass", object_type, object_id, "denied", details)
-                record_event(cur, "protected_operation_bypass", "high", "Попытка обойти защищённую операцию",
-                             user_id=user_id, details=details)
+                record_event(
+                    cur,
+                    "protected_operation_bypass",
+                    "high",
+                    "Попытка обойти защищённую операцию",
+                    user_id=user_id,
+                    details=details,
+                )
     except (psycopg.Error, RuntimeError, OSError):
         logger.exception("A refused request was not recorded")  # it is refused nevertheless
-    return answer_refusal("protected_operation_required",
-                          "This action needs a protected operation. Update ServerGuard and confirm it there.")
+    return answer_refusal(
+        "protected_operation_required",
+        "This action needs a protected operation. Update ServerGuard and confirm it there.",
+    )
 
 
 def central_allows(cur, user_id: int, object_type: str, object_id: int) -> bool:
     """The check of Central itself, independent of the one in the database:
     only Super Administrators, and only objects of their organizations."""
-    cur.execute("""SELECT username, is_super_admin FROM users
-                   WHERE id=%s AND is_active AND status='active' AND deleted_at IS NULL""", (user_id,))
+    cur.execute(
+        """SELECT username, is_super_admin FROM users
+                   WHERE id=%s AND is_active AND status='active' AND deleted_at IS NULL""",
+        (user_id,),
+    )
     user = cur.fetchone()
     if user is None:
         return False
@@ -124,8 +159,12 @@ def central_allows(cur, user_id: int, object_type: str, object_id: int) -> bool:
         return False
     if object_type == "administrator":
         return True
-    covers = {"data_center": access.dc_ok, "network_zone": access.zone_ok, "server_group": access.group_ok,
-              "server": access.server_ok}.get(object_type)
+    covers = {
+        "data_center": access.dc_ok,
+        "network_zone": access.zone_ok,
+        "server_group": access.group_ok,
+        "server": access.server_ok,
+    }.get(object_type)
     return covers is not None and access.can("manage") and covers(object_id)
 
 
@@ -174,8 +213,10 @@ class OperationWorker:
 
     def execute(self, operation) -> str:
         with self.connect() as conn, conn.cursor() as cur:
-            cur.execute("SELECT status, initiator_id, object_type, object_id FROM protected_operations WHERE public_id=%s",
-                        (operation,))
+            cur.execute(
+                "SELECT status, initiator_id, object_type, object_id FROM protected_operations WHERE public_id=%s",
+                (operation,),
+            )
             status, *initiator_and_object = cur.fetchone()
             if status != "WAITING":
                 return status

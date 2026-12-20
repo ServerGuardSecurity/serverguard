@@ -65,7 +65,7 @@ def discover() -> tuple[dict[str, type[Module]], dict[str, str]]:
     switches: dict[str, str] = {}
     prefix = package.__name__ + "."
     for info in pkgutil.walk_packages(package.__path__, prefix, onerror=lambda name: None):
-        name = info.name[len(prefix):]
+        name = info.name[len(prefix) :]
         try:
             imported = importlib.import_module(info.name)
         except Exception as error:  # one broken module must not stop the agent

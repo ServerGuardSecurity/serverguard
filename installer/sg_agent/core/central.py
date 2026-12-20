@@ -44,8 +44,10 @@ def pinned_context(host: str, port: int, pins: set[str]) -> tuple[ssl.SSLContext
     look = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     look.check_hostname = False
     look.verify_mode = ssl.CERT_NONE
-    with socket.create_connection((host, port), timeout=TIMEOUT) as raw, \
-            look.wrap_socket(raw, server_hostname=host) as connection:
+    with (
+        socket.create_connection((host, port), timeout=TIMEOUT) as raw,
+        look.wrap_socket(raw, server_hostname=host) as connection,
+    ):
         certificate = connection.getpeercert(binary_form=True)
     fingerprint = hashlib.sha256(certificate).hexdigest()
     if fingerprint not in pins:
@@ -85,7 +87,8 @@ class Central:
         else:
             context = ssl.create_default_context()
         return urllib.request.build_opener(
-            urllib.request.ProxyHandler({}), NoRedirects(), urllib.request.HTTPSHandler(context=context))
+            urllib.request.ProxyHandler({}), NoRedirects(), urllib.request.HTTPSHandler(context=context)
+        )
 
     def call(self, path: str, payload: dict) -> dict:
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
@@ -93,7 +96,10 @@ class Central:
             headers["Authorization"] = "Bearer " + self.config["agent_token"]
         request = urllib.request.Request(
             self.config["central_api_url"].rstrip("/") + path,
-            data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+            data=json.dumps(payload).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
         if self.opener is None:
             self.opener = self.connect()
         try:
@@ -111,11 +117,14 @@ class Central:
     def enroll_if_needed(self) -> None:
         if self.config.get("agent_token"):
             return
-        result = self.call("/api/v1/agents/enroll", {
-            "token": self.config["enrollment_token"],
-            "agent_version": VERSION,
-            "hostname": socket.gethostname(),
-        })
+        result = self.call(
+            "/api/v1/agents/enroll",
+            {
+                "token": self.config["enrollment_token"],
+                "agent_version": VERSION,
+                "hostname": socket.gethostname(),
+            },
+        )
         self.config["agent_token"] = result["agent_token"]
         self.config["agent_token_since"] = int(time.time())
         self.config.pop("enrollment_token", None)
@@ -125,14 +134,17 @@ class Central:
         storage.write_json(storage.config_path(), self.config, directory_mode=0o750)
 
     def heartbeat(self, state: dict) -> dict:
-        answer = self.call("/api/v1/agents/heartbeat", {
-            # Not a secret. Older Central versions require at least 20
-            # characters here; the Authorization header authenticates the agent.
-            "token": "agent-heartbeat-placeholder",
-            "agent_version": VERSION,
-            "hostname": socket.gethostname(),
-            "state": state,
-        })
+        answer = self.call(
+            "/api/v1/agents/heartbeat",
+            {
+                # Not a secret. Older Central versions require at least 20
+                # characters here; the Authorization header authenticates the agent.
+                "token": "agent-heartbeat-placeholder",
+                "agent_version": VERSION,
+                "hostname": socket.gethostname(),
+                "state": state,
+            },
+        )
         if isinstance(answer.get("watch"), dict):
             self.watch = answer["watch"]
         if isinstance(answer.get("certificate"), dict):

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """ServerGuard initial Super Administrator bootstrap (stdin mode).
-   Creates SSL certificate automatically if missing."""
+Creates SSL certificate automatically if missing."""
+
 import sys, json, re, logging, argparse, os, tempfile, ssl, hashlib, subprocess, ipaddress
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -17,38 +18,59 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(
 logger = logging.getLogger("serverguard.bootstrap")
 password_hasher = PasswordHasher()
 
+
 class AdministratorRegistration(BaseModel):
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
     email: str = Field(min_length=3, max_length=254)
     username: str = Field(min_length=3, max_length=64)
     password: str = Field(min_length=12, max_length=256)
+
     @field_validator("first_name", "last_name", "email", "username")
     @classmethod
-    def trim(cls, v): return v.strip()
+    def trim(cls, v):
+        return v.strip()
+
     @field_validator("email")
     @classmethod
-    def normalize_email(cls, v): return v.strip().lower()
+    def normalize_email(cls, v):
+        return v.strip().lower()
+
 
 def load_database_config():
-    if not CONFIG_FILE.is_file(): raise RuntimeError("Database configuration file not found.")
+    if not CONFIG_FILE.is_file():
+        raise RuntimeError("Database configuration file not found.")
     c = {}
     for line in CONFIG_FILE.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if line and not line.startswith("#") and "=" in line:
-            k, v = line.split("=", 1); c[k.strip()] = v.strip()
-    required = ("SERVERGUARD_DB_HOST", "SERVERGUARD_DB_PORT", "SERVERGUARD_DB_NAME",
-                "SERVERGUARD_DB_USER", "SERVERGUARD_DB_PASSWORD")
+            k, v = line.split("=", 1)
+            c[k.strip()] = v.strip()
+    required = (
+        "SERVERGUARD_DB_HOST",
+        "SERVERGUARD_DB_PORT",
+        "SERVERGUARD_DB_NAME",
+        "SERVERGUARD_DB_USER",
+        "SERVERGUARD_DB_PASSWORD",
+    )
     for k in required:
-        if not c.get(k): raise RuntimeError(f"Missing database configuration: {k}")
+        if not c.get(k):
+            raise RuntimeError(f"Missing database configuration: {k}")
     return c
+
 
 def db():
     c = load_database_config()
-    return psycopg.connect(host=c["SERVERGUARD_DB_HOST"], port=int(c["SERVERGUARD_DB_PORT"]),
-        dbname=c["SERVERGUARD_DB_NAME"], user=c["SERVERGUARD_DB_USER"],
-        password=c["SERVERGUARD_DB_PASSWORD"], sslmode=c.get("SERVERGUARD_DB_SSLMODE", "disable"),
-        connect_timeout=5)
+    return psycopg.connect(
+        host=c["SERVERGUARD_DB_HOST"],
+        port=int(c["SERVERGUARD_DB_PORT"]),
+        dbname=c["SERVERGUARD_DB_NAME"],
+        user=c["SERVERGUARD_DB_USER"],
+        password=c["SERVERGUARD_DB_PASSWORD"],
+        sslmode=c.get("SERVERGUARD_DB_SSLMODE", "disable"),
+        connect_timeout=5,
+    )
+
 
 def ensure_certificate(host: str):
     """Create self-signed certificate if missing. Returns fingerprint."""
@@ -87,12 +109,28 @@ extendedKeyUsage=serverAuth
 [alt_names]
 {alt}
 """)
-        subprocess.run([
-            "openssl", "req", "-x509", "-nodes", "-days", "3650",
-            "-newkey", "rsa:2048", "-keyout", str(CERTIFICATE_KEY),
-            "-out", str(CERTIFICATE_FILE), "-config", str(cnf),
-            "-extensions", "v3_req"
-        ], check=True, capture_output=True)
+        subprocess.run(
+            [
+                "openssl",
+                "req",
+                "-x509",
+                "-nodes",
+                "-days",
+                "3650",
+                "-newkey",
+                "rsa:2048",
+                "-keyout",
+                str(CERTIFICATE_KEY),
+                "-out",
+                str(CERTIFICATE_FILE),
+                "-config",
+                str(cnf),
+                "-extensions",
+                "v3_req",
+            ],
+            check=True,
+            capture_output=True,
+        )
         os.chmod(CERTIFICATE_KEY, 0o600)
         os.chmod(CERTIFICATE_FILE, 0o644)
         logger.info("Certificate generated.")
@@ -101,7 +139,8 @@ extendedKeyUsage=serverAuth
     pem = CERTIFICATE_FILE.read_bytes()
     der = ssl.PEM_cert_to_DER_cert(pem.decode("ascii"))
     fp = hashlib.sha256(der).hexdigest().upper()
-    return ":".join(fp[i:i+2] for i in range(0, len(fp), 2))
+    return ":".join(fp[i : i + 2] for i in range(0, len(fp), 2))
+
 
 def validate_address(host, port):
     host = host.strip()
@@ -115,6 +154,7 @@ def validate_address(host, port):
     if parsed.scheme != "https" or not parsed.hostname or parsed.port != port:
         raise ValueError("Invalid HTTPS address.")
     return f"https://{host}:{port}"
+
 
 def write_config(host, port):
     url = validate_address(host, port)
@@ -132,14 +172,21 @@ def write_config(host, port):
         os.replace(tmp, CENTRAL_CONFIG_FILE)
         os.chmod(CENTRAL_CONFIG_FILE, 0o600)
     except Exception:
-        try: os.unlink(tmp)
-        except OSError: pass
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
         raise
     logger.info("Central client config created. API URL: %s", url)
 
+
 def register(data):
-    first, last, email, username = (data.first_name.strip(), data.last_name.strip(),
-                                    data.email.strip().lower(), data.username.strip())
+    first, last, email, username = (
+        data.first_name.strip(),
+        data.last_name.strip(),
+        data.email.strip().lower(),
+        data.username.strip(),
+    )
     if not first or not last:
         return {"success": False, "message": "First and last name required."}, 400
     if not re.fullmatch(r"[A-Za-z0-9_.-]{3,64}", username):
@@ -156,18 +203,26 @@ def register(data):
             cur.execute("SELECT id FROM users WHERE is_super_admin=TRUE AND deleted_at IS NULL LIMIT 1")
             if cur.fetchone():
                 return {"success": False, "message": "Super Administrator already exists. Registration closed."}, 403
-            cur.execute("SELECT id FROM users WHERE deleted_at IS NULL AND LOWER(username)=LOWER(%s) LIMIT 1", (username,))
+            cur.execute(
+                "SELECT id FROM users WHERE deleted_at IS NULL AND LOWER(username)=LOWER(%s) LIMIT 1", (username,)
+            )
             if cur.fetchone():
                 return {"success": False, "message": "Username already exists."}, 409
             cur.execute("SELECT id FROM users WHERE deleted_at IS NULL AND LOWER(email)=LOWER(%s) LIMIT 1", (email,))
             if cur.fetchone():
                 return {"success": False, "message": "Email already exists."}, 409
             # Works only while there has never been a Super Administrator.
-            cur.execute("SELECT id, public_id FROM sg_bootstrap_super_admin(%s,%s,%s,%s,%s)",
-                        (username, email, first, last, hashed))
+            cur.execute(
+                "SELECT id, public_id FROM sg_bootstrap_super_admin(%s,%s,%s,%s,%s)",
+                (username, email, first, last, hashed),
+            )
             uid, pub = cur.fetchone()
-    return {"success": True, "message": "Super Administrator registered successfully.",
-            "administrator": {"id": uid, "public_id": str(pub), "username": username}}, 200
+    return {
+        "success": True,
+        "message": "Super Administrator registered successfully.",
+        "administrator": {"id": uid, "public_id": str(pub), "username": username},
+    }, 200
+
 
 def cli(host, port):
     try:
@@ -181,10 +236,17 @@ def cli(host, port):
             write_config(host, port)
         except Exception:
             logger.exception("Admin created, but config generation failed.")
-            print(json.dumps({"success": False, "administrator_created": True,
-                              "config_created": False,
-                              "message": "Administrator exists. Do not repeat registration; resolve configuration failure."},
-                             ensure_ascii=False))
+            print(
+                json.dumps(
+                    {
+                        "success": False,
+                        "administrator_created": True,
+                        "config_created": False,
+                        "message": "Administrator exists. Do not repeat registration; resolve configuration failure.",
+                    },
+                    ensure_ascii=False,
+                )
+            )
             return 2
         result["config_created"] = True
         print(json.dumps(result, ensure_ascii=False))
@@ -193,6 +255,7 @@ def cli(host, port):
         logger.exception("Bootstrap failed")
         print(json.dumps({"success": False, "message": "Bootstrap failed. Check server logs."}, ensure_ascii=False))
         return 1
+
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()

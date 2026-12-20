@@ -63,13 +63,26 @@ class SessionsApiTest(CentralTest):
             conn.execute(
                 """INSERT INTO admin_invitations (user_id, created_by, token_hash, expires_at, used_at, revoked_at)
                 VALUES (%s,%s,%s,NOW() + %s::interval,%s,%s)""",
-                (self.users["olga"][0], self.users["boss"][0], uuid.uuid4().hex, expires,
-                 "now" if used else None, "now" if revoked else None))
+                (
+                    self.users["olga"][0],
+                    self.users["boss"][0],
+                    uuid.uuid4().hex,
+                    expires,
+                    "now" if used else None,
+                    "now" if revoked else None,
+                ),
+            )
 
     def change_password(self, token):
-        return self.post("/api/v1/auth/change-password", {
-            "current_password": PASSWORD, "new_password": "another long password",
-            "confirm_new_password": "another long password"}, token=token)
+        return self.post(
+            "/api/v1/auth/change-password",
+            {
+                "current_password": PASSWORD,
+                "new_password": "another long password",
+                "confirm_new_password": "another long password",
+            },
+            token=token,
+        )
 
     def test_invited_administrator_registers(self):
         self.invited()
@@ -110,8 +123,15 @@ class SessionsApiTest(CentralTest):
             self.assertEqual(self.login(f"user{number}", "wrong", ip="198.51.100.1").status_code, 401)
         self.assertEqual(self.login(ip="198.51.100.1").status_code, 429)
         # A forged header does not help, and others are not affected.
-        self.assertEqual(self.post("/api/v1/auth/login", {"username": "boss", "password": PASSWORD},
-                                   ip="198.51.100.1", **{"X-Forwarded-For": "8.8.8.8"}).status_code, 429)
+        self.assertEqual(
+            self.post(
+                "/api/v1/auth/login",
+                {"username": "boss", "password": PASSWORD},
+                ip="198.51.100.1",
+                **{"X-Forwarded-For": "8.8.8.8"},
+            ).status_code,
+            429,
+        )
         self.assertEqual(self.login(ip="198.51.100.2").status_code, 200)
 
     def test_journal_cannot_be_forged(self):
@@ -146,8 +166,9 @@ class SessionsApiTest(CentralTest):
         self.assertEqual(self.refresh(session["refresh_token"]).status_code, 401)
         self.assertFalse(self.works(renewed["token"]))
         self.assertEqual(self.refresh(renewed["refresh_token"]).status_code, 401)
-        self.assertEqual(self.scalar("SELECT severity FROM security_events WHERE event_type='refresh_token_reused'"),
-                         "critical")
+        self.assertEqual(
+            self.scalar("SELECT severity FROM security_events WHERE event_type='refresh_token_reused'"), "critical"
+        )
 
     def test_logout_ends_the_session(self):
         session, other = self.signed_in(), self.signed_in()
@@ -198,14 +219,21 @@ class SessionsApiTest(CentralTest):
         session = self.signed_in()
         self.assertIsNone(getattr(self.api.sessions, "cache", None))
         from fastapi.testclient import TestClient
+
         self.client = TestClient(self.api.app, client=("127.0.0.1", 50001))  # only the database remembers
         self.assertTrue(self.works(session["token"]))
 
     def test_password_change_ends_the_other_sessions(self):
         current, stolen = self.signed_in(), self.signed_in()
-        answer = self.post("/api/v1/auth/change-password", {
-            "current_password": PASSWORD, "new_password": "another long password",
-            "confirm_new_password": "another long password"}, token=current["token"])
+        answer = self.post(
+            "/api/v1/auth/change-password",
+            {
+                "current_password": PASSWORD,
+                "new_password": "another long password",
+                "confirm_new_password": "another long password",
+            },
+            token=current["token"],
+        )
         self.assertEqual(answer.status_code, 200, answer.text)
         self.assertTrue(self.works(current["token"]))
         self.assertFalse(self.works(stolen["token"]))
@@ -263,8 +291,9 @@ class SessionsApiTest(CentralTest):
         key = uuid.uuid4().hex
         wrong = {"name": "N", "data_center_id": 999999}
         for _ in range(2):
-            self.assertEqual(self.post("/api/v1/infrastructure/networks", wrong, token=boss["token"],
-                                       key=key).status_code, 400)
+            self.assertEqual(
+                self.post("/api/v1/infrastructure/networks", wrong, token=boss["token"], key=key).status_code, 400
+            )
         self.assertEqual(self.scalar("SELECT COUNT(*) FROM idempotency_keys"), 0)
 
     def test_critical_action_needs_the_password(self):
@@ -292,13 +321,16 @@ class SessionsApiTest(CentralTest):
 
     def test_confirmation_cannot_be_used_to_guess_the_password(self):
         boss = self.signed_in()
-        codes = [self.post("/api/v1/auth/confirm", {"password": "wrong"}, token=boss["token"]).status_code
-                 for _ in range(6)]
+        codes = [
+            self.post("/api/v1/auth/confirm", {"password": "wrong"}, token=boss["token"]).status_code for _ in range(6)
+        ]
         self.assertEqual(codes, [403] * 5 + [429])
 
     def test_foreign_server_and_organization(self):
         with self.connect() as conn:
-            foreign = conn.execute("INSERT INTO organizations (name, slug) VALUES ('F','foreign') RETURNING id").fetchone()[0]
+            foreign = conn.execute(
+                "INSERT INTO organizations (name, slug) VALUES ('F','foreign') RETURNING id"
+            ).fetchone()[0]
         _, own = self.tree(self.main_organization(), grant_to="olga")
         _, other = self.tree(self.main_organization(), agent_token="other" * 10)
         olga, boss = self.signed_in("olga"), self.signed_in()
@@ -308,12 +340,15 @@ class SessionsApiTest(CentralTest):
 
         body = {"name": "Center", "organization_id": foreign}
         with self.connect() as conn:
-            conn.execute("INSERT INTO admin_access_grants (user_id, scope_type) VALUES (%s,'global')",
-                         (self.users["olga"][0],))
+            conn.execute(
+                "INSERT INTO admin_access_grants (user_id, scope_type) VALUES (%s,'global')", (self.users["olga"][0],)
+            )
         self.assertEqual(self.post("/api/v1/infrastructure/data-centers", body, token=olga["token"]).status_code, 403)
         self.assertEqual(self.scalar("SELECT COUNT(*) FROM data_centers WHERE organization_id=%s", foreign), 0)
         own_body = {"name": "Center", "organization_id": self.main_organization()}
-        self.assertEqual(self.post("/api/v1/infrastructure/data-centers", own_body, token=olga["token"]).status_code, 200)
+        self.assertEqual(
+            self.post("/api/v1/infrastructure/data-centers", own_body, token=olga["token"]).status_code, 200
+        )
         self.assertEqual(self.post("/api/v1/infrastructure/data-centers", body, token=boss["token"]).status_code, 200)
         with self.connect() as conn:
             conn.execute("DELETE FROM data_centers WHERE name='Center'")
@@ -349,10 +384,14 @@ class SessionsApiTest(CentralTest):
         self.assertEqual(self.revoke_agent(boss["token"], server).json()["code"], "confirmation_required")
         self.confirm(boss["token"])
         self.assertEqual(self.revoke_agent(boss["token"], server).status_code, 200)
-        self.assertEqual(self.scalar("SELECT details->>'method' FROM audit_logs WHERE action='agent.revoke'"), "password")
+        self.assertEqual(
+            self.scalar("SELECT details->>'method' FROM audit_logs WHERE action='agent.revoke'"), "password"
+        )
         self.assertEqual([self.agent("heartbeat", token).status_code for token in (old, pending)], [401, 401])
         self.confirm(boss["token"])
-        enrollment = self.post(path + "/enrollment", token=boss["token"], key=uuid.uuid4().hex).json()["enrollment_token"]
+        enrollment = self.post(path + "/enrollment", token=boss["token"], key=uuid.uuid4().hex).json()[
+            "enrollment_token"
+        ]
         fresh = self.post("/api/v1/agents/enroll", {"token": enrollment}).json()["agent_token"]
         self.assertEqual(self.agent("heartbeat", fresh).status_code, 200)
         self.assertEqual(self.post("/api/v1/agents/enroll", {"token": enrollment}).status_code, 401)
@@ -394,8 +433,10 @@ class SessionsApiTest(CentralTest):
             certificate.activate(self.certificate, key, reload=broken)
         self.assertEqual(certificate.fingerprint_of(self.certificate), self.pin)
         certificate.activate(self.certificate, key, reload=lambda: None)
-        self.assertEqual(self.get("/api/v1/server/certificate", boss["token"]).json()["certificate"],
-                         {"current": pins["next"], "next": None})
+        self.assertEqual(
+            self.get("/api/v1/server/certificate", boss["token"]).json()["certificate"],
+            {"current": pins["next"], "next": None},
+        )
         type(self).pin = pins["next"]
 
 

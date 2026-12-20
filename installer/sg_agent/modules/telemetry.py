@@ -24,8 +24,7 @@ def read_memory() -> dict:
         values = {}
     total = values.get("MemTotal", 0)
     available = values.get("MemAvailable", values.get("MemFree", 0))
-    return {"total_bytes": total, "used_bytes": max(total - available, 0),
-            "available_bytes": available}
+    return {"total_bytes": total, "used_bytes": max(total - available, 0), "available_bytes": available}
 
 
 def read_operating_system() -> dict:
@@ -53,12 +52,15 @@ class Telemetry(Module):
 
     def run(self) -> None:
         total, used, free = shutil.disk_usage("/")
-        self.context.central.call("/api/v1/agents/telemetry", {
-            "agent_version": VERSION,
-            "collected_at": time.time(),
-            "hostname": socket.gethostname(),
-            "operating_system": read_operating_system(),
-            "memory": read_memory(),
-            "storage": {"path": "/", "total_bytes": total, "used_bytes": used, "free_bytes": free},
-            "system_info": {"cpu_count": os.cpu_count() or 1, "architecture": platform.machine()},
-        })
+        self.context.central.call(
+            "/api/v1/agents/telemetry",
+            {
+                "agent_version": VERSION,
+                "collected_at": time.time(),
+                "hostname": socket.gethostname(),
+                "operating_system": read_operating_system(),
+                "memory": read_memory(),
+                "storage": {"path": "/", "total_bytes": total, "used_bytes": used, "free_bytes": free},
+                "system_info": {"cpu_count": os.cpu_count() or 1, "architecture": platform.machine()},
+            },
+        )

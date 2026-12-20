@@ -62,15 +62,21 @@ class CentralTest(unittest.TestCase):
         certificate, _, cls.pin = tls.create(cls.root / "tls")
         settings = conninfo_to_dict(DSN)
         config = cls.root / "database.env"
-        config.write_text("\n".join([
-            f"SERVERGUARD_DB_HOST={settings.get('host', '127.0.0.1')}",
-            f"SERVERGUARD_DB_PORT={settings.get('port', 5432)}",
-            f"SERVERGUARD_DB_NAME={database}",
-            "SERVERGUARD_DB_USER=serverguard_app",
-            f"SERVERGUARD_DB_PASSWORD={settings.get('password') or 'unused'}",
-            "SERVERGUARD_AUTH_SECRET=" + "s" * 48,
-            "SERVERGUARD_PUBLIC_API_URL=https://127.0.0.1:8000",
-            f"SERVERGUARD_TLS_CERT_FILE={certificate}"]), encoding="utf-8")
+        config.write_text(
+            "\n".join(
+                [
+                    f"SERVERGUARD_DB_HOST={settings.get('host', '127.0.0.1')}",
+                    f"SERVERGUARD_DB_PORT={settings.get('port', 5432)}",
+                    f"SERVERGUARD_DB_NAME={database}",
+                    "SERVERGUARD_DB_USER=serverguard_app",
+                    f"SERVERGUARD_DB_PASSWORD={settings.get('password') or 'unused'}",
+                    "SERVERGUARD_AUTH_SECRET=" + "s" * 48,
+                    "SERVERGUARD_PUBLIC_API_URL=https://127.0.0.1:8000",
+                    f"SERVERGUARD_TLS_CERT_FILE={certificate}",
+                ]
+            ),
+            encoding="utf-8",
+        )
         auth_api.CONFIG_FILE = config
         cls.certificate = certificate
         cls.api = auth_api
@@ -106,12 +112,17 @@ class CentralTest(unittest.TestCase):
                 self.users[name] = conn.execute(
                     """INSERT INTO users (username, email, password_hash, is_super_admin, is_active, status)
                     VALUES (%s,%s,%s,%s,TRUE,'active') RETURNING id, public_id""",
-                    (name, name + "@example.com", self.hash, is_super)).fetchone()
-            conn.execute("INSERT INTO user_roles (user_id, role_id) SELECT %s, id FROM roles WHERE code='infrastructure_admin'",
-                         (self.users["olga"][0],))
+                    (name, name + "@example.com", self.hash, is_super),
+                ).fetchone()
+            conn.execute(
+                "INSERT INTO user_roles (user_id, role_id) SELECT %s, id FROM roles WHERE code='infrastructure_admin'",
+                (self.users["olga"][0],),
+            )
 
-            conn.execute("INSERT INTO security_key_models (aaguid, name, roots) VALUES (%s,'Test key',%s)",
-                         (self.MODEL, [der(self.manufacturer.root)]))
+            conn.execute(
+                "INSERT INTO security_key_models (aaguid, name, roots) VALUES (%s,'Test key',%s)",
+                (self.MODEL, [der(self.manufacturer.root)]),
+            )
             conn.execute("UPDATE users SET super_admin_since=NOW() - INTERVAL '1 year' WHERE is_super_admin")
             conn.execute("SELECT sg_ensure_organization()")  # as the start of the API does
 
@@ -151,9 +162,11 @@ class CentralTest(unittest.TestCase):
 
         key = SoftKey(self.manufacturer, self.MODEL)
         with self.connect() as conn:
-            key.id = conn.execute("""INSERT INTO security_keys (user_id, kind, aaguid, credential_id, public_key, confirmed_at, vouched)
+            key.id = conn.execute(
+                """INSERT INTO security_keys (user_id, kind, aaguid, credential_id, public_key, confirmed_at, vouched)
                                   VALUES (%s,%s,%s,%s,%s,NOW() - %s::interval,%s) RETURNING id""",
-                                  (self.users[name][0], kind, self.MODEL, key.credential_id, key.public_key, age, vouched)).fetchone()[0]
+                (self.users[name][0], kind, self.MODEL, key.credential_id, key.public_key, age, vouched),
+            ).fetchone()[0]
         return key
 
     def revoke_agent(self, token, server, key=None):
@@ -175,18 +188,29 @@ class CentralTest(unittest.TestCase):
     def tree(self, organization, grant_to=None, agent_token="agent" * 10):
         """Data center, network, group and server in the organization."""
         with self.connect() as conn:
-            center = conn.execute("INSERT INTO data_centers (organization_id, name) VALUES (%s,'D') RETURNING id",
-                                  (organization,)).fetchone()[0]
-            zone = conn.execute("""INSERT INTO network_zones (organization_id, data_center_id, name)
-                                VALUES (%s,%s,'Z') RETURNING id""", (organization, center)).fetchone()[0]
+            center = conn.execute(
+                "INSERT INTO data_centers (organization_id, name) VALUES (%s,'D') RETURNING id", (organization,)
+            ).fetchone()[0]
+            zone = conn.execute(
+                """INSERT INTO network_zones (organization_id, data_center_id, name)
+                                VALUES (%s,%s,'Z') RETURNING id""",
+                (organization, center),
+            ).fetchone()[0]
             server, public_id = conn.execute(
                 """INSERT INTO servers (organization_id, data_center_id, network_zone_id, name)
-                VALUES (%s,%s,%s,'S') RETURNING id, public_id""", (organization, center, zone)).fetchone()
-            conn.execute("""INSERT INTO server_agents (server_id, agent_status, agent_token_hash)
-                         VALUES (%s,'active',%s)""", (server, hashlib.sha256(agent_token.encode()).hexdigest()))
+                VALUES (%s,%s,%s,'S') RETURNING id, public_id""",
+                (organization, center, zone),
+            ).fetchone()
+            conn.execute(
+                """INSERT INTO server_agents (server_id, agent_status, agent_token_hash)
+                         VALUES (%s,'active',%s)""",
+                (server, hashlib.sha256(agent_token.encode()).hexdigest()),
+            )
             if grant_to:
-                conn.execute("INSERT INTO admin_access_grants (user_id, scope_type, target_id) VALUES (%s,'server',%s)",
-                             (self.users[grant_to][0], server))
+                conn.execute(
+                    "INSERT INTO admin_access_grants (user_id, scope_type, target_id) VALUES (%s,'server',%s)",
+                    (self.users[grant_to][0], server),
+                )
         return server, str(public_id)
 
     def main_organization(self):

@@ -1,4 +1,3 @@
-
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
@@ -73,13 +72,9 @@ def run_command(command, input_data=None):
             timeout=15,
         )
     except subprocess.TimeoutExpired as exc:
-        raise SetupError(
-            f"Command timed out: {command[0]}"
-        ) from exc
+        raise SetupError(f"Command timed out: {command[0]}") from exc
     except OSError as exc:
-        raise SetupError(
-            f"Cannot execute {command[0]}: {exc}"
-        ) from exc
+        raise SetupError(f"Cannot execute {command[0]}: {exc}") from exc
 
 
 def check_root():
@@ -98,9 +93,7 @@ def check_environment():
 
     for command in (WG, WG_QUICK, IP):
         if not command.is_file():
-            raise SetupError(
-                f"Required command not found: {command}"
-            )
+            raise SetupError(f"Required command not found: {command}")
 
     result = run_command([str(WG), "--version"])
 
@@ -113,51 +106,35 @@ def check_environment():
     logger.info("[OK] ip utility available.")
 
     if WIREGUARD_DIR.is_symlink():
-        raise SetupError(
-            "WireGuard directory must not be a symbolic link."
-        )
+        raise SetupError("WireGuard directory must not be a symbolic link.")
 
     if not WIREGUARD_DIR.is_dir():
-        raise SetupError(
-            "WireGuard directory does not exist."
-        )
+        raise SetupError("WireGuard directory does not exist.")
 
     directory_stat = WIREGUARD_DIR.stat()
 
     if directory_stat.st_uid != 0:
-        raise SetupError(
-            "WireGuard directory must be owned by root."
-        )
+        raise SetupError("WireGuard directory must be owned by root.")
 
     if directory_stat.st_mode & 0o777 != 0o700:
-        raise SetupError(
-            "WireGuard directory permissions must be 700."
-        )
+        raise SetupError("WireGuard directory permissions must be 700.")
 
-    logger.info(
-        "[OK] WireGuard directory ownership and permissions are correct."
-    )
+    logger.info("[OK] WireGuard directory ownership and permissions are correct.")
 
     return True
 
 
 def check_key_file(path, expected_mode):
     if path.is_symlink() or not path.is_file():
-        raise SetupError(
-            f"Required key file is missing or unsafe: {path}"
-        )
+        raise SetupError(f"Required key file is missing or unsafe: {path}")
 
     file_stat = path.stat()
 
     if file_stat.st_uid != 0:
-        raise SetupError(
-            f"Key file must be owned by root: {path}"
-        )
+        raise SetupError(f"Key file must be owned by root: {path}")
 
     if file_stat.st_mode & 0o777 != expected_mode:
-        raise SetupError(
-            f"Incorrect permissions on key file: {path}"
-        )
+        raise SetupError(f"Incorrect permissions on key file: {path}")
 
 
 def check_keys():
@@ -168,13 +145,9 @@ def check_keys():
     check_key_file(PRIVATE_KEY_FILE, 0o600)
     check_key_file(PUBLIC_KEY_FILE, 0o644)
 
-    private_key = PRIVATE_KEY_FILE.read_text(
-        encoding="ascii"
-    ).strip()
+    private_key = PRIVATE_KEY_FILE.read_text(encoding="ascii").strip()
 
-    public_key = PUBLIC_KEY_FILE.read_text(
-        encoding="ascii"
-    ).strip()
+    public_key = PUBLIC_KEY_FILE.read_text(encoding="ascii").strip()
 
     if not re.fullmatch(KEY_PATTERN, private_key):
         raise SetupError("Invalid private key format.")
@@ -188,14 +161,10 @@ def check_keys():
     )
 
     if result.returncode != 0:
-        raise SetupError(
-            "Unable to derive public key from private key."
-        )
+        raise SetupError("Unable to derive public key from private key.")
 
     if result.stdout.strip() != public_key:
-        raise SetupError(
-            "Server key pair verification failed."
-        )
+        raise SetupError("Server key pair verification failed.")
 
     logger.info("[OK] Private key permissions: 600.")
     logger.info("[OK] Public key permissions: 644.")
@@ -205,16 +174,12 @@ def check_keys():
 
 
 def interface_does_not_exist():
-    result = run_command(
-        [str(IP), "link", "show", "dev", "wg0"]
-    )
+    result = run_command([str(IP), "link", "show", "dev", "wg0"])
 
     if result.returncode == 0:
         return False
 
-    error_text = (
-        (result.stderr or "") + " " + (result.stdout or "")
-    ).lower()
+    error_text = ((result.stderr or "") + " " + (result.stdout or "")).lower()
 
     expected_errors = (
         "does not exist",
@@ -225,10 +190,7 @@ def interface_does_not_exist():
     if any(message in error_text for message in expected_errors):
         return True
 
-    raise SetupError(
-        "Unable to determine wg0 interface state: "
-        + error_text.strip()
-    )
+    raise SetupError("Unable to determine wg0 interface state: " + error_text.strip())
 
 
 def check_interface_state():
@@ -237,21 +199,15 @@ def check_interface_state():
     logger.info("=" * 64)
 
     if not interface_does_not_exist():
-        raise SetupError(
-            "wg0 already exists. Refusing to modify it."
-        )
+        raise SetupError("wg0 already exists. Refusing to modify it.")
 
     logger.info("[OK] wg0 does not exist.")
 
     if CONFIG_FILE.is_symlink():
-        raise SetupError(
-            "Configuration path must not be a symbolic link."
-        )
+        raise SetupError("Configuration path must not be a symbolic link.")
 
     if CONFIG_FILE.exists():
-        raise SetupError(
-            "wg0.conf already exists. Refusing to overwrite."
-        )
+        raise SetupError("wg0.conf already exists. Refusing to overwrite.")
 
     logger.info("[OK] wg0.conf does not exist.")
 
@@ -303,9 +259,7 @@ def create_configuration(content):
             if CONFIG_FILE.exists() and not CONFIG_FILE.is_symlink():
                 CONFIG_FILE.unlink()
         except OSError:
-            logger.error(
-                "Could not remove incomplete configuration."
-            )
+            logger.error("Could not remove incomplete configuration.")
 
         raise
 
@@ -319,25 +273,17 @@ def verify_configuration():
     logger.info("=" * 64)
 
     if CONFIG_FILE.is_symlink() or not CONFIG_FILE.is_file():
-        raise SetupError(
-            "wg0.conf is missing or unsafe."
-        )
+        raise SetupError("wg0.conf is missing or unsafe.")
 
     file_stat = CONFIG_FILE.stat()
 
     if file_stat.st_uid != 0:
-        raise SetupError(
-            "wg0.conf must be owned by root."
-        )
+        raise SetupError("wg0.conf must be owned by root.")
 
     if file_stat.st_mode & 0o777 != 0o600:
-        raise SetupError(
-            "wg0.conf permissions must be 600."
-        )
+        raise SetupError("wg0.conf permissions must be 600.")
 
-    content = CONFIG_FILE.read_text(
-        encoding="ascii"
-    )
+    content = CONFIG_FILE.read_text(encoding="ascii")
 
     required_lines = (
         "[Interface]",
@@ -349,31 +295,20 @@ def verify_configuration():
 
     for line in required_lines:
         if line not in content:
-            raise SetupError(
-                f"Configuration verification failed: {line}"
-            )
+            raise SetupError(f"Configuration verification failed: {line}")
 
     if content.count("[Interface]") != 1:
-        raise SetupError(
-            "Unexpected interface section count."
-        )
+        raise SetupError("Unexpected interface section count.")
 
     if content.count("PrivateKey = ") != 1:
-        raise SetupError(
-            "Unexpected private key entry count."
-        )
+        raise SetupError("Unexpected private key entry count.")
 
     # Validate wg-quick configuration syntax without
     # creating or activating the wg0 interface.
-    result = run_command(
-        [str(WG_QUICK), "strip", "wg0"]
-    )
+    result = run_command([str(WG_QUICK), "strip", "wg0"])
 
     if result.returncode != 0:
-        raise SetupError(
-            "wg-quick configuration validation failed: "
-            + (result.stderr or "").strip()
-        )
+        raise SetupError("wg-quick configuration validation failed: " + (result.stderr or "").strip())
 
     logger.info("[OK] Configuration file exists.")
     logger.info("[OK] Configuration owner is root.")
@@ -391,17 +326,10 @@ def verify_protected_services():
     logger.info("=" * 64)
 
     for service in PROTECTED_SERVICES:
-        result = run_command(
-            ["systemctl", "is-active", service]
-        )
+        result = run_command(["systemctl", "is-active", service])
 
-        if (
-            result.returncode != 0
-            or result.stdout.strip() != "active"
-        ):
-            raise SetupError(
-                f"Protected service is not active: {service}"
-            )
+        if result.returncode != 0 or result.stdout.strip() != "active":
+            raise SetupError(f"Protected service is not active: {service}")
 
         logger.info("[OK] %s is active.", service)
 
@@ -410,17 +338,13 @@ def verify_protected_services():
 
 def verify_interface_not_started():
     if not interface_does_not_exist():
-        raise SetupError(
-            "wg0 unexpectedly exists after configuration creation."
-        )
+        raise SetupError("wg0 unexpectedly exists after configuration creation.")
 
     logger.info("[OK] wg0 remains inactive and uncreated.")
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Prepare WireGuard wg0 configuration."
-    )
+    parser = argparse.ArgumentParser(description="Prepare WireGuard wg0 configuration.")
 
     parser.add_argument(
         "--apply",
@@ -458,9 +382,7 @@ def main():
                 "[INFO] Planned UDP port: %s",
                 LISTEN_PORT,
             )
-            logger.info(
-                "[INFO] Run with --apply to create wg0.conf."
-            )
+            logger.info("[INFO] Run with --apply to create wg0.conf.")
             return 0
 
         create_configuration(configuration)
@@ -489,9 +411,7 @@ def main():
         return 1
 
     except Exception:
-        logger.exception(
-            "Unexpected configuration error."
-        )
+        logger.exception("Unexpected configuration error.")
         return 1
 
     finally:

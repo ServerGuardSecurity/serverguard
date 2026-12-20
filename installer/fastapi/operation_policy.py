@@ -15,18 +15,21 @@ from __future__ import annotations
 
 import re
 
-ROUTES: list[tuple[re.Pattern[str], str]] = [(re.compile(pattern), action) for pattern, action in (
-    # At once, without a waiting period: this is the answer to a break-in.
-    (r"POST /api/v1/infrastructure/servers/[^/]+/agent/revoke", "agent.revoke"),
-    (r"POST /api/v1/infrastructure/servers/[^/]+/agent", "agent.configure"),
-    (r"POST /api/v1/infrastructure/servers/[^/]+/enrollment", "agent.enroll"),
-    (r"PUT /api/v1/infrastructure/map/settings", "map.configure"),
-    (r"PUT /api/v1/notifications/policy", "notifications.configure"),
-    (r"POST /api/v1/security-keys/register/begin", "security_key.register"),
-    (r"POST /api/v1/security-keys/[^/]+/revoke", "security_key.revoke"),
-    (r"POST /api/v1/admin/invitations", "administrator.manage"),
-    (r"(POST|PUT) /api/v1/admin/administrators/[^/]+/(access|invitation|sessions/.+)", "administrator.manage"),
-)]
+ROUTES: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(pattern), action)
+    for pattern, action in (
+        # At once, without a waiting period: this is the answer to a break-in.
+        (r"POST /api/v1/infrastructure/servers/[^/]+/agent/revoke", "agent.revoke"),
+        (r"POST /api/v1/infrastructure/servers/[^/]+/agent", "agent.configure"),
+        (r"POST /api/v1/infrastructure/servers/[^/]+/enrollment", "agent.enroll"),
+        (r"PUT /api/v1/infrastructure/map/settings", "map.configure"),
+        (r"PUT /api/v1/notifications/policy", "notifications.configure"),
+        (r"POST /api/v1/security-keys/register/begin", "security_key.register"),
+        (r"POST /api/v1/security-keys/[^/]+/revoke", "security_key.revoke"),
+        (r"POST /api/v1/admin/invitations", "administrator.manage"),
+        (r"(POST|PUT) /api/v1/admin/administrators/[^/]+/(access|invitation|sessions/.+)", "administrator.manage"),
+    )
+]
 
 
 def route_action(method: str, path: str) -> str | None:

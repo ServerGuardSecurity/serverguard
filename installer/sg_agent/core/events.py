@@ -23,15 +23,18 @@ class EventQueue:
         """Queue (event_type, details) pairs and store them on disk."""
         if not events:
             return
-        self.pending.extend({
-            "event_id": str(uuid.uuid4()),
-            "event_type": event_type,
-            "category": category,
-            "hostname": socket.gethostname(),
-            "agent_version": VERSION,
-            "detected_at": time.time(),
-            "details": details,
-        } for event_type, details in events)
+        self.pending.extend(
+            {
+                "event_id": str(uuid.uuid4()),
+                "event_type": event_type,
+                "category": category,
+                "hostname": socket.gethostname(),
+                "agent_version": VERSION,
+                "detected_at": time.time(),
+                "details": details,
+            }
+            for event_type, details in events
+        )
         # Bound disk usage while Central is unavailable.
         del self.pending[:-MAX_PENDING]
         self._save()
@@ -45,9 +48,11 @@ class EventQueue:
         if not self.pending:
             return
         batch = self.pending[:MAX_PER_REQUEST]
-        central.call("/api/v1/agents/security-events", {
-            "agent_version": VERSION, "hostname": socket.gethostname(), "events": batch})
-        del self.pending[:len(batch)]
+        central.call(
+            "/api/v1/agents/security-events",
+            {"agent_version": VERSION, "hostname": socket.gethostname(), "events": batch},
+        )
+        del self.pending[: len(batch)]
         self._save()
 
     def _save(self) -> None:

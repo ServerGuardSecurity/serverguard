@@ -79,8 +79,9 @@ def load_registrations(cur, user_id: int | None = None) -> dict[int, dict]:
     return {row[0]: describe_registration(*row[1:]) for row in cur.fetchall()}
 
 
-def replace_invitation(cur, user_id: int, creator_id: int, token_hash: str, password_hash: str,
-                       expires_in_minutes: int | None) -> None:
+def replace_invitation(
+    cur, user_id: int, creator_id: int, token_hash: str, password_hash: str, expires_in_minutes: int | None
+) -> None:
     """Make the old links and the old temporary password useless and store new ones."""
     cur.execute(
         """UPDATE admin_invitations SET revoked_at = NOW()
@@ -153,8 +154,14 @@ def register_admin_management_routes(
         creator, error_response = require_super_admin(authorization)
         if error_response is not None:
             return error_response
-        return block(get_database_connection, creator["id"], creator["username"], "administrator.delete",
-                     "administrator", _parse_public_id(admin_public_id) or "")
+        return block(
+            get_database_connection,
+            creator["id"],
+            creator["username"],
+            "administrator.delete",
+            "administrator",
+            _parse_public_id(admin_public_id) or "",
+        )
 
     def _update_access(admin_public_id: str, data: AccessUpdateRequest, authorization: str | None):
         creator, error_response = require_super_admin(authorization)
@@ -196,9 +203,7 @@ def register_admin_management_routes(
                             content={"success": False, "message": "You cannot change your own access."},
                         )
 
-                    rows, grant_error = resolve_access_grants(
-                        cur, data.access_grants, role_code
-                    )
+                    rows, grant_error = resolve_access_grants(cur, data.access_grants, role_code)
                     if grant_error:
                         return JSONResponse(
                             status_code=400,
@@ -211,10 +216,19 @@ def register_admin_management_routes(
                             (target_id,),
                         )
                         if cur.fetchone() is None:
-                            return block(get_database_connection, creator["id"], creator["username"],
-                                         "administrator.grant_global", "administrator", public_id)
-                        return {"success": True, "message": "Access updated.",
-                                "access": {"global": True, "grants_count": 1}}
+                            return block(
+                                get_database_connection,
+                                creator["id"],
+                                creator["username"],
+                                "administrator.grant_global",
+                                "administrator",
+                                public_id,
+                            )
+                        return {
+                            "success": True,
+                            "message": "Access updated.",
+                            "access": {"global": True, "grants_count": 1},
+                        }
 
                     cur.execute(
                         "DELETE FROM admin_access_grants WHERE user_id = %s",
@@ -240,7 +254,10 @@ def register_admin_management_routes(
                         },
                     )
                     record_event(
-                        cur, "administrator_access_changed", "medium", "Изменены права администратора",
+                        cur,
+                        "administrator_access_changed",
+                        "medium",
+                        "Изменены права администратора",
                         user_id=creator["id"],
                         details={"username": creator["username"], "administrator": target_name},
                     )
@@ -303,15 +320,25 @@ def register_admin_management_routes(
                         return refuse(409, "The account is disabled.")
 
                     replace_invitation(
-                        cur, user_id, creator["id"], hashlib.sha256(token.encode("utf-8")).hexdigest(),
-                        hash_password(temporary_password), data.expires_in_minutes,
+                        cur,
+                        user_id,
+                        creator["id"],
+                        hashlib.sha256(token.encode("utf-8")).hexdigest(),
+                        hash_password(temporary_password),
+                        data.expires_in_minutes,
                     )
                     _write_audit(
-                        cur, creator["id"], "administrator.invitation_recreate", public_id,
+                        cur,
+                        creator["id"],
+                        "administrator.invitation_recreate",
+                        public_id,
                         {"target_user_id": user_id, "expires_in_minutes": data.expires_in_minutes},
                     )
                     record_event(
-                        cur, "invitation_recreated", "medium", "Создана новая ссылка приглашения",
+                        cur,
+                        "invitation_recreated",
+                        "medium",
+                        "Создана новая ссылка приглашения",
                         user_id=creator["id"],
                         details={"username": creator["username"], "administrator": username},
                     )

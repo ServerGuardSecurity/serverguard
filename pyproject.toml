@@ -1,0 +1,68 @@
+# Tooling for the Python part of ServerGuard (installer/: Central API, agent, installer modules).
+# The Desktop client is built with CMake; see CMakeLists.txt.
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"  # Ubuntu 24.04, the supported Central and agent platform
+src = ["installer", "installer/fastapi"]
+extend-exclude = ["vcpkg", "build", "translations", "test-reports"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes: unused names, undefined names
+    "B",        # bugbear: likely bugs
+    "UP",       # modern syntax for the target version
+    "SIM",      # simpler equivalents
+    "LOG", "G", # logging misuse, eager formatting in log calls
+    "BLE",      # bare "except Exception" without a reason
+    "T20",      # print instead of logging
+    "RUF",
+    "PLE", "PLW",
+]
+ignore = [
+    "RUF001", "RUF002", "RUF003",  # Cyrillic text in messages and comments is intended
+    "PLW2901",                     # reassigning a loop variable after cleaning it is clear enough
+    "SIM105",                      # contextlib.suppress is not clearer than try/except/pass
+]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI declares parameters through calls in defaults.
+extend-immutable-calls = ["fastapi.Header", "fastapi.Query", "fastapi.Depends", "fastapi.Body"]
+
+[tool.ruff.lint.per-file-ignores]
+# Command line programs: their output is the interface.
+"installer/fastapi/{setup_https,migrate,security_admin,certificate,server}.py" = ["T201"]
+"installer/sg_agent/core/cli.py" = ["T201"]
+"installer/modules/**" = ["T201"]
+"installer/tests/**" = ["T201"]
+
+[tool.ruff.format]
+quote-style = "double"
+line-ending = "lf"
+
+[tool.pytest.ini_options]
+testpaths = ["installer/tests"]
+pythonpath = ["installer", "installer/fastapi"]
+addopts = ["-ra", "--strict-markers"]
+markers = [
+    "unit: isolated logic, no database or network",
+    "integration: needs external infrastructure (PostgreSQL via SERVERGUARD_TEST_DSN, Linux tools)",
+    "security: authentication, authorization, secrets and permission boundaries",
+    "regression: guards a bug that was fixed",
+]
+log_level = "DEBUG"
+log_format = "%(asctime)s.%(msecs)03d | %(levelname)-8s | %(name)s | %(message)s"
+log_date_format = "%Y-%m-%d %H:%M:%S"
+filterwarnings = ["error::DeprecationWarning:auth_api", "error::DeprecationWarning:serverguard.*"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["installer/fastapi", "installer/sg_agent"]
+mypy_path = "installer/fastapi:installer"
+explicit_package_bases = true
+ignore_missing_imports = true
+check_untyped_defs = false
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true

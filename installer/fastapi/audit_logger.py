@@ -16,8 +16,14 @@ from pathlib import Path
 
 ENV_LOG_DIR = "SERVERGUARD_LOG_DIR"
 SENSITIVE_PARTS = (
-    "password", "passwd", "token", "secret", "hash",
-    "invitation_link", "authorization", "cookie",
+    "password",
+    "passwd",
+    "token",
+    "secret",
+    "hash",
+    "invitation_link",
+    "authorization",
+    "cookie",
 )
 _SAFE_NAME = re.compile(r"[^a-z0-9_]")
 
@@ -165,11 +171,15 @@ class AuditLogger:
             json_line = json.dumps(record, ensure_ascii=False, separators=(",", ":"))
 
             text_line = (
-                f"{record['time']} | {level:<7} | {category.upper():<12} | "
-                f"{action} | user={user or '-'} | ip={ip or '-'} | "
-                f"success={'-' if success is None else success} | "
-                f"{json.dumps(clean_details, ensure_ascii=False)}"
-            ).replace("\n", " ").replace("\r", " ")
+                (
+                    f"{record['time']} | {level:<7} | {category.upper():<12} | "
+                    f"{action} | user={user or '-'} | ip={ip or '-'} | "
+                    f"success={'-' if success is None else success} | "
+                    f"{json.dumps(clean_details, ensure_ascii=False)}"
+                )
+                .replace("\n", " ")
+                .replace("\r", " ")
+            )
 
             with self._lock:
                 self._append(f"{category}.jsonl", json_line)

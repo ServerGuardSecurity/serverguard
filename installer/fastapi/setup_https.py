@@ -86,28 +86,32 @@ def run(cmd, check=True):
         stderr=subprocess.STDOUT,
     )
     if check and process.returncode != 0:
-        raise SetupError(
-            f"Command failed ({process.returncode}): {' '.join(cmd)}\n"
-            f"{process.stdout[-5000:]}"
-        )
+        raise SetupError(f"Command failed ({process.returncode}): {' '.join(cmd)}\n{process.stdout[-5000:]}")
     return process
 
 
 def run_apt(*arguments, attempts=5, pause=30):
     """Run apt-get without questions; wait for other package operations."""
     command = [
-        "env", "DEBIAN_FRONTEND=noninteractive", "apt-get",
-        "-o", "DPkg::Lock::Timeout=600",
-        "-o", "Dpkg::Options::=--force-confdef",
-        "-o", "Dpkg::Options::=--force-confold",
+        "env",
+        "DEBIAN_FRONTEND=noninteractive",
+        "apt-get",
+        "-o",
+        "DPkg::Lock::Timeout=600",
+        "-o",
+        "Dpkg::Options::=--force-confdef",
+        "-o",
+        "Dpkg::Options::=--force-confold",
         *arguments,
     ]
     for attempt in range(1, attempts + 1):
         result = run(command, check=attempt == attempts)
         if result.returncode == 0:
             return
-        print(f"apt-get {arguments[0]} failed, trying again in {pause} seconds "
-              f"(attempt {attempt} of {attempts}).", flush=True)
+        print(
+            f"apt-get {arguments[0]} failed, trying again in {pause} seconds (attempt {attempt} of {attempts}).",
+            flush=True,
+        )
         time.sleep(pause)
 
 
@@ -118,8 +122,7 @@ def run_pip(*arguments, attempts=3, pause=15):
         result = run(command, check=attempt == attempts)
         if result.returncode == 0:
             return
-        print(f"pip install failed, trying again in {pause} seconds "
-              f"(attempt {attempt} of {attempts}).", flush=True)
+        print(f"pip install failed, trying again in {pause} seconds (attempt {attempt} of {attempts}).", flush=True)
         time.sleep(pause)
 
 
@@ -129,9 +132,12 @@ def service_logs(lines=100):
     return run(
         [
             "journalctl",
-            "-u", "serverguard-auth-api",
-            "--since", "5 minutes ago",
-            "-n", str(lines),
+            "-u",
+            "serverguard-auth-api",
+            "--since",
+            "5 minutes ago",
+            "-n",
+            str(lines),
             "--no-pager",
         ],
         check=False,
@@ -173,9 +179,16 @@ def deploy_application_sources():
     source_dir = resolve_staging_dir()
     INSTALL_DIR.mkdir(parents=True, exist_ok=True)
     ignored = shutil.ignore_patterns(
-        ".venv", "__pycache__", "*.pyc", "*.pyo",
-        ".pytest_cache", ".mypy_cache", ".ruff_cache",
-        ".git", ".env", "*.log",
+        ".venv",
+        "__pycache__",
+        "*.pyc",
+        "*.pyo",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        ".git",
+        ".env",
+        "*.log",
     )
 
     print(f"Deploying complete FastAPI source tree: {source_dir}")
@@ -191,18 +204,12 @@ def deploy_application_sources():
         raise SetupError(f"Failed to deploy FastAPI source files: {error}") from error
 
     if not (INSTALL_DIR / "auth_api.py").is_file():
-        raise SetupError(
-            f"Deployment did not produce the required file: {INSTALL_DIR / 'auth_api.py'}"
-        )
+        raise SetupError(f"Deployment did not produce the required file: {INSTALL_DIR / 'auth_api.py'}")
 
     deployed_python_files = [
-        path for path in INSTALL_DIR.rglob("*.py")
-        if ".venv" not in path.parts and "__pycache__" not in path.parts
+        path for path in INSTALL_DIR.rglob("*.py") if ".venv" not in path.parts and "__pycache__" not in path.parts
     ]
-    print(
-        f"FastAPI source deployment completed: "
-        f"{len(deployed_python_files)} Python files are present."
-    )
+    print(f"FastAPI source deployment completed: {len(deployed_python_files)} Python files are present.")
 
 
 def read_env():
@@ -259,8 +266,10 @@ def prepare_service_user():
     by root: nginx uses it, the API does not.
     """
     if not service_exists():
-        print(f"WARNING: user {SERVICE_USER} does not exist, the API will run as root. "
-              "Run modules/user_setup.py and repeat this setup.")
+        print(
+            f"WARNING: user {SERVICE_USER} does not exist, the API will run as root. "
+            "Run modules/user_setup.py and repeat this setup."
+        )
         return "root"
 
     grant_to_service(ENV_FILE.parent, 0o750)
@@ -275,8 +284,10 @@ def prepare_service_user():
             os.chmod(directory, directory.stat().st_mode | 0o055)
     run(["chmod", "-R", "a+rX,go-w", str(INSTALL_DIR)])
 
-    check = (f"import sys; sys.path.insert(0, {str(INSTALL_DIR)!r}); sys.dont_write_bytecode = True; "
-             "import auth_api; auth_api.get_database_connection().close()")
+    check = (
+        f"import sys; sys.path.insert(0, {str(INSTALL_DIR)!r}); sys.dont_write_bytecode = True; "
+        "import auth_api; auth_api.get_database_connection().close()"
+    )
     result = run(["runuser", "-u", SERVICE_USER, "--", VENV_PYTHON, "-c", check], check=False)
     if result.returncode != 0:
         raise SetupError(f"The API cannot run as {SERVICE_USER}:\n{result.stdout[-4000:]}")
@@ -308,7 +319,7 @@ def verify_db():
     if not VENV_PYTHON.is_file():
         raise SetupError(f"Virtual-environment Python is missing: {VENV_PYTHON}")
 
-    check_code = r'''
+    check_code = r"""
 import os
 from pathlib import Path
 
@@ -348,14 +359,11 @@ try:
         cursor.fetchone()
 finally:
     connection.close()
-'''
+"""
 
     result = run([VENV_PYTHON, "-c", check_code], check=False)
     if result.returncode != 0:
-        raise SetupError(
-            "PostgreSQL verification failed using the virtual environment.\n"
-            f"{result.stdout[-5000:]}"
-        )
+        raise SetupError(f"PostgreSQL verification failed using the virtual environment.\n{result.stdout[-5000:]}")
 
 
 def stop_old_service():
@@ -429,11 +437,7 @@ def verify_application_imports():
     if not API_SCRIPT.is_file():
         raise SetupError(f"auth_api.py is missing: {API_SCRIPT}")
 
-    code = (
-        "import sys\n"
-        f"sys.path.insert(0, {str(INSTALL_DIR)!r})\n"
-        "import auth_api\n"
-    )
+    code = f"import sys\nsys.path.insert(0, {str(INSTALL_DIR)!r})\nimport auth_api\n"
     result = run([VENV_PYTHON, "-c", code], check=False)
     if result.returncode != 0:
         files = sorted(
@@ -445,8 +449,7 @@ def verify_application_imports():
             "auth_api.py cannot be imported (missing project module or "
             "Python package).\n\n"
             f"{result.stdout[-4000:]}\n"
-            f"Python files in {INSTALL_DIR}:\n"
-            + "\n".join(files)
+            f"Python files in {INSTALL_DIR}:\n" + "\n".join(files)
         )
 
     print("auth_api.py import check passed (all project modules found).")
@@ -501,18 +504,12 @@ WantedBy=multi-user.target
 
     result = run(["systemctl", "restart", SERVICE_NAME], check=False)
     if result.returncode != 0:
-        raise SetupError(
-            f"Auth API service restart failed:\n{result.stdout}\n\n"
-            f"Journal logs:\n{service_logs()}"
-        )
+        raise SetupError(f"Auth API service restart failed:\n{result.stdout}\n\nJournal logs:\n{service_logs()}")
 
     time.sleep(3)
     status = run(["systemctl", "is-active", SERVICE_NAME], check=False)
     if status.returncode != 0 or status.stdout.strip() != "active":
-        raise SetupError(
-            f"Auth API service is not active: {status.stdout.strip()}\n\n"
-            f"Journal logs:\n{service_logs()}"
-        )
+        raise SetupError(f"Auth API service is not active: {status.stdout.strip()}\n\nJournal logs:\n{service_logs()}")
 
     print("Auth API systemd service started.")
 
@@ -526,9 +523,7 @@ def wait_api():
             break
         time.sleep(2)
     else:
-        raise SetupError(
-            f"Auth API service did not become active.\nJournal:\n{service_logs()}"
-        )
+        raise SetupError(f"Auth API service did not become active.\nJournal:\n{service_logs()}")
 
     last_error = None
     for attempt in range(1, 31):
@@ -546,8 +541,7 @@ def wait_api():
         time.sleep(2)
 
     raise SetupError(
-        f"Auth API health check failed after 60 seconds. Last error: {last_error}\n\n"
-        f"Journal logs:\n{service_logs()}"
+        f"Auth API health check failed after 60 seconds. Last error: {last_error}\n\nJournal logs:\n{service_logs()}"
     )
 
 
@@ -661,24 +655,26 @@ extendedKeyUsage=serverAuth
         encoding="utf-8",
     )
 
-    run([
-        "openssl",
-        "req",
-        "-x509",
-        "-nodes",
-        "-days",
-        "3650",
-        "-newkey",
-        "rsa:2048",
-        "-keyout",
-        str(KEY),
-        "-out",
-        str(CERT),
-        "-config",
-        str(openssl_config),
-        "-extensions",
-        "v3_req",
-    ])
+    run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-nodes",
+            "-days",
+            "3650",
+            "-newkey",
+            "rsa:2048",
+            "-keyout",
+            str(KEY),
+            "-out",
+            str(CERT),
+            "-config",
+            str(openssl_config),
+            "-extensions",
+            "v3_req",
+        ]
+    )
 
     os.chmod(KEY, 0o600)
     os.chmod(CERT, 0o644)
@@ -688,10 +684,7 @@ extendedKeyUsage=serverAuth
 def configure_nginx():
     # nginx refuses to start with an IPv6 address when the server has no IPv6.
     ipv6 = Path("/proc/net/if_inet6")
-    listen_ipv6 = (
-        f"\n    listen [::]:{HTTPS_PORT} ssl;"
-        if ipv6.exists() and ipv6.read_text().strip() else ""
-    )
+    listen_ipv6 = f"\n    listen [::]:{HTTPS_PORT} ssl;" if ipv6.exists() and ipv6.read_text().strip() else ""
     nginx_config = f"""# Slows down password guessing and floods; one address, short bursts allowed.
 limit_req_zone $binary_remote_addr zone=serverguard_auth:10m rate=30r/m;
 limit_req_zone $binary_remote_addr zone=serverguard_api:10m rate=50r/s;
@@ -766,8 +759,7 @@ def verify_https():
 
     nginx_logs = run(["journalctl", "-u", "nginx", "-n", "50", "--no-pager"], check=False)
     raise SetupError(
-        f"HTTPS health check failed on localhost. Last error: {last_error}\n\n"
-        f"Nginx journal:\n{nginx_logs.stdout}"
+        f"HTTPS health check failed on localhost. Last error: {last_error}\n\nNginx journal:\n{nginx_logs.stdout}"
     )
 
 
@@ -785,10 +777,7 @@ def save_config(api_host):
         "api_host": api_host,
         "api_port": HTTPS_PORT,
         "certificate": str(CERT),
-        "certificate_sha256": ":".join(
-            fingerprint[index:index + 2]
-            for index in range(0, len(fingerprint), 2)
-        ),
+        "certificate_sha256": ":".join(fingerprint[index : index + 2] for index in range(0, len(fingerprint), 2)),
     }
 
     HTTPS_CONFIG.parent.mkdir(parents=True, exist_ok=True)
@@ -800,10 +789,12 @@ def save_config(api_host):
     # "Create administrator" request fails with "Server is not configured
     # for invitations." The API reads database.env on every request, so no
     # service restart is required.
-    write_env({
-        "SERVERGUARD_PUBLIC_API_URL": api_base_url,
-        "SERVERGUARD_TLS_CERT_FILE": str(CERT),
-    })
+    write_env(
+        {
+            "SERVERGUARD_PUBLIC_API_URL": api_base_url,
+            "SERVERGUARD_TLS_CERT_FILE": str(CERT),
+        }
+    )
     print("Invitation settings saved to database.env.")
 
 
@@ -812,7 +803,7 @@ def parse_arguments():
     parser.add_argument(
         "--api-host",
         help="address of this server as administrators and agents see it "
-             "(default: the configured one, otherwise the public IPv4 address)",
+        "(default: the configured one, otherwise the public IPv4 address)",
     )
     return parser.parse_args()
 
@@ -835,9 +826,7 @@ def main():
     )
     missing = [key for key in required_database_keys if not values.get(key)]
     if missing:
-        raise SetupError(
-            f"Missing database settings in {ENV_FILE}: {', '.join(missing)}"
-        )
+        raise SetupError(f"Missing database settings in {ENV_FILE}: {', '.join(missing)}")
 
     # Deploy the complete source tree before installing/checking the API.
     # This includes project-local modules imported by auth_api.py.

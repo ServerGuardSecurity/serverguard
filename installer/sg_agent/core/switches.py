@@ -30,8 +30,7 @@ class Switches:
         self._stamp = stamp
         values = storage.read_json(storage.switches_path())
         if not isinstance(values, dict) or not all(isinstance(v, bool) for v in values.values()):
-            print(f"{storage.switches_path()} is not valid; keeping previous switches.",
-                  file=sys.stderr, flush=True)
+            print(f"{storage.switches_path()} is not valid; keeping previous switches.", file=sys.stderr, flush=True)
             return
         self.values = values
 
@@ -41,6 +40,5 @@ class Switches:
 
     def update(self, changes: dict[str, bool]) -> None:
         values = {**self.values, **changes}
-        storage.write_json(storage.switches_path(), dict(sorted(values.items())),
-                           directory_mode=0o750, indent=2)
+        storage.write_json(storage.switches_path(), dict(sorted(values.items())), directory_mode=0o750, indent=2)
         self.reload()
