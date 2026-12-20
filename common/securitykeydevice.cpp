@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLibrary>
+#include <QObject>
 #include <QThread>
 #include <QWidget>
 
@@ -105,14 +106,14 @@ QString errorText(const WebAuthn& windows, HRESULT result, SecurityKey::Action a
 {
     const QString name = QString::fromWCharArray(windows.errorName(result));
     if (name == QLatin1String("NotAllowedError"))
-        return QStringLiteral("Действие отменено или время ожидания ключа вышло.");
+        return QObject::tr("The action was cancelled or the time for the key ran out.");
     if (name == QLatin1String("InvalidStateError"))
         return action == SecurityKey::Action::Register
-                   ? QStringLiteral("Этот ключ уже зарегистрирован. Вставьте другой.")
-                   : QStringLiteral("Вставлен не тот ключ, который зарегистрирован для вашей учётной записи.");
+                   ? QObject::tr("This key is already registered. Insert another one.")
+                   : QObject::tr("The inserted key is not the one registered for your account.");
     if (name == QLatin1String("ConstraintError") || name == QLatin1String("NotSupportedError"))
-        return QStringLiteral("Этот ключ не подходит: нужен FIDO2-ключ с установленным PIN-кодом.");
-    return QStringLiteral("Windows не получила ответ ключа: %1 (0x%2).")
+        return QObject::tr("This key is not suitable: a FIDO2 key with a PIN is required.");
+    return QObject::tr("Windows did not get an answer from the key: %1 (0x%2).")
         .arg(name, QString::number(static_cast<quint32>(result), 16));
 }
 
@@ -121,7 +122,7 @@ SecurityKey::Answer askWindows(const QJsonObject& question, SecurityKey::Action 
 {
     static const WebAuthn windows;
     if (!windows.ready())
-        return {{}, QStringLiteral("Эта версия Windows не поддерживает ключи FIDO2. Нужна Windows 10 1903 или новее.")};
+        return {{}, QObject::tr("This version of Windows does not support FIDO2 keys. Windows 10 1903 or later is required.")};
 
     const bool create = action == SecurityKey::Action::Register;
     const QJsonObject options = question.value("options").toObject();

@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QObject>
 #include <QTime>
 #include <QTimer>
 
@@ -118,14 +119,14 @@ void OverviewController::handleStatistics(const ApiClient::Response& response)
 
     const QJsonObject user = response.object.value("user"_s).toObject();
     const QJsonObject server = response.object.value("server"_s).toObject();
-    const QString unknown = "Unknown"_s;
+    const QString unknown = QObject::tr("Unknown");
 
     MainServerSnapshot snapshot;
     snapshot.username = user.value("username"_s).toString(username_);
     snapshot.email = user.value("email"_s).toString("Not specified"_s);
     snapshot.role = user.value("is_super_admin"_s).toBool(false)
-                        ? "Super administrator"_s
-                        : "Administrator"_s;
+                        ? QObject::tr("Super administrator")
+                        : QObject::tr("Administrator");
     snapshot.osVersion = server.value("os_version"_s).toString(unknown);
     snapshot.hostname = server.value("hostname"_s).toString(unknown);
     snapshot.kernel = server.value("kernel"_s).toString(unknown);
@@ -231,5 +232,5 @@ void OverviewController::handleServers(const ApiClient::Response& response)
     }
 
     emit managedServersChanged(servers);
-    emit statusChanged("Last update: %1"_s.arg(QTime::currentTime().toString("HH:mm:ss"_s)));
+    emit statusChanged(QObject::tr("Last update: %1").arg(QTime::currentTime().toString("HH:mm:ss"_s)));
 }

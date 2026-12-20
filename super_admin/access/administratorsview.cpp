@@ -9,6 +9,7 @@
 #include <QGraphicsSceneMouseEvent>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QObject>
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
@@ -47,18 +48,18 @@ struct Role
 // infrastructure_api.py.
 const QList<Role>& roles()
 {
-    const QString manage = QStringLiteral("Просмотр, управление агентами и изменение инфраструктуры");
-    const QString operate = QStringLiteral("Просмотр и управление агентами");
-    const QString view = QStringLiteral("Только просмотр");
+    const QString manage = QObject::tr("View, manage agents and change the infrastructure");
+    const QString operate = QObject::tr("View and manage agents");
+    const QString view = QObject::tr("View only");
     static const QList<Role> list = {
-        {"super_admin", QStringLiteral("Super Administrator"), QStringLiteral("Полный доступ ко всему")},
-        {"infrastructure_admin", QStringLiteral("Infrastructure Admin"), manage},
-        {"ot_admin", QStringLiteral("OT Admin"), manage},
-        {"security_admin", QStringLiteral("Security Admin"), view},
-        {"operator", QStringLiteral("Operator"), operate},
-        {"maintenance_support", QStringLiteral("Maintenance Support"), operate},
-        {"auditor", QStringLiteral("Auditor"), view},
-        {"viewer", QStringLiteral("Viewer"), view},
+        {"super_admin", QObject::tr("Super Administrator"), QObject::tr("Full access to everything")},
+        {"infrastructure_admin", QObject::tr("Infrastructure Admin"), manage},
+        {"ot_admin", QObject::tr("OT Admin"), manage},
+        {"security_admin", QObject::tr("Security Admin"), view},
+        {"operator", QObject::tr("Operator"), operate},
+        {"maintenance_support", QObject::tr("Maintenance Support"), operate},
+        {"auditor", QObject::tr("Auditor"), view},
+        {"viewer", QObject::tr("Viewer"), view},
     };
     return list;
 }
@@ -74,7 +75,7 @@ const Role *findRole(const QString& code)
 QString roleName(const QString& code)
 {
     const Role *role = findRole(code);
-    return role ? role->name : code.isEmpty() ? QStringLiteral("Без роли") : code;
+    return role ? role->name : code.isEmpty() ? QObject::tr("No role") : code;
 }
 
 QString roleOf(const QJsonObject& administrator)
@@ -92,13 +93,13 @@ QString fullName(const QJsonObject& administrator)
 QString statusText(const QString& status)
 {
     if (status == "active")
-        return QStringLiteral("Активен");
+        return QObject::tr("Active");
     if (status == "pending" || status == "invited")
-        return QStringLiteral("Приглашён");
+        return QObject::tr("Invited");
     if (status == "locked")
-        return QStringLiteral("Заблокирован");
+        return QObject::tr("Locked");
     if (status == "disabled" || status == "suspended")
-        return QStringLiteral("Отключён");
+        return QObject::tr("Disabled");
     return status;
 }
 
@@ -128,9 +129,9 @@ QString shortStatus(const QJsonObject& administrator)
     if (!isNotRegistered(administrator))
         return statusText(administrator.value("status").toString());
     const QString state = registrationState(administrator);
-    return state == "expired"   ? QStringLiteral("Ссылка истекла")
-           : state == "waiting" ? QStringLiteral("Ждёт регистрации")
-                                : QStringLiteral("Нет ссылки");
+    return state == "expired"   ? QObject::tr("Link expired")
+           : state == "waiting" ? QObject::tr("Waiting for registration")
+                                : QObject::tr("No link");
 }
 
 QColor shortStatusColor(const QJsonObject& administrator)
@@ -271,9 +272,9 @@ AdministratorsView::AdministratorsView(QWidget *parent)
     header->setSpacing(8);
     auto *titles = new QVBoxLayout;
     titles->setSpacing(0);
-    auto *title = new QLabel(QStringLiteral("Access"), this);
+    auto *title = new QLabel(QObject::tr("Access"), this);
     title->setObjectName(QStringLiteral("accessPageTitle"));
-    statusLabel_ = new QLabel(QStringLiteral("Загрузка администраторов..."), this);
+    statusLabel_ = new QLabel(QObject::tr("Loading administrators..."), this);
     statusLabel_->setObjectName(QStringLiteral("accessPageText"));
     statusLabel_->setWordWrap(true);
     titles->addWidget(title);
@@ -288,11 +289,11 @@ AdministratorsView::AdministratorsView(QWidget *parent)
         header->addWidget(button, 0, Qt::AlignVCenter);
         return button;
     };
-    QPushButton *zoomOut = addButton(QStringLiteral("−"), QStringLiteral("Уменьшить"));
-    QPushButton *zoomIn = addButton(QStringLiteral("+"), QStringLiteral("Увеличить"));
-    QPushButton *fit = addButton(QStringLiteral("Показать всё"), QStringLiteral("Уместить схему в окно"));
-    refreshButton_ = addButton(QStringLiteral("Обновить"), QString());
-    createButton_ = addButton(QStringLiteral("Создать администратора"), QString());
+    QPushButton *zoomOut = addButton(QStringLiteral("−"), QObject::tr("Zoom out"));
+    QPushButton *zoomIn = addButton(QStringLiteral("+"), QObject::tr("Zoom in"));
+    QPushButton *fit = addButton(QObject::tr("Show all"), QObject::tr("Fit the diagram to the window"));
+    refreshButton_ = addButton(QObject::tr("Refresh"), QString());
+    createButton_ = addButton(QObject::tr("Create administrator"), QString());
     createButton_->setProperty("primary", true);
     createButton_->setEnabled(false);  // until Central confirms the rights
     layout->addLayout(header);
@@ -318,7 +319,7 @@ AdministratorsView::AdministratorsView(QWidget *parent)
     detailsText_->setTextFormat(Qt::RichText);
     detailsText_->setWordWrap(true);
     detailsText_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    auto *open = new QPushButton(QStringLiteral("Доступ и управление"), detailsPanel_);
+    auto *open = new QPushButton(QObject::tr("Access and management"), detailsPanel_);
     open->setProperty("primary", true);
     open->setCursor(Qt::PointingHandCursor);
     details->addWidget(detailsTitle_);
@@ -329,8 +330,8 @@ AdministratorsView::AdministratorsView(QWidget *parent)
     scroll->setWidgetResizable(true);
     scroll->setWidget(detailsText_);
     details->addWidget(scroll, 1);
-    invitationButton_ = new QPushButton(QStringLiteral("Пересоздать ссылку"), detailsPanel_);
-    invitationButton_->setToolTip(QStringLiteral("Новая ссылка и новый временный пароль, старые перестанут работать"));
+    invitationButton_ = new QPushButton(QObject::tr("Recreate link"), detailsPanel_);
+    invitationButton_->setToolTip(QObject::tr("New link and new temporary password, the old ones will stop working"));
     invitationButton_->setCursor(Qt::PointingHandCursor);
     details->addWidget(invitationButton_);
     details->addWidget(open);
@@ -403,15 +404,15 @@ QString AdministratorsView::registrationText(const QJsonObject& administrator)
     if (state == "registered")
     {
         const QString when = timeText(registration.value("registered_at"));
-        return when.isEmpty() ? QStringLiteral("Зарегистрирован") : QStringLiteral("Зарегистрирован ") + when;
+        return when.isEmpty() ? QObject::tr("Registered") : QObject::tr("Registered ") + when;
     }
     if (state == "expired")
-        return QStringLiteral("Не зарегистрирован. Срок ссылки истёк ") + expires;
+        return QObject::tr("Not registered. The link expired on ") + expires;
     if (state == "waiting")
-        return expires.isEmpty() ? QStringLiteral("Ещё не зарегистрирован. Ссылка действует без срока")
-                                 : QStringLiteral("Ещё не зарегистрирован. Ссылка действует до ") + expires;
+        return expires.isEmpty() ? QObject::tr("Not registered yet. The link does not expire")
+                                 : QObject::tr("Not registered yet. The link is valid until ") + expires;
     if (state == "no_link")
-        return QStringLiteral("Не зарегистрирован, действующей ссылки нет");
+        return QObject::tr("Not registered, there is no valid link");
     return {};
 }
 
@@ -424,7 +425,7 @@ void AdministratorsView::showAdministrators(const QJsonArray& administrators)
         super += roleOf(value.toObject()) == kSuperAdmin ? 1 : 0;
         waiting += isNotRegistered(value.toObject()) ? 1 : 0;
     }
-    showStatus(QStringLiteral("Всего: %1. Главных администраторов: %2. Не зарегистрировались: %3")
+    showStatus(QObject::tr("Total: %1. Super administrators: %2. Not registered: %3")
                    .arg(administrators.size()).arg(super).arg(waiting));
     createButton_->setEnabled(true);
 
@@ -572,18 +573,18 @@ void AdministratorsView::updateDetails()
                                    "<span style='%2'>%3</span></p>")
                         .arg(name, style, value.toHtmlEscaped());
     };
-    row(QStringLiteral("Статус"), shortStatus(administrator),
+    row(QObject::tr("Status"), shortStatus(administrator),
         QStringLiteral("font-weight:600;color:") + shortStatusColor(administrator).name());
-    row(QStringLiteral("Регистрация"), registrationText(administrator));
-    row(QStringLiteral("Создан"), timeText(registration.value("created_at")));
+    row(QObject::tr("Registration"), registrationText(administrator));
+    row(QObject::tr("Created"), timeText(registration.value("created_at")));
     if (isNotRegistered(administrator))
-        row(QStringLiteral("Последняя ссылка создана"), timeText(registration.value("invited_at")));
-    row(QStringLiteral("Роль"), roleName(code));
+        row(QObject::tr("Last link created"), timeText(registration.value("invited_at")));
+    row(QObject::tr("Role"), roleName(code));
     if (const Role *role = findRole(code))
-        row(QStringLiteral("Что может"), role->rights);
-    row(QStringLiteral("Логин"), administrator.value("username").toString());
-    row(QStringLiteral("Email"), administrator.value("email").toString());
-    row(QStringLiteral("Идентификатор"), item->id());
+        row(QObject::tr("Can do"), role->rights);
+    row(QObject::tr("Login"), administrator.value("username").toString());
+    row(QObject::tr("Email"), administrator.value("email").toString());
+    row(QObject::tr("ID"), item->id());
 
     detailsTitle_->setText(fullName(administrator));
     detailsText_->setText(html);

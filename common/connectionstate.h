@@ -2,6 +2,7 @@
 #define CONNECTIONSTATE_H
 
 #include <QColor>
+#include <QObject>
 #include <QString>
 #include <QStringList>
 
@@ -46,19 +47,20 @@ inline QString text(ConnectionState state)
 {
     switch (state)
     {
-    case ConnectionState::Connecting: return QStringLiteral("Подключение к Central…");
-    case ConnectionState::Online: return QStringLiteral("Соединение с Central проверено.");
-    case ConnectionState::Offline: return QStringLiteral("Central недоступен по сети.");
-    case ConnectionState::AuthFailed: return QStringLiteral("Вход не выполнен или сессия завершена. Войдите снова.");
-    case ConnectionState::TlsError: return QStringLiteral("Не удалось установить защищённое соединение с Central.");
+    case ConnectionState::Connecting: return QObject::tr("Connecting to Central…");
+    case ConnectionState::Online: return QObject::tr("The connection to Central is verified.");
+    case ConnectionState::Offline: return QObject::tr("Central cannot be reached over the network.");
+    case ConnectionState::AuthFailed: return QObject::tr(
+                                        "You are not signed in or the session has ended. Sign in again.");
+    case ConnectionState::TlsError: return QObject::tr("Could not establish a secure connection to Central.");
     case ConnectionState::CertificateInvalid:
-        return QStringLiteral("Сертификат Central не прошёл проверку. Соединение отклонено.");
-    case ConnectionState::ApiError: return QStringLiteral("Central ответил ошибкой.");
-    case ConnectionState::Timeout: return QStringLiteral("Central не ответил вовремя.");
-    case ConnectionState::ConfigError: return QStringLiteral("Настройки подключения к Central неверны.");
+        return QObject::tr("The certificate of Central did not pass the check. Connection refused.");
+    case ConnectionState::ApiError: return QObject::tr("Central returned an error.");
+    case ConnectionState::Timeout: return QObject::tr("Central did not answer in time.");
+    case ConnectionState::ConfigError: return QObject::tr("The settings for connecting to Central are wrong.");
     case ConnectionState::Unknown: break;
     }
-    return QStringLiteral("Состояние неизвестно.");
+    return QObject::tr("The state is unknown.");
 }
 
 // The request did not get as far as an answer of the API.
@@ -92,10 +94,10 @@ inline QString steps(ConnectionState state)
         static const QString marks[] = {QStringLiteral("✗"), QStringLiteral("✓"), QStringLiteral("?")};
         return marks[result] + QLatin1Char(' ') + name;
     };
-    return QStringList{step(QStringLiteral("Central доступен"), network),
-                       step(QStringLiteral("сертификат проверен"), security),
-                       step(QStringLiteral("API отвечает"), api),
-                       step(QStringLiteral("вход выполнен"), user)}
+    return QStringList{step(QObject::tr("Central is reachable"), network),
+                       step(QObject::tr("certificate verified"), security),
+                       step(QObject::tr("API responds"), api),
+                       step(QObject::tr("signed in"), user)}
         .join(QStringLiteral("   "));
 }
 

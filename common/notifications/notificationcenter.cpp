@@ -1,5 +1,6 @@
 #include "notificationcenter.h"
 
+#include "common/i18n/centraltexts.h"
 #include "common/apiclient.h"
 #include "common/authsession.h"
 #include "notificationtexts.h"
@@ -8,6 +9,7 @@
 #include <QDebug>
 #include <QIcon>
 #include <QJsonObject>
+#include <QObject>
 #include <QStyle>
 #include <QSystemTrayIcon>
 #include <QTimer>
@@ -105,7 +107,8 @@ void NotificationCenter::poll()
                     shownId_.clear();
                     if (tray_)
                         tray_->showMessage(QStringLiteral("ServerGuard"),
-                                           QStringLiteral("Сессия истекла, уведомления не приходят. Войдите снова."),
+                                           QObject::tr(
+                                        "The session has expired, notifications are not arriving. Sign in again."),
                                            QSystemTrayIcon::Warning, kShowMs);
                 }
                 return;
@@ -132,10 +135,10 @@ void NotificationCenter::showMessages(const QJsonArray& messages)
     const QJsonObject first = messages.first().toObject();
     const QString level = first.value("level").toString();
     const QString title = NotificationTexts::nameOf(NotificationTexts::levels(), level) + QStringLiteral(" — ")
-                          + first.value("title").toString();
-    QString text = first.value("message").toString();
+                          + centralText(first.value("title").toString());
+    QString text = centralText(first.value("message").toString());
     if (messages.size() > 1)
-        text += QStringLiteral("\nИ ещё уведомлений: %1").arg(messages.size() - 1);
+        text += QObject::tr("\nMore notifications: %1").arg(messages.size() - 1);
     if (text.trimmed().isEmpty())
         text = NotificationTexts::nameOf(NotificationTexts::categories(), first.value("category").toString());
 

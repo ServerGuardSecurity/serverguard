@@ -9,6 +9,7 @@
 #include <QJsonArray>
 #include <QLabel>
 #include <QMessageBox>
+#include <QObject>
 #include <QPointer>
 #include <QPushButton>
 #include <QSignalBlocker>
@@ -22,16 +23,16 @@ const QString kKeys = QStringLiteral("/api/v1/security-keys");
 
 QString kindText(const QString& kind)
 {
-    return kind == QLatin1String("primary") ? QStringLiteral("Основной") : QStringLiteral("Резервный");
+    return kind == QLatin1String("primary") ? QObject::tr("Primary") : QObject::tr("Backup");
 }
 
 QString stateText(const QJsonObject& key)
 {
     if (key.value("model_disabled").toBool())
-        return QStringLiteral("Модель запрещена");
+        return QObject::tr("Model not allowed");
     if (key.value("confirmed_at").isNull())
-        return QStringLiteral("Ждёт подтверждения");
-    return key.value("vouched").toBool() ? QStringLiteral("Действует, проверен на Central") : QStringLiteral("Действует");
+        return QObject::tr("Waiting for approval");
+    return key.value("vouched").toBool() ? QObject::tr("Valid, checked on Central") : QObject::tr("Valid");
 }
 
 } // namespace
@@ -41,16 +42,16 @@ SecurityKeysView::SecurityKeysView(ApiClient *api, QWidget *parent)
 {
     auto *layout = new QVBoxLayout(this);
     auto *text = new QLabel(
-        QStringLiteral("Ключом FIDO2 подтверждаются удаления, выдача полного доступа и отзыв агентов. "
-                       "Зарегистрируйте два разных ключа: основной и резервный. Новый ключ начинает работать после "
-                       "подтверждения, а для операций CRITICAL — ещё через 24 часа."), this);
+        QObject::tr("A FIDO2 key approves deletions, granting full access and revoking agents. Register two "
+                    "different keys: a primary and a backup one. A new key starts working after it is confirmed, "
+                    "and for CRITICAL operations 24 hours later."), this);
     text->setWordWrap(true);
     layout->addWidget(text);
 
     list_ = new QTreeWidget(this);
     list_->setRootIsDecorated(false);
-    list_->setHeaderLabels({QStringLiteral("Администратор"), QStringLiteral("Ключ"), QStringLiteral("Название"),
-                            QStringLiteral("Модель"), QStringLiteral("Состояние"), QStringLiteral("Последнее использование")});
+    list_->setHeaderLabels({QObject::tr("Administrator"), QObject::tr("Key"), QObject::tr("Name"),
+                            QObject::tr("Model"), QObject::tr("State"), QObject::tr("Last used")});
     list_->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
     layout->addWidget(list_, 1);
 
@@ -66,15 +67,15 @@ SecurityKeysView::SecurityKeysView(ApiClient *api, QWidget *parent)
     layout->addWidget(status_);
 
     auto *buttons = new QHBoxLayout;
-    primary_ = new QPushButton(QStringLiteral("Зарегистрировать основной"), this);
+    primary_ = new QPushButton(QObject::tr("Register primary"), this);
     primary_->setObjectName(QStringLiteral("registerPrimary"));
-    backup_ = new QPushButton(QStringLiteral("Зарегистрировать резервный"), this);
+    backup_ = new QPushButton(QObject::tr("Register backup"), this);
     backup_->setObjectName(QStringLiteral("registerBackup"));
-    confirm_ = new QPushButton(QStringLiteral("Подтвердить выбранный"), this);
+    confirm_ = new QPushButton(QObject::tr("Confirm selected"), this);
     confirm_->setObjectName(QStringLiteral("confirmKey"));
-    revoke_ = new QPushButton(QStringLiteral("Отозвать выбранный"), this);
+    revoke_ = new QPushButton(QObject::tr("Revoke selected"), this);
     revoke_->setObjectName(QStringLiteral("revokeKey"));
-    auto *refresh = new QPushButton(QStringLiteral("Обновить"), this);
+    auto *refresh = new QPushButton(QObject::tr("Refresh"), this);
     buttons->addWidget(primary_);
     buttons->addWidget(backup_);
     buttons->addWidget(confirm_);
@@ -121,7 +122,7 @@ void SecurityKeysView::reload()
                               const QString used = OperationTexts::time(key.value("last_used_at"));
                               const QString name = key.value("username").toString();
                               auto *item = new QTreeWidgetItem(
-                                  self->list_, {key.value("own").toBool() ? name + QStringLiteral(" (вы)") : name,
+                                  self->list_, {key.value("own").toBool() ? name + QObject::tr(" (you)") : name,
                                                 kindText(key.value("kind").toString()), key.value("label").toString(),
                                                 key.value("model").toString(), stateText(key),
                                                 used.isEmpty() ? QStringLiteral("—") : used});
@@ -146,16 +147,16 @@ void SecurityKeysView::registerKey(const QString& kind)
     bool accepted = false;
     QPointer<SecurityKeysView> self(this);
     const QString label = QInputDialog::getText(
-        this, QStringLiteral("Регистрация ключа"),
-        QStringLiteral("%1 ключ. Вставьте его и дайте понятное название, например «Синий, в сейфе»:").arg(kindText(kind)),
+        this, QObject::tr("Register a key"),
+        QObject::tr("%1 key. Insert it and give it a clear name, for example “Blue, in the safe”:").arg(kindText(kind)),
         QLineEdit::Normal, QString(), &accepted).trimmed();
     if (!self || !accepted)
         return;
 
     working_ = true;
     updateButtons();
-    showStatus(QStringLiteral("Введите пароль, затем следуйте окну Windows. Если оно спросит разрешение передать сведения "
-                              "о ключе, согласитесь: по ним Central узнаёт модель."), false);
+    showStatus(QObject::tr("Enter the password, then follow the Windows dialog. If it asks for permission to share "
+                           "information about the key, agree: this is how Central learns the model."), false);
     SecurityKey::run(api_, SecurityKey::Action::Register, kKeys + QStringLiteral("/register/begin"),
                      kKeys + QStringLiteral("/register/finish"), {{"kind", kind}, {"label", label.left(128)}}, this,
                      [this](const ApiClient::Response& response)
@@ -165,13 +166,14 @@ void SecurityKeysView::registerKey(const QString& kind)
                          reload();
                          if (!response.ok)
                          {
-                             showStatus(QStringLiteral("Ключ не зарегистрирован. ") + OperationTexts::error(response), true);
+                             showStatus(QObject::tr("The key was not registered. ") + OperationTexts::error(response), true);
                              return;
                          }
                          const QJsonObject key = response.object.value("security_key").toObject();
-                         showStatus(QStringLiteral("Ключ зарегистрирован, но ещё не работает. Если у вас уже есть рабочий ключ, "
-                                                   "подтвердите новый им. Если нет, попросите другого Super Administrator или "
-                                                   "выполните на Central:\nsecurity_admin.py confirm-key %1\nОтпечаток для сверки: %2")
+                         showStatus(QObject::tr(
+                                        "The key is registered but does not work yet. If you already have a working key, confirm the "
+                                        "new one with it. If not, ask another Super Administrator or run on Central:\n"
+                                        "security_admin.py confirm-key %1\nFingerprint to compare: %2")
                                         .arg(key.value("id").toString(), key.value("fingerprint").toString()), false);
                      });
 }
@@ -182,26 +184,26 @@ void SecurityKeysView::confirmKey()
     const bool own = key.value("own").toBool();
     QPointer<SecurityKeysView> self(this);
     if (QMessageBox::question(
-            this, QStringLiteral("Подтверждение ключа"),
-            QStringLiteral("Отпечаток нового ключа:\n\n%1\n\n%2").arg(
+            this, QObject::tr("Confirm a key"),
+            QObject::tr("Fingerprint of the new key:\n\n%1\n\n%2").arg(
                 key.value("fingerprint").toString(),
-                own ? QStringLiteral("Подтвердить его своим рабочим ключом? Вставьте рабочий ключ, а не новый.")
-                    : QStringLiteral("Попросите %1 прочитать отпечаток со своего экрана, лично или по телефону. Он совпадает?")
+                own ? QObject::tr("Confirm it with your working key? Insert the working key, not the new one.")
+                    : QObject::tr("Ask %1 to read the fingerprint from their screen, in person or by phone. Does it match?")
                           .arg(key.value("username").toString())),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes || !self)
         return;
 
     working_ = true;
     updateButtons();
-    showStatus(QStringLiteral("Введите пароль, затем PIN вашего рабочего ключа и коснитесь его."), false);
+    showStatus(QObject::tr("Enter the password, then the PIN of your working key, and touch it."), false);
     const QString path = kKeys + QLatin1Char('/') + key.value("id").toString() + QStringLiteral("/confirm/");
     SecurityKey::run(api_, SecurityKey::Action::Sign, path + QStringLiteral("begin"), path + QStringLiteral("finish"), {}, this,
                      [this](const ApiClient::Response& response)
                      {
                          working_ = false;
                          updateButtons();
-                         showStatus(response.ok ? QStringLiteral("Ключ подтверждён и работает.")
-                                                : QStringLiteral("Ключ не подтверждён. ") + OperationTexts::error(response),
+                         showStatus(response.ok ? QObject::tr("The key is confirmed and works.")
+                                                : QObject::tr("The key was not confirmed. ") + OperationTexts::error(response),
                                     !response.ok);
                          reload();
                      });
@@ -213,9 +215,9 @@ void SecurityKeysView::revokeKey()
     bool accepted = false;
     QPointer<SecurityKeysView> self(this);
     const QString reason = QInputDialog::getText(
-        this, QStringLiteral("Отзыв ключа"),
-        QStringLiteral("Ключ «%1» (%2) сразу перестанет работать, а открытые операции, подтверждённые им, отменятся.\n"
-                       "Вернуть ключ нельзя, только зарегистрировать заново. Причина:")
+        this, QObject::tr("Revoke a key"),
+        QObject::tr("The key “%1” (%2) will stop working at once, and open operations approved with it will be "
+                    "cancelled.\nThe key cannot be restored, only registered again. Reason:")
             .arg(key.value("label").toString(), key.value("username").toString()),
         QLineEdit::Normal, QString(), &accepted).trimmed();
     if (!self || !accepted)
@@ -225,7 +227,7 @@ void SecurityKeysView::revokeKey()
                   {
                       if (!self)
                           return;
-                      self->showStatus(response.ok ? QStringLiteral("Ключ отозван. Отменено операций: %1")
+                      self->showStatus(response.ok ? QObject::tr("The key was revoked. Operations cancelled: %1")
                                                          .arg(response.object.value("cancelled_operations").toInt())
                                                    : OperationTexts::error(response), !response.ok);
                       self->reload();
@@ -248,7 +250,7 @@ void SecurityKeysView::updateButtons()
     backup_->setEnabled(!working_ && !hasBackup);
     confirm_->setEnabled(!working_ && !key.isEmpty() && key.value("confirmed_at").isNull());
     revoke_->setEnabled(!working_ && !key.isEmpty());
-    details_->setText(key.isEmpty() ? QString() : QStringLiteral("Отпечаток: %1\nНомер ключа: %2")
+    details_->setText(key.isEmpty() ? QString() : QObject::tr("Fingerprint: %1\nKey number: %2")
                                                       .arg(key.value("fingerprint").toString(), key.value("id").toString()));
 }
 

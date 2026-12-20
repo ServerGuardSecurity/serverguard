@@ -165,6 +165,17 @@ QPushButton#invitationButton:hover {
     color: #B95B2E;
 }
 
+QPushButton#languageButton {
+    background-color: transparent;
+    border: none;
+    min-height: 28px;
+    color: #555149;
+}
+
+QPushButton#languageButton:hover {
+    color: #B95B2E;
+}
+
 QPushButton:disabled {
     background-color: #E5E1D8;
     border-color: #E5E1D8;

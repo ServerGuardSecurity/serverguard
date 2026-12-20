@@ -102,7 +102,7 @@ inline void configureCertificatePinning(QNetworkReply *reply, const QString &tru
                          if (!isTrustedCertificate(reply->sslConfiguration().peerCertificate(), trusted))
                          {
                              refuse(reply, ConnectionState::CertificateInvalid,
-                                    QStringLiteral("отпечаток сертификата не совпадает с доверенным"));
+                                    QObject::tr("the certificate fingerprint does not match the trusted one"));
                              return;
                          }
                          for (const QSslError &error : errors)
@@ -132,10 +132,10 @@ inline void configureCertificatePinning(QNetworkReply *reply, const QString &tru
                          const QDateTime now = QDateTime::currentDateTimeUtc();
                          if (!isTrustedCertificate(certificate, trusted))
                              refuse(reply, ConnectionState::CertificateInvalid,
-                                    QStringLiteral("отпечаток сертификата не совпадает с доверенным"));
+                                    QObject::tr("the certificate fingerprint does not match the trusted one"));
                          else if (now < certificate.effectiveDate() || now > certificate.expiryDate())
                              refuse(reply, ConnectionState::CertificateInvalid,
-                                    QStringLiteral("срок действия сертификата истёк или ещё не начался"));
+                                    QObject::tr("the certificate has expired or is not valid yet"));
                      });
 }
 

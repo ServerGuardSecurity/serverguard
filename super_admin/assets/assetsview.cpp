@@ -8,6 +8,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QObject>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QTreeWidget>
@@ -35,15 +36,15 @@ QString deleteText(Kind kind)
     switch (kind)
     {
     case Kind::DataCenter:
-        return QStringLiteral("Удалить дата-центр и всё внутри");
+        return QObject::tr("Delete the data center and everything inside");
     case Kind::Network:
-        return QStringLiteral("Удалить сеть и всё внутри");
+        return QObject::tr("Delete the network and everything inside");
     case Kind::Group:
-        return QStringLiteral("Удалить группу и её серверы");
+        return QObject::tr("Delete the group and its servers");
     case Kind::Server:
         break;
     }
-    return QStringLiteral("Удалить сервер");
+    return QObject::tr("Delete the server");
 }
 
 // Shows an item when it, something above it or something below it matches.
@@ -112,8 +113,8 @@ AssetsView::AssetsView(InfrastructureManager *manager, QWidget *parent)
     layout->addWidget(emptyLabel_);
 
     tree_ = new QTreeWidget(this);
-    tree_->setHeaderLabels({QStringLiteral("Название"), QStringLiteral("Тип"),
-                            QStringLiteral("Описание"), QStringLiteral("Статус")});
+    tree_->setHeaderLabels({QObject::tr("Name"), QObject::tr("Type"),
+                            QObject::tr("Description"), QObject::tr("Status")});
     tree_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     tree_->setUniformRowHeights(true);
     tree_->setIndentation(22);
@@ -148,9 +149,9 @@ QWidget *AssetsView::createHeader()
 
     auto *titles = new QVBoxLayout;
     titles->setSpacing(0);
-    auto *title = new QLabel(QStringLiteral("Assets"), header);
+    auto *title = new QLabel(QObject::tr("Assets"), header);
     title->setObjectName(QStringLiteral("assetsPageTitle"));
-    auto *text = new QLabel(QStringLiteral("Дата-центры, сети, группы и серверы"), header);
+    auto *text = new QLabel(QObject::tr("Data centers, networks, groups and servers"), header);
     text->setObjectName(QStringLiteral("assetsPageText"));
     titles->addWidget(title);
     titles->addWidget(text);
@@ -158,27 +159,27 @@ QWidget *AssetsView::createHeader()
     layout->addStretch(1);
 
     search_ = new QLineEdit(header);
-    search_->setPlaceholderText(QStringLiteral("Поиск по имени или адресу"));
+    search_->setPlaceholderText(QObject::tr("Search by name or address"));
     search_->setClearButtonEnabled(true);
     search_->setFixedWidth(240);
     connect(search_, &QLineEdit::textChanged, this, &AssetsView::applyFilter);
     layout->addWidget(search_);
 
-    auto *refresh = new QPushButton(QStringLiteral("Обновить"), header);
+    auto *refresh = new QPushButton(QObject::tr("Refresh"), header);
     refresh->setCursor(Qt::PointingHandCursor);
     connect(refresh, &QPushButton::clicked, this, [this]() { manager_->refreshInfrastructureView(); });
     layout->addWidget(refresh);
 
-    auto *add = new QPushButton(QStringLiteral("Добавить"), header);
+    auto *add = new QPushButton(QObject::tr("Add"), header);
     add->setProperty("primary", true);
     add->setCursor(Qt::PointingHandCursor);
     auto *menu = new QMenu(add);
-    menu->addAction(QStringLiteral("Сервер"), this, [this]() { manager_->createManagedServer(); });
-    menu->addAction(QStringLiteral("Сервер из моей локальной сети"), this, [this]() { manager_->createLocalServer(); });
+    menu->addAction(QObject::tr("Server"), this, [this]() { manager_->createManagedServer(); });
+    menu->addAction(QObject::tr("Server from my local network"), this, [this]() { manager_->createLocalServer(); });
     menu->addSeparator();
-    menu->addAction(QStringLiteral("Группу серверов"), this, [this]() { manager_->createServerGroup(); });
-    menu->addAction(QStringLiteral("Сеть"), this, [this]() { manager_->createNetwork(); });
-    menu->addAction(QStringLiteral("Дата-центр"), this, [this]() { manager_->createDataCenter(); });
+    menu->addAction(QObject::tr("Server group"), this, [this]() { manager_->createServerGroup(); });
+    menu->addAction(QObject::tr("Network"), this, [this]() { manager_->createNetwork(); });
+    menu->addAction(QObject::tr("Data center"), this, [this]() { manager_->createDataCenter(); });
     add->setMenu(menu);
     layout->addWidget(add);
     return header;
@@ -210,12 +211,12 @@ QWidget *AssetsView::createSummary()
         numbers_.insert(key, number);
     };
     const QString dark = QStringLiteral("#252620");
-    addTile(QStringLiteral("centers"), QStringLiteral("Дата-центры"), dark);
-    addTile(QStringLiteral("networks"), QStringLiteral("Сети"), dark);
-    addTile(QStringLiteral("groups"), QStringLiteral("Группы"), dark);
-    addTile(QStringLiteral("servers"), QStringLiteral("Серверы"), dark);
-    addTile(QStringLiteral("online"), QStringLiteral("Online"), QStringLiteral("#2E9E5B"));
-    addTile(QStringLiteral("offline"), QStringLiteral("Offline"), QStringLiteral("#D33F3F"));
+    addTile(QStringLiteral("centers"), QObject::tr("Data centers"), dark);
+    addTile(QStringLiteral("networks"), QObject::tr("Networks"), dark);
+    addTile(QStringLiteral("groups"), QObject::tr("Groups"), dark);
+    addTile(QStringLiteral("servers"), QObject::tr("Servers"), dark);
+    addTile(QStringLiteral("online"), QObject::tr("Online"), QStringLiteral("#2E9E5B"));
+    addTile(QStringLiteral("offline"), QObject::tr("Offline"), QStringLiteral("#D33F3F"));
     return summary;
 }
 
@@ -247,7 +248,7 @@ QWidget *AssetsView::createDetails()
     scroll->setWidget(detailsText_);
     layout->addWidget(scroll, 1);
 
-    openButton_ = new QPushButton(QStringLiteral("Открыть сервер"), panel);
+    openButton_ = new QPushButton(QObject::tr("Open server"), panel);
     openButton_->setProperty("primary", true);
     openButton_->setCursor(Qt::PointingHandCursor);
     connect(openButton_, &QPushButton::clicked, this, [this]()
@@ -293,9 +294,10 @@ void AssetsView::applyFilter()
         found = filterItem(tree_->topLevelItem(i), text, false) || found;
 
     emptyLabel_->setText(tree_->topLevelItemCount() == 0
-                             ? QStringLiteral("Здесь пока пусто. Нажмите «Добавить»: сначала дата-центр, затем сеть, "
-                                              "группу и сервер. Сервер из локальной сети можно добавить сразу.")
-                             : QStringLiteral("Ничего не найдено."));
+                             ? QObject::tr(
+                                        "Nothing here yet. Press “Add”: first a data center, then a network, a group and a server. A "
+                                        "server from the local network can be added right away.")
+                             : QObject::tr("Nothing found."));
     emptyLabel_->setVisible(!found);
 }
 
@@ -308,8 +310,8 @@ void AssetsView::updateDetails()
     deleteButton_->setVisible(item != nullptr);
     if (!item)
     {
-        detailsTitle_->setText(QStringLiteral("Подробности"));
-        detailsText_->setText(QStringLiteral("<span style='color:#89877F'>Выберите объект в списке.</span>"));
+        detailsTitle_->setText(QObject::tr("Details"));
+        detailsText_->setText(QObject::tr("<span style='color:#89877F'>Select an object in the list.</span>"));
         return;
     }
 
@@ -320,35 +322,35 @@ void AssetsView::updateDetails()
             html += QStringLiteral("<p style='margin:0 0 9px 0'><span style='color:#89877F'>%1</span><br>%2</p>")
                         .arg(name, value.toHtmlEscaped());
     };
-    row(QStringLiteral("Тип"), item->text(1));
-    row(QStringLiteral("Статус"), item->text(3));
+    row(QObject::tr("Type"), item->text(1));
+    row(QObject::tr("Status"), item->text(3));
 
     QStringList place;
     for (const QTreeWidgetItem *above = item->parent(); above; above = above->parent())
         place.prepend(above->text(0));
-    row(QStringLiteral("Расположение"), place.join(QStringLiteral(" → ")));
+    row(QObject::tr("Location"), place.join(QStringLiteral(" → ")));
 
     if (server)
     {
-        row(QStringLiteral("Имя хоста"), item->data(0, Manager::HostnameRole).toString());
-        row(QStringLiteral("IP управления"), item->data(0, Manager::ManagementIpRole).toString());
-        row(QStringLiteral("Внешний IP"), item->data(0, Manager::PublicIpRole).toString());
+        row(QObject::tr("Host name"), item->data(0, Manager::HostnameRole).toString());
+        row(QObject::tr("Management IP"), item->data(0, Manager::ManagementIpRole).toString());
+        row(QObject::tr("Public IP"), item->data(0, Manager::PublicIpRole).toString());
         const QString user = item->data(0, Manager::UserNameRole).toString();
         if (!user.isEmpty())
-            row(QStringLiteral("SSH"), QStringLiteral("%1, порт %2").arg(user, item->data(0, Manager::PortRole).toString()));
+            row(QStringLiteral("SSH"), QObject::tr("%1, port %2").arg(user, item->data(0, Manager::PortRole).toString()));
     }
     else
     {
-        row(QStringLiteral("Описание"), item->text(2));
+        row(QObject::tr("Description"), item->text(2));
         Counts counts;
         countBelow(item, counts);
         if (kindOf(item) == Kind::DataCenter)
-            row(QStringLiteral("Сетей"), QString::number(counts.networks));
+            row(QObject::tr("Networks", "number"), QString::number(counts.networks));
         if (kindOf(item) != Kind::Group)
-            row(QStringLiteral("Групп"), QString::number(counts.groups));
-        row(QStringLiteral("Серверов"), counts.servers == 0
+            row(QObject::tr("Groups", "number"), QString::number(counts.groups));
+        row(QObject::tr("Servers", "number"), counts.servers == 0
                                             ? QStringLiteral("0")
-                                            : QStringLiteral("%1, из них Online: %2").arg(counts.servers).arg(counts.online));
+                                            : QObject::tr("%1, of them Online: %2").arg(counts.servers).arg(counts.online));
     }
     detailsTitle_->setText(item->text(0));
     detailsText_->setText(html);

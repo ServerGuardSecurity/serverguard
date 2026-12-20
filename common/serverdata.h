@@ -2,6 +2,7 @@
 #define SERVERDATA_H
 
 #include <QColor>
+#include <QObject>
 #include <QString>
 #include <QtGlobal>
 
@@ -43,7 +44,7 @@ struct ManagedServer
 inline QString formatByteSize(qint64 bytes)
 {
     if (bytes < 0)
-        return QStringLiteral("Unknown");
+        return QObject::tr("Unknown");
 
     static const char *units[] = {"B", "KB", "MB", "GB", "TB"};
     double value = static_cast<double>(bytes);

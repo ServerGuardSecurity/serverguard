@@ -21,6 +21,18 @@ bool install(
     std::function<void(const QString&)> progressCallback = nullptr
     );
 
+// Brings the Central of this program to a server where Central is installed:
+// libraries, a try of the migration, a copy of the database, the migration, the
+// new API. Settings, certificate and data stay. live gets the output at once.
+bool updateCentral(
+    const QString& host,
+    unsigned int port,
+    const QString& user,
+    const QString& password,
+    QString& errorMessage,
+    std::function<void(const QString&)> live
+    );
+
 }
 
 #endif // INSTALLAGENT_H

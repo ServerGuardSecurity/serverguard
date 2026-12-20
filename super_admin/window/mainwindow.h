@@ -3,6 +3,7 @@
 
 #include "common/secureconfig.h"
 #include "common/serverdata.h"
+#include "super_admin/updates/programupdate.h"
 
 #include <QMainWindow>
 #include <QString>
@@ -50,7 +51,9 @@ signals:
     void logoutRequested();
 
 private slots:
-    void downloadApi();
+    void lookForUpdate();
+    void openUpdates();
+    void updateCentral();
 
     void openServerItem(QTreeWidgetItem* item);
 
@@ -77,9 +80,6 @@ private:
     void connectNavigation();
     void showError(const QString& message);
     void updateNotificationsButton(int unreadCount);
-
-    bool uploadApplication(const QString& password, QString& errorMessage);
-    bool executeRemoteDeployment(const QString& password, QString& output, QString& errorMessage);
 
     bool testSshConnection(
         const QString& host,
@@ -108,6 +108,8 @@ private:
     QString sshHost;
     unsigned int sshPort = 22;
     QString sshUsername;
+
+    ProgramUpdate::Release release_;  // what was found last
 
     QTreeWidget* infrastructureTree = nullptr;
 };

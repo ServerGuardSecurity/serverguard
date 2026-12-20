@@ -9,6 +9,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QObject>
 #include <QPushButton>
 #include <QUrl>
 
@@ -36,7 +37,7 @@ LoginWindow::LoginWindow(const QString& sshHost, unsigned int sshPort, const QSt
     api_ = new ApiClient(config_.apiBaseUrl, config_.trusted(), this);
     if (sshHost_.isEmpty())
         sshHost_ = QUrl(config_.apiBaseUrl).host();
-    statusLabel->setText(QStringLiteral("Central server configured."));
+    statusLabel->setText(QObject::tr("Central server configured."));
 }
 
 bool LoginWindow::loadConfiguration()
@@ -52,10 +53,10 @@ bool LoginWindow::loadConfiguration()
         // Anybody who can write to the disk could have made this file, so only
         // the user can say whether it is right.
         const auto answer = QMessageBox::warning(
-            this, QStringLiteral("Незащищённая конфигурация"),
-            QStringLiteral("Файл central_config.dat не зашифрован, его мог изменить кто угодно.\n\n"
-                           "Central: %1\nОтпечаток сертификата:\n%2\n\n"
-                           "Сверьте их с администратором Central. Доверять этим данным и зашифровать файл?")
+            this, QObject::tr("Unprotected configuration"),
+            QObject::tr("The file central_config.dat is not encrypted, so anyone could have changed it.\n\nCentral: "
+                        "%1\nCertificate fingerprint:\n%2\n\nCompare them with the administrator of Central. Trust "
+                        "this data and encrypt the file?")
                 .arg(config_.apiBaseUrl, config_.certificate),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
         if (answer != QMessageBox::Yes)
@@ -64,8 +65,8 @@ bool LoginWindow::loadConfiguration()
             return true;
     }
 
-    QMessageBox::critical(this, QStringLiteral("Configuration Error"),
-                          QStringLiteral("Could not use central_config.dat:\n\n%1\n\nPath:\n%2")
+    QMessageBox::critical(this, QObject::tr("Configuration Error"),
+                          QObject::tr("Could not use central_config.dat:\n\n%1\n\nPath:\n%2")
                               .arg(error, QDir::toNativeSeparators(SecureConfig::centralConfigPath())));
     return false;
 }
@@ -92,14 +93,14 @@ void LoginWindow::login()
 
     if (usernameEdit->text().trimmed().isEmpty())
     {
-        QMessageBox::warning(this, QStringLiteral("Login"), QStringLiteral("Enter administrator username."));
+        QMessageBox::warning(this, QObject::tr("Login", "title"), QObject::tr("Enter administrator username."));
         usernameEdit->setFocus();
         return;
     }
 
     if (passwordEdit->text().isEmpty())
     {
-        QMessageBox::warning(this, QStringLiteral("Login"), QStringLiteral("Enter administrator password."));
+        QMessageBox::warning(this, QObject::tr("Login", "title"), QObject::tr("Enter administrator password."));
         passwordEdit->setFocus();
         return;
     }
@@ -130,7 +131,7 @@ void LoginWindow::handleLogin(const ApiClient::Response& response)
     if (!response.ok)
     {
         const bool answered = response.statusCode == 401 || response.statusCode == 403 || response.statusCode == 429;
-        showFailure(answered ? QStringLiteral("Login Failed")
+        showFailure(answered ? QObject::tr("Login Failed")
                              : QStringLiteral("Central: ") + ConnectionStates::code(response.state),
                     response.error);
         return;
@@ -142,9 +143,9 @@ void LoginWindow::handleLogin(const ApiClient::Response& response)
 
     if (response.object.value("token").toString().isEmpty() || role.isEmpty())
     {
-        showFailure(QStringLiteral("Authentication Error"),
-                    QStringLiteral("Central API did not return a token or the administrator role.\n\n"
-                                   "Access denied. Check that the server is up to date."));
+        showFailure(QObject::tr("Authentication Error"),
+                    QObject::tr("Central API did not return a token or the administrator role.\n\nAccess denied. Check that "
+                                "the server is up to date."));
         return;
     }
 
@@ -165,13 +166,13 @@ void LoginWindow::handleLogin(const ApiClient::Response& response)
             {
                 AuthSession::instance().finish();
                 setLoginEnabled(true);
-                statusLabel->setText(QStringLiteral("The server requires you to change your password."));
+                statusLabel->setText(QObject::tr("The server requires you to change your password."));
             });
 }
 
 void LoginWindow::openMainWindow(const QString& role, const QString& username)
 {
-    statusLabel->setText(QStringLiteral("Authentication successful."));
+    statusLabel->setText(QObject::tr("Authentication successful."));
     AuthSession::instance().updateTrustedCertificates();
 
     QWidget *mainWindow = nullptr;
@@ -214,5 +215,5 @@ void LoginWindow::setLoginEnabled(bool enabled)
     loginButton->setEnabled(enabled);
     usernameEdit->setEnabled(enabled);
     passwordEdit->setEnabled(enabled);
-    loginButton->setText(enabled ? QStringLiteral("Sign In") : QStringLiteral("Connecting..."));
+    loginButton->setText(enabled ? QObject::tr("Sign In") : QObject::tr("Connecting..."));
 }

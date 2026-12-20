@@ -9,6 +9,7 @@
 
 #include "auth/invitation/invitationwindow.h"
 #include "common/authsession.h"
+#include "common/i18n/language.h"
 #include "common/securitykey.h"
 #include "super_admin/access/administratorsview.h"
 #include "super_admin/assets/agentcontrolpanel.h"
@@ -528,6 +529,8 @@ int main(int argc, char *argv[])
         return 2;
     QApplication application(argc, argv);
     QApplication::setQuitOnLastWindowClosed(false);
+    qputenv("SERVERGUARD_LANGUAGE", "ru");  // the checks read Russian texts
+    Language::install();
     const QStringList arguments = QApplication::arguments();
     if (arguments.size() < 3)
         return 2;

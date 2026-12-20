@@ -137,6 +137,12 @@ QPushButton#settingsButton:checked {
 
 /* HEADER ACTIONS */
 
+/* Room for longer words of other languages. */
+QFrame#sidebarFrame QPushButton {
+    padding-left: 7px;
+    padding-right: 7px;
+}
+
 QPushButton#downloadsApiButton {
     background: #F4F1E9;
     color: #44443C;
@@ -567,14 +573,14 @@ QMenu::item:selected {
           <enum>Qt::Orientation::Horizontal</enum>
          </property>
          <property name="sizeHint" stdset="0">
-          <size><width>30</width><height>20</height></size>
+          <size><width>10</width><height>20</height></size>
          </property>
         </spacer>
        </item>
 
        <item>
         <widget class="QPushButton" name="dashboardButton">
-         <property name="minimumSize"><size><width>90</width><height>39</height></size></property>
+         <property name="minimumSize"><size><width>0</width><height>39</height></size></property>
          <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
          <property name="text"><string>Overview</string></property>
          <property name="checkable"><bool>true</bool></property>
@@ -585,7 +591,7 @@ QMenu::item:selected {
 
        <item>
         <widget class="QPushButton" name="eventsButton">
-         <property name="minimumSize"><size><width>112</width><height>39</height></size></property>
+         <property name="minimumSize"><size><width>0</width><height>39</height></size></property>
          <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
          <property name="text"><string>Events</string></property>
          <property name="checkable"><bool>true</bool></property>
@@ -595,7 +601,7 @@ QMenu::item:selected {
 
        <item>
         <widget class="QPushButton" name="assetsButton">
-         <property name="minimumSize"><size><width>85</width><height>39</height></size></property>
+         <property name="minimumSize"><size><width>0</width><height>39</height></size></property>
          <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
          <property name="text"><string>Assets</string></property>
          <property name="checkable"><bool>true</bool></property>
@@ -605,7 +611,7 @@ QMenu::item:selected {
 
        <item>
         <widget class="QPushButton" name="networkButton">
-         <property name="minimumSize"><size><width>90</width><height>39</height></size></property>
+         <property name="minimumSize"><size><width>0</width><height>39</height></size></property>
          <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
          <property name="text"><string>Networks</string></property>
          <property name="checkable"><bool>true</bool></property>
@@ -615,7 +621,7 @@ QMenu::item:selected {
 
        <item>
         <widget class="QPushButton" name="mapButton">
-         <property name="minimumSize"><size><width>70</width><height>39</height></size></property>
+         <property name="minimumSize"><size><width>0</width><height>39</height></size></property>
          <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
          <property name="text"><string>Map</string></property>
          <property name="checkable"><bool>true</bool></property>
@@ -625,7 +631,7 @@ QMenu::item:selected {
 
        <item>
         <widget class="QPushButton" name="accessButton">
-         <property name="minimumSize"><size><width>80</width><height>39</height></size></property>
+         <property name="minimumSize"><size><width>0</width><height>39</height></size></property>
          <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
          <property name="text"><string>Access</string></property>
          <property name="checkable"><bool>true</bool></property>
@@ -635,7 +641,7 @@ QMenu::item:selected {
 
        <item>
         <widget class="QPushButton" name="operationsButton">
-         <property name="minimumSize"><size><width>100</width><height>39</height></size></property>
+         <property name="minimumSize"><size><width>0</width><height>39</height></size></property>
          <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
          <property name="text"><string>Operations</string></property>
          <property name="checkable"><bool>true</bool></property>
@@ -645,7 +651,7 @@ QMenu::item:selected {
 
        <item>
         <widget class="QPushButton" name="settingsButton">
-         <property name="minimumSize"><size><width>85</width><height>39</height></size></property>
+         <property name="minimumSize"><size><width>0</width><height>39</height></size></property>
          <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
          <property name="text"><string>Settings</string></property>
          <property name="checkable"><bool>true</bool></property>
@@ -665,17 +671,17 @@ QMenu::item:selected {
        </item>
 
        <item>
-        <widget class="QPushButton" name="downloadsApiButton">
-         <property name="minimumSize"><size><width>42</width><height>39</height></size></property>
-         <property name="maximumSize"><size><width>50</width><height>39</height></size></property>
-         <property name="text"><string>API</string></property>
-         <property name="toolTip"><string>Downloads API</string></property>
+        <widget class="QPushButton" name="updatesButton">
+         <property name="minimumSize"><size><width>0</width><height>39</height></size></property>
+         <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
+         <property name="text"><string>Updates</string></property>
+         <property name="toolTip"><string>Update the program, Central and agents</string></property>
         </widget>
        </item>
 
        <item>
         <widget class="QPushButton" name="notificationsButton">
-         <property name="minimumSize"><size><width>105</width><height>39</height></size></property>
+         <property name="minimumSize"><size><width>0</width><height>39</height></size></property>
          <property name="cursor"><cursorShape>PointingHandCursor</cursorShape></property>
          <property name="text"><string>🔔 Messages</string></property>
         </widget>
@@ -683,7 +689,7 @@ QMenu::item:selected {
 
        <item>
         <widget class="QPushButton" name="logoutButton">
-         <property name="minimumSize"><size><width>82</width><height>39</height></size></property>
+         <property name="minimumSize"><size><width>0</width><height>39</height></size></property>
          <property name="text"><string>Sign out</string></property>
         </widget>
        </item>

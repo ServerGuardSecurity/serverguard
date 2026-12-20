@@ -5,6 +5,7 @@
 
 #include <QLabel>
 #include <QLineEdit>
+#include <QObject>
 #include <QPointer>
 #include <QPushButton>
 
@@ -49,11 +50,11 @@ void ChangePasswordDialog::change()
     const QString confirmation = ui->confirmPasswordEdit->text();
 
     if (newPassword.size() < 12)
-        return showStatus(QStringLiteral("The new password must contain at least 12 characters."), true);
+        return showStatus(QObject::tr("The new password must contain at least 12 characters."), true);
     if (newPassword != confirmation)
-        return showStatus(QStringLiteral("The passwords do not match."), true);
+        return showStatus(QObject::tr("The passwords do not match."), true);
     if (newPassword == currentPassword_)
-        return showStatus(QStringLiteral("The new password must differ from the temporary password."), true);
+        return showStatus(QObject::tr("The new password must differ from the temporary password."), true);
 
     const auto setEditable = [](ChangePasswordDialog *dialog, bool editable)
     {
@@ -62,7 +63,7 @@ void ChangePasswordDialog::change()
         dialog->ui->changeButton->setEnabled(editable);
     };
     setEditable(this, false);
-    showStatus(QStringLiteral("Updating password..."), false);
+    showStatus(QObject::tr("Updating password..."), false);
 
     api_->request("POST", QStringLiteral("/api/v1/auth/change-password"),
                   [self = QPointer<ChangePasswordDialog>(this), setEditable](const ApiClient::Response &response)
