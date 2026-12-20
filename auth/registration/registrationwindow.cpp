@@ -2,6 +2,7 @@
 #include "ui_registrationwindow.h"
 #include "common/consolewindow.h"
 #include "common/installerpath.h"
+#include "common/sshchannel.h"
 #include "common/sshhostkey.h"
 #include "administratorwindow.h"
 
@@ -1066,8 +1067,7 @@ bool RegistrationWindow::executePythonScript(
         return false;
     }
 
-    exitCode =
-        ssh_channel_get_exit_status(channel.get());
+    exitCode = SshChannel::exitStatus(channel.get());
 
     if (exitCode < 0)
     {

@@ -23,7 +23,8 @@ set(CMAKE_AUTORCC ON)
 # ==================================================
 
 set(VCPKG_ROOT
-    "D:/Server/vcpkg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/vcpkg"
+    CACHE PATH "vcpkg clone with the installed packages (see README)"
 )
 
 set(VCPKG_INSTALLED_DIR
@@ -261,6 +262,8 @@ qt_add_executable(Server WIN32
     common/serverdata.h
     common/sessionsview.cpp
     common/sessionsview.h
+    common/sshchannel.cpp
+    common/sshchannel.h
     common/sshhostkey.cpp
     common/sshhostkey.h
     common/uistrings.h

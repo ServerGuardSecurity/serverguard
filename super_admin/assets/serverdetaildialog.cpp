@@ -13,6 +13,7 @@
 #include <QObject>
 #include <QPushButton>
 #include <QTabWidget>
+#include <QTimeZone>
 #include <QTimer>
 #include <QTcpSocket>
 #include <QVBoxLayout>
@@ -27,7 +28,7 @@ QString timeValueToIso(const QJsonValue& value)
     if (value.isDouble())
     {
         const qint64 secs = static_cast<qint64>(value.toDouble());
-        return QDateTime::fromSecsSinceEpoch(secs, Qt::UTC)
+        return QDateTime::fromSecsSinceEpoch(secs, QTimeZone::UTC)
             .toString(Qt::ISODate);
     }
 
