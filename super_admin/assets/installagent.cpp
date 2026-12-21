@@ -1,8 +1,7 @@
 #include "installagent.h"
 
 #include "common/installerpath.h"
-#include "common/sshchannel.h"
-#include "common/sshhostkey.h"
+#include "common/sshclient.h"
 
 #include <libssh/libssh.h>
 #include <libssh/sftp.h>
@@ -25,180 +24,6 @@ namespace InstallAgent
 
 namespace
 {
-
-class SshConnection
-{
-public:
-    SshConnection()
-        : session_(ssh_new())
-    {
-    }
-
-    ~SshConnection()
-    {
-        if (!session_)
-            return;
-
-        if (connected_)
-            ssh_disconnect(session_);
-
-        ssh_free(session_);
-    }
-
-    SshConnection(const SshConnection&) = delete;
-    SshConnection& operator=(const SshConnection&) = delete;
-
-    bool open(
-        const QString& host,
-        unsigned int port,
-        const QString& user,
-        const QString& password,
-        QString& error)
-    {
-        if (!session_)
-        {
-            error = QObject::tr("Could not initialize SSH.");
-            return false;
-        }
-
-        const QByteArray hostBytes = host.toUtf8();
-        const QByteArray userBytes = user.toUtf8();
-
-        ssh_options_set(session_, SSH_OPTIONS_HOST, hostBytes.constData());
-        ssh_options_set(session_, SSH_OPTIONS_USER, userBytes.constData());
-        ssh_options_set(session_, SSH_OPTIONS_PORT, &port);
-
-        if (!SshHostKey::connectVerified(session_, host, port, error))
-            return false;
-
-        connected_ = true;
-
-        QByteArray passwordBytes = password.toUtf8();
-        const int authenticated =
-            ssh_userauth_password(session_, nullptr, passwordBytes.constData());
-        passwordBytes.fill('\0');
-
-        if (authenticated != SSH_AUTH_SUCCESS)
-        {
-            error = lastError();
-            return false;
-        }
-
-        return true;
-    }
-
-    ssh_session get() const
-    {
-        return session_;
-    }
-
-    QString lastError() const
-    {
-        return session_ ? QString::fromUtf8(ssh_get_error(session_))
-                        : QObject::tr("SSH session unavailable.");
-    }
-
-    bool exec(
-        const QByteArray& command,
-        QString& output,
-        int timeoutMs,
-        int* exitCode,
-        QString& error,
-        const QByteArray& input = QByteArray(),
-        const std::function<void(const QString&)>& live = nullptr)
-    {
-        const auto take = [&](const char *data, int size)
-        {
-            const QString text = QString::fromUtf8(data, size);
-            output += text;
-
-            if (live)
-                live(text);
-        };
-
-        ssh_channel channel = ssh_channel_new(session_);
-
-        if (!channel || ssh_channel_open_session(channel) != SSH_OK)
-        {
-            error = QObject::tr("Could not open SSH command channel.");
-
-            if (channel)
-                ssh_channel_free(channel);
-
-            return false;
-        }
-
-        if (ssh_channel_request_exec(channel, command.constData()) != SSH_OK)
-        {
-            error = lastError();
-            ssh_channel_close(channel);
-            ssh_channel_free(channel);
-            return false;
-        }
-
-        if (!input.isEmpty())
-            ssh_channel_write(
-                channel, input.constData(), static_cast<uint32_t>(input.size()));
-
-        // Without the end of input sudo would wait for another password.
-        ssh_channel_send_eof(channel);
-
-        char buffer[4096];
-
-        QElapsedTimer timer;
-        timer.start();
-
-        bool timedOut = false;
-
-        while (!ssh_channel_is_eof(channel))
-        {
-            if (timer.elapsed() > timeoutMs)
-            {
-                timedOut = true;
-                break;
-            }
-
-            const int out = ssh_channel_read_nonblocking(
-                channel, buffer, sizeof(buffer), 0);
-
-            if (out > 0)
-                take(buffer, out);
-
-            const int err = ssh_channel_read_nonblocking(
-                channel, buffer, sizeof(buffer), 1);
-
-            if (err > 0)
-                take(buffer, err);
-
-            if (out == SSH_ERROR || err == SSH_ERROR)
-                break;
-
-            if (out <= 0 && err <= 0)
-                QThread::msleep(25);
-
-            QCoreApplication::processEvents();
-        }
-
-        if (exitCode)
-            *exitCode = timedOut ? -1 : SshChannel::exitStatus(channel);
-
-        ssh_channel_close(channel);
-        ssh_channel_free(channel);
-
-        if (timedOut)
-        {
-            error = QObject::tr("Command timeout");
-            return false;
-        }
-
-        return true;
-    }
-
-private:
-    ssh_session session_ = nullptr;
-    bool connected_ = false;
-};
-
 
 struct SftpHandle
 {
@@ -441,10 +266,15 @@ bool collectAgentPackage(
 class RootShell
 {
 public:
-    RootShell(SshConnection& ssh, const QString& user, const QString& password)
-        : ssh_(ssh), user_(user), password_(password)
+    explicit RootShell(SshClient& ssh) : ssh_(ssh) {}
+
+    ~RootShell()
     {
+        password_.fill('\0');
     }
+
+    RootShell(const RootShell&) = delete;
+    RootShell& operator=(const RootShell&) = delete;
 
     bool init(QString& error)
     {
@@ -453,10 +283,31 @@ public:
         if (!ssh_.exec("id -u", id, 15000, nullptr, error))
             return false;
 
-        isRoot_ = id.trimmed() == "0";
+        if (id.trimmed() == "0")
+        {
+            mode_ = Mode::Root;
+            return true;
+        }
 
+        // Signed in with the key: the password is asked only if sudo needs one.
         QString output;
         int exitCode = 0;
+
+        if (!ssh_.exec("sudo -n true", output, 30000, &exitCode, error))
+            return false;
+
+        if (exitCode == 0)
+        {
+            mode_ = Mode::SudoWithoutPassword;
+            return true;
+        }
+
+        mode_ = Mode::SudoWithPassword;
+
+        if (!ssh_.sudoPassword(password_, error))
+            return false;
+
+        output.clear();
 
         if (!exec("true", output, 30000, &exitCode, error))
             return false;
@@ -466,7 +317,7 @@ public:
             error =
                 QObject::tr("The user %1 cannot run commands through sudo, and the installation needs root rights.\nAdd "
                             "the user to the sudo group (usermod -aG sudo %1) or use another user.\n\n%2")
-                    .arg(user_, output.trimmed());
+                    .arg(ssh_.user(), output.trimmed());
 
             return false;
         }
@@ -477,20 +328,33 @@ public:
     bool exec(const QByteArray& command, QString& output, int timeoutMs, int* exitCode, QString& error,
               const std::function<void(const QString&)>& live = nullptr)
     {
-        if (isRoot_)
+        switch (mode_)
+        {
+        case Mode::Root:
             return ssh_.exec(command, output, timeoutMs, exitCode, error, QByteArray(), live);
+        case Mode::SudoWithoutPassword:
+            return ssh_.exec("sudo -n sh -c '" + command + "'", output, timeoutMs, exitCode, error, QByteArray(), live);
+        case Mode::SudoWithPassword:
+            break;
+        }
 
         // sudo reads the password from its input, so it is not visible in the
-        // process list. It is ignored when sudo does not need a password.
-        return ssh_.exec("sudo -S sh -c '" + command + "'", output, timeoutMs,
-                         exitCode, error, password_.toUtf8() + '\n', live);
+        // process list.
+        return ssh_.exec("sudo -S -p '' sh -c '" + command + "'", output, timeoutMs,
+                         exitCode, error, password_ + '\n', live);
     }
 
 private:
-    SshConnection& ssh_;
-    QString user_;
-    QString password_;
-    bool isRoot_ = false;
+    enum class Mode
+    {
+        Root,
+        SudoWithoutPassword,
+        SudoWithPassword
+    };
+
+    SshClient& ssh_;
+    QByteArray password_;
+    Mode mode_ = Mode::SudoWithPassword;
 };
 
 
@@ -498,7 +362,7 @@ private:
 class Stage
 {
 public:
-    explicit Stage(SshConnection& ssh) : ssh_(ssh) {}
+    explicit Stage(SshClient& ssh) : ssh_(ssh) {}
 
     ~Stage()
     {
@@ -569,7 +433,7 @@ public:
     QString path;
 
 private:
-    SshConnection& ssh_;
+    SshClient& ssh_;
 };
 
 
@@ -659,7 +523,7 @@ bool updateCentral(
     const QString& host,
     unsigned int port,
     const QString& user,
-    const QString& password,
+    const SshPrompts& prompts,
     QString& errorMessage,
     std::function<void(const QString&)> live)
 {
@@ -704,12 +568,12 @@ bool updateCentral(
         files.append({"fastapi/" + relative, file.readAll(), 0644});
     }
 
-    SshConnection ssh;
+    SshClient ssh;
 
-    if (!ssh.open(host, port, user, password, errorMessage))
+    if (!ssh.open(host, port, user, prompts, errorMessage))
         return false;
 
-    RootShell root_(ssh, user, password);
+    RootShell root_(ssh);
     Stage stage(ssh);
 
     if (!root_.init(errorMessage) || !stage.create(errorMessage) || !stage.upload(directories, files, errorMessage))
@@ -735,7 +599,7 @@ bool install(
     const QString& host,
     unsigned int port,
     const QString& user,
-    const QString& password,
+    const SshPrompts& prompts,
     const QString& enrollmentToken,
     const QString& apiBaseUrl,
     const QStringList& certificateFingerprints,
@@ -842,12 +706,12 @@ bool install(
         });
     }
 
-    SshConnection ssh;
+    SshClient ssh;
 
-    if (!ssh.open(host, port, user, password, errorMessage))
+    if (!ssh.open(host, port, user, prompts, errorMessage))
         return false;
 
-    RootShell root(ssh, user, password);
+    RootShell root(ssh);
 
     if (!root.init(errorMessage))
         return false;

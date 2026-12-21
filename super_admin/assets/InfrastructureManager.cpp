@@ -8,7 +8,6 @@
 #include "ui_ServerGroupDialog.h"
 #include "ui_ManagedServerDialog.h"
 #include "ui_PickDialog.h"
-#include "ui_SshPasswordDialog.h"
 #include "ui_SshBusyDialog.h"
 #include <QAction>
 #include <QApplication>
@@ -604,14 +603,7 @@ QJsonObject InfrastructureManager::askServer(const QString& title,const std::fun
     const QString host=txt(ui.publicIpEdit);
     const QString user=txt(ui.sshUserEdit);
     const unsigned int sshPort=static_cast<unsigned int>(ui.portSpin->value());
-    QDialog pd(m_window);
-    Ui::SshPasswordDialog pui;
-    pui.setupUi(&pd);
-    pui.promptLabel->setText(QObject::tr("Enter SSH password for %1@%2:%3 to verify connectivity:").arg(user,host).arg(sshPort));
-    if(pd.exec()!=QDialog::Accepted)return {};
-    QString password=pui.passwordEdit->text();
-    pui.passwordEdit->clear();
-    if(password.isEmpty())return {};
+    // Signs in with the SSH key of this computer; asks for the password only if the server needs it.
     QString sshError;
     bool sshOk=false;
     {
@@ -621,10 +613,9 @@ QJsonObject InfrastructureManager::askServer(const QString& title,const std::fun
         bui.statusLabel->setText(QObject::tr("Connecting to %1@%2:%3...").arg(user,host).arg(sshPort));
         busy.show();
         QCoreApplication::processEvents();
-        sshOk=m_window->testSshConnection(host,sshPort,user,password,sshError);
+        sshOk=m_window->testSshConnection(host,sshPort,user,sshError);
         busy.close();
     }
-    password.fill(QChar());
     if(!sshOk)
     {
         QMessageBox::critical(m_window,QObject::tr("SSH test failed"),QObject::tr("Could not connect to %1@%2:%3.\n\n%4").arg(user,host).arg(sshPort).arg(sshError));

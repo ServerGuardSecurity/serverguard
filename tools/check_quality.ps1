@@ -5,8 +5,9 @@
 .DESCRIPTION
     Python: Ruff lint, Ruff format check, dependency consistency, pip check,
     mypy (informational: reported, does not fail the run).
-    C++: builds the Desktop client and the window tests in build\quality with
-    -Wall -Wextra; any compiler warning fails the check.
+    C++: builds the Desktop client and the tests in build\quality with
+    -Wall -Wextra; any compiler warning fails the check. Runs the Qt Test
+    programs that need no server (sshidentity_test).
     Tests: run_tests.ps1.
 
     Exit code 0 when every blocking check passed, 1 otherwise, 3 when the
@@ -79,9 +80,20 @@ try {
         }
         # A clean build, or warnings of unchanged files would not be shown again.
         Invoke-Check 'C++ build and warnings' { cmake --build build\quality --clean-first -j $env:NUMBER_OF_PROCESSORS }
+        # Qt Test programs that need no server (the window tests need a test Central).
+        $vcpkgBin = Join-Path $ProjectRoot 'vcpkg\installed\x64-mingw-dynamic\bin'
+        $env:PATH = "$vcpkgBin;$(Join-Path $qt 'bin');$env:PATH"
+        Invoke-Check 'C++ tests (Qt Test)' {
+            $result = Join-Path $reports 'sshidentity_test.txt'
+            $process = Start-Process -FilePath 'build\quality\sshidentity_test.exe' -NoNewWindow -Wait -PassThru `
+                -ArgumentList @('-o', "$result,txt", '-o', "$(Join-Path $reports 'sshidentity_test.xml'),junitxml")
+            Get-Content $result
+            $global:LASTEXITCODE = $process.ExitCode
+        }
+
         $buildLog = Join-Path $reports 'C_build_and_warnings.log'
         $warnings = @(Select-String -Path $buildLog -Pattern 'warning:' -SimpleMatch -ErrorAction SilentlyContinue)
-        $build = $results[$results.Count - 1]
+        $build = $results | Where-Object { $_.Check -eq 'C++ build and warnings' } | Select-Object -First 1
         if ($build.Status -eq 'PASSED' -and $warnings.Count -gt 0) {
             $build.Status = 'FAILED'
             Write-Host "  $($warnings.Count) compiler warnings, see $buildLog" -ForegroundColor Red

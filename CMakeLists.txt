@@ -148,7 +148,6 @@ qt_add_executable(Server WIN32
     super_admin/assets/PickDialog.ui
     super_admin/assets/ServerGroupDialog.ui
     super_admin/assets/SshBusyDialog.ui
-    super_admin/assets/SshPasswordDialog.ui
     super_admin/assets/agentcontrolpanel.cpp
     super_admin/assets/agentcontrolpanel.h
     super_admin/assets/assetsview.cpp
@@ -264,6 +263,12 @@ qt_add_executable(Server WIN32
     common/sessionsview.h
     common/sshchannel.cpp
     common/sshchannel.h
+    common/sshclient.cpp
+    common/sshclient.h
+    common/sshidentity.cpp
+    common/sshidentity.h
+    common/sshkeyview.cpp
+    common/sshkeyview.h
     common/sshhostkey.cpp
     common/sshhostkey.h
     common/uistrings.h
@@ -354,6 +359,25 @@ if(SERVERGUARD_TESTS)
         Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network ssh OpenSSL::SSL OpenSSL::Crypto Crypt32)
     target_compile_definitions(operations_test PRIVATE SERVERGUARD_VERSION="${PROJECT_VERSION}"
         SERVERGUARD_RELEASES="${SERVERGUARD_RELEASES}")
+
+    # The SSH key of this computer; runs on its own (ctest, or sshidentity_test.exe).
+    find_package(Qt6 6.12 REQUIRED COMPONENTS Test)
+    qt_add_executable(sshidentity_test
+        tests/sshidentity_test.cpp
+        common/sshidentity.cpp common/sshidentity.h
+        common/secureconfig.cpp common/secureconfig.h)
+    set_target_properties(sshidentity_test PROPERTIES WIN32_EXECUTABLE OFF)
+    target_include_directories(sshidentity_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}" "${VCPKG_INSTALLED_DIR}/include")
+    target_link_libraries(sshidentity_test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Network Qt6::Test ssh OpenSSL::Crypto Crypt32)
+    if(MINGW)
+        target_compile_options(sshidentity_test PRIVATE -Wall -Wextra)
+    endif()
+    enable_testing()
+    add_test(NAME sshidentity COMMAND sshidentity_test)
+    set_tests_properties(sshidentity PROPERTIES ENVIRONMENT
+        "PATH=${VCPKG_BIN_DIR}\\;${Qt6_DIR}/../../../bin\\;$ENV{PATH}")
 
 endif()
 

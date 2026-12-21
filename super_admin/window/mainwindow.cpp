@@ -13,8 +13,8 @@
 #include "common/certificatepinning.h"
 #include "common/installerpath.h"
 #include "common/sessionsview.h"
-#include "common/sshchannel.h"
-#include "common/sshhostkey.h"
+#include "common/sshclient.h"
+#include "common/sshkeyview.h"
 #include "super_admin/events/eventsview.h"
 #include "common/notifications/notificationsview.h"
 #include "common/notifications/notificationcenter.h"
@@ -26,26 +26,22 @@
 #include "super_admin/operations/securitykeysview.h"
 #include "super_admin/updates/updatesdialog.h"
 
-#include <libssh/libssh.h>
 
 #include <QObject>
 #include <QPointer>
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
-#include <QElapsedTimer>
 #include <QEvent>
 #include <QFile>
 #include <QFileInfo>
 #include <QHeaderView>
-#include <QInputDialog>
 #include <QJsonObject>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScreen>
 #include <QTabWidget>
-#include <QThread>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
@@ -66,123 +62,6 @@ public:
 
 private:
     QPointer<QWidget> window_;
-};
-
-class SshConnection
-{
-public:
-    SshConnection() : session_(ssh_new()) {}
-
-    ~SshConnection()
-    {
-        if (!session_)
-            return;
-        if (connected_)
-            ssh_disconnect(session_);
-        ssh_free(session_);
-    }
-
-    SshConnection(const SshConnection&) = delete;
-    SshConnection& operator=(const SshConnection&) = delete;
-
-    bool open(const QString& host, unsigned int port, const QString& user,
-              const QString& password, QString& error)
-    {
-        if (!session_)
-        {
-            error = QObject::tr("Could not initialize SSH.");
-            return false;
-        }
-
-        const QByteArray hostBytes = host.toUtf8();
-        const QByteArray userBytes = user.toUtf8();
-        ssh_options_set(session_, SSH_OPTIONS_HOST, hostBytes.constData());
-        ssh_options_set(session_, SSH_OPTIONS_USER, userBytes.constData());
-        ssh_options_set(session_, SSH_OPTIONS_PORT, &port);
-
-        if (!SshHostKey::connectVerified(session_, host, port, error))
-            return false;
-        connected_ = true;
-
-        QByteArray passwordBytes = password.toUtf8();
-        const int authenticated = ssh_userauth_password(session_, nullptr, passwordBytes.constData());
-        passwordBytes.fill('\0');
-        if (authenticated != SSH_AUTH_SUCCESS)
-        {
-            error = lastError();
-            return false;
-        }
-        return true;
-    }
-
-    ssh_session get() const { return session_; }
-
-    QString lastError() const { return QString::fromUtf8(ssh_get_error(session_)); }
-
-    bool exec(const QByteArray& command, QString& output, int timeoutMs, int* exitCode, QString& error)
-    {
-        ssh_channel channel = ssh_channel_new(session_);
-        if (!channel || ssh_channel_open_session(channel) != SSH_OK)
-        {
-            error = QObject::tr("Could not open SSH command channel.");
-            if (channel)
-                ssh_channel_free(channel);
-            return false;
-        }
-
-        if (ssh_channel_request_exec(channel, command.constData()) != SSH_OK)
-        {
-            error = lastError();
-            ssh_channel_close(channel);
-            ssh_channel_free(channel);
-            return false;
-        }
-
-        char buffer[4096];
-        QElapsedTimer timer;
-        timer.start();
-        bool timedOut = false;
-
-        while (!ssh_channel_is_eof(channel))
-        {
-            if (timer.elapsed() > timeoutMs)
-            {
-                timedOut = true;
-                break;
-            }
-
-            const int out = ssh_channel_read_nonblocking(channel, buffer, sizeof(buffer), 0);
-            if (out > 0)
-                output += QString::fromUtf8(buffer, out);
-
-            const int err = ssh_channel_read_nonblocking(channel, buffer, sizeof(buffer), 1);
-            if (err > 0)
-                output += QString::fromUtf8(buffer, err);
-
-            if (out == SSH_ERROR || err == SSH_ERROR)
-                break;
-            if (out <= 0 && err <= 0)
-                QThread::msleep(25);
-            QCoreApplication::processEvents();
-        }
-
-        if (exitCode)
-            *exitCode = timedOut ? -1 : SshChannel::exitStatus(channel);
-
-        ssh_channel_close(channel);
-        ssh_channel_free(channel);
-
-        if (timedOut)
-        {
-            error = QObject::tr("Command timeout");
-            return false;
-        }
-        return true;
-    }
-
-private:
-    ssh_session session_ = nullptr;
-    bool connected_ = false;
 };
 
 }
@@ -323,6 +202,7 @@ void MainWindow::setupUi()
     ui->settingsPageLayout->addWidget(
         new SessionsView(new ApiClient(apiBaseUrl, trustedFingerprints, this),
                          "/api/v1/auth/sessions"_s, ui->settingsPage), 1);
+    ui->settingsPageLayout->addWidget(new SshKeyView(ui->settingsPage));
 
     // The top bar stays readable in every language, if the screen is wide enough.
     for (QWidget *widget : ui->sidebarFrame->findChildren<QWidget*>())
@@ -520,14 +400,6 @@ void MainWindow::onInstallAgentRequested(
     if (user.isEmpty())
         user = "root";
 
-    bool accepted = false;
-    QString password = QInputDialog::getText(
-        this, QObject::tr("SSH authentication"), QObject::tr("SSH password for %1@%2:").arg(user, host),
-        QLineEdit::Password, QString(), &accepted);
-
-    if (!accepted || password.isEmpty())
-        return;
-
     const Busy busy(this);
     QPointer<ConsoleWindow> console = new ConsoleWindow(this);
     console->setAttribute(Qt::WA_DeleteOnClose);
@@ -545,7 +417,7 @@ void MainWindow::onInstallAgentRequested(
     QString error;
 
     const bool installed = InstallAgent::install(
-        host, managementPort, user, password, enrollmentToken, apiBaseUrl,
+        host, managementPort, user, SshPrompts::dialogs(this), enrollmentToken, apiBaseUrl,
         ServerGuardNet::trustedFingerprints(trustedFingerprints), output, error,
         [console](const QString& message)
         {
@@ -553,8 +425,6 @@ void MainWindow::onInstallAgentRequested(
                 console->appendOutput(message + "\n");
             QCoreApplication::processEvents();
         });
-
-    password.fill(QChar());
 
     if (!console)
         return;
@@ -572,10 +442,10 @@ void MainWindow::onInstallAgentRequested(
 }
 
 bool MainWindow::testSshConnection(const QString& host, unsigned int port, const QString& user,
-                                   const QString& password, QString& errorMessage)
+                                   QString& errorMessage)
 {
-    SshConnection ssh;
-    if (!ssh.open(host, port, user, password, errorMessage))
+    SshClient ssh;
+    if (!ssh.open(host, port, user, SshPrompts::dialogs(this), errorMessage))
         return false;
 
     QString output;
@@ -624,14 +494,10 @@ void MainWindow::updateCentral()
     const QString user = sshUsername.trimmed().isEmpty() ? "root"_s : sshUsername.trimmed();
     const QString host = sshHost.isEmpty() ? QUrl(apiBaseUrl).host() : sshHost;
 
-    bool accepted = false;
-    QString password = QInputDialog::getText(
-        this, QObject::tr("Central update"),
-        QObject::tr("Central will be unavailable for about a minute, agents will send their data later.\n\nSSH "
-                    "password for %1@%2:").arg(user, host),
-        QLineEdit::Password, QString(), &accepted);
-
-    if (!accepted || password.isEmpty())
+    if (QMessageBox::question(this, QObject::tr("Central update"),
+                              QObject::tr("Central will be unavailable for about a minute, agents will send their "
+                                          "data later.\n\nUpdate Central on %1@%2?").arg(user, host))
+        != QMessageBox::Yes)
         return;
 
     const Busy busy(this);
@@ -645,13 +511,12 @@ void MainWindow::updateCentral()
     QCoreApplication::processEvents();
 
     QString error;
-    const bool updated = InstallAgent::updateCentral(host, sshPort, user, password, error,
+    const bool updated = InstallAgent::updateCentral(host, sshPort, user, SshPrompts::dialogs(this), error,
                                                      [console](const QString& text)
                                                      {
                                                          if (console)
                                                              console->appendOutput(text);
                                                      });
-    password.fill(QChar());
 
     if (!console)
         return;

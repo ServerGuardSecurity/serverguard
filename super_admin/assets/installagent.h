@@ -1,6 +1,8 @@
 #ifndef INSTALLAGENT_H
 #define INSTALLAGENT_H
 
+#include "common/sshclient.h"
+
 #include <QString>
 #include <QStringList>
 #include <functional>
@@ -12,7 +14,7 @@ bool install(
     const QString& host,
     unsigned int port,
     const QString& user,
-    const QString& password,
+    const SshPrompts& prompts,
     const QString& enrollmentToken,
     const QString& apiBaseUrl,
     const QStringList& certificateFingerprints,
@@ -28,7 +30,7 @@ bool updateCentral(
     const QString& host,
     unsigned int port,
     const QString& user,
-    const QString& password,
+    const SshPrompts& prompts,
     QString& errorMessage,
     std::function<void(const QString&)> live
     );
