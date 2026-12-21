@@ -6815,6 +6815,116 @@ SSH password for %1@%2:</source>
             <source>Last signal: %1</source>
             <translation>Последний сигнал: %1</translation>
         </message>
+        <message>
+            <source>SSH key</source>
+            <translation>SSH-ключ</translation>
+        </message>
+        <message>
+            <source>Signed in to %1 with a password.
+
+Add the SSH key of this computer on the server? Next time the program signs in with the key and does not ask for the password.
+
+The private key stays on this computer, encrypted for your Windows account. On the server it can only run commands: forwarding of ports and agents is switched off. You can remove it in Settings &gt; SSH key.</source>
+            <translation>Вход на %1 выполнен по паролю.
+
+Добавить SSH-ключ этого компьютера на сервер? В следующий раз программа войдёт по ключу и не будет спрашивать пароль.
+
+Закрытый ключ остаётся на этом компьютере и зашифрован для вашей учётной записи Windows. На сервере с ним можно только выполнять команды: перенаправление портов и агента отключено. Удалить ключ можно в «Настройки &gt; SSH-ключ».</translation>
+        </message>
+        <message>
+            <source>
+
+The program signs in with a password instead.</source>
+            <translation>
+
+Программа войдёт по паролю.</translation>
+        </message>
+        <message>
+            <source>%1 does not accept passwords, and the SSH key of this computer is not on the server.
+
+Add the key shown in Settings &gt; SSH key to ~/.ssh/authorized_keys of %2 on the server.</source>
+            <translation>%1 не принимает пароли, а SSH-ключа этого компьютера на сервере нет.
+
+Добавьте ключ из «Настройки &gt; SSH-ключ» в ~/.ssh/authorized_keys пользователя %2 на сервере.</translation>
+        </message>
+        <message>
+            <source>The server needs a password.</source>
+            <translation>Сервер требует пароль.</translation>
+        </message>
+        <message>
+            <source>SSH password for %1:</source>
+            <translation>SSH-пароль для %1:</translation>
+        </message>
+        <message>
+            <source>Cancelled.</source>
+            <translation>Отменено.</translation>
+        </message>
+        <message>
+            <source>Wrong password. SSH password for %1:</source>
+            <translation>Неверный пароль. SSH-пароль для %1:</translation>
+        </message>
+        <message>
+            <source>The server did not accept the password.</source>
+            <translation>Сервер не принял пароль.</translation>
+        </message>
+        <message>
+            <source>The SSH key was not added on %1:
+%2</source>
+            <translation>SSH-ключ не добавлен на %1:
+%2</translation>
+        </message>
+        <message>
+            <source>authorized_keys could not be changed (code %1):
+%2</source>
+            <translation>Не удалось изменить authorized_keys (код %1):
+%2</translation>
+        </message>
+        <message>
+            <source>sudo password of %1 on %2:</source>
+            <translation>Пароль sudo пользователя %1 на %2:</translation>
+        </message>
+        <message>
+            <source>sudo needs the password of %1.</source>
+            <translation>Для sudo нужен пароль пользователя %1.</translation>
+        </message>
+        <message>
+            <source>Central will be unavailable for about a minute, agents will send their data later.
+
+Update Central on %1@%2?</source>
+            <translation>Central будет недоступен около минуты, агенты отправят данные позже.
+
+Обновить Central на %1@%2?</translation>
+        </message>
+        <message>
+            <source>%1 failed in libssh.</source>
+            <translation>Ошибка libssh: %1.</translation>
+        </message>
+        <message>
+            <source>The folder for the settings of the program is unknown.</source>
+            <translation>Неизвестна папка настроек программы.</translation>
+        </message>
+        <message>
+            <source>Could not create the folder %1.</source>
+            <translation>Не удалось создать папку %1.</translation>
+        </message>
+        <message>
+            <source>There is no SSH key on this computer yet.</source>
+            <translation>На этом компьютере ещё нет SSH-ключа.</translation>
+        </message>
+        <message>
+            <source>The SSH key of this computer cannot be read:
+%1</source>
+            <translation>Не удаётся прочитать SSH-ключ этого компьютера:
+%1</translation>
+        </message>
+        <message>
+            <source>The SSH key of this computer is damaged.</source>
+            <translation>SSH-ключ этого компьютера повреждён.</translation>
+        </message>
+        <message>
+            <source>Could not delete %1.</source>
+            <translation>Не удалось удалить %1.</translation>
+        </message>
     </context>
     <context>
         <name>RegistrationWindow</name>
@@ -7033,6 +7143,99 @@ under control.</source>
         <message>
             <source>ServerGuard Central Security System</source>
             <translation>Система безопасности ServerGuard Central</translation>
+        </message>
+    </context>
+    <context>
+        <name>SshKeyView</name>
+        <message>
+            <source>SSH key of this computer</source>
+            <translation>SSH-ключ этого компьютера</translation>
+        </message>
+        <message>
+            <source>With this key the program signs in to Central and managed servers without a password. The private key never leaves this computer and is stored encrypted for your Windows account. On a server it can only run commands: forwarding of ports and agents is switched off. If this computer may have been compromised, remove the key from your servers and create a new one.</source>
+            <translation>С этим ключом программа входит на Central и управляемые серверы без пароля. Закрытый ключ никогда не покидает этот компьютер и хранится зашифрованным для вашей учётной записи Windows. На сервере с ним можно только выполнять команды: перенаправление портов и агента отключено. Если компьютер мог быть скомпрометирован, удалите ключ с серверов и создайте новый.</translation>
+        </message>
+        <message>
+            <source>No key yet</source>
+            <translation>Ключа ещё нет</translation>
+        </message>
+        <message>
+            <source>Copy public key</source>
+            <translation>Копировать открытый ключ</translation>
+        </message>
+        <message>
+            <source>Create key</source>
+            <translation>Создать ключ</translation>
+        </message>
+        <message>
+            <source>Remove from a server...</source>
+            <translation>Удалить с сервера...</translation>
+        </message>
+        <message>
+            <source>Replace key</source>
+            <translation>Заменить ключ</translation>
+        </message>
+        <message>
+            <source>Delete from this computer</source>
+            <translation>Удалить с этого компьютера</translation>
+        </message>
+        <message>
+            <source>There is no key yet. It is created when you first agree to add it on a server, or here.</source>
+            <translation>Ключа ещё нет. Он создаётся, когда вы впервые согласитесь добавить его на сервер, или здесь.</translation>
+        </message>
+        <message>
+            <source>Ed25519, fingerprint %1</source>
+            <translation>Ed25519, отпечаток %1</translation>
+        </message>
+        <message>
+            <source>SSH key</source>
+            <translation>SSH-ключ</translation>
+        </message>
+        <message>
+            <source>Replace SSH key</source>
+            <translation>Замена SSH-ключа</translation>
+        </message>
+        <message>
+            <source>The new key has to be added on every server again: the program asks for the password once and offers to add it.
+
+The old key stays in authorized_keys of the servers until it is removed. If it may have been stolen, first remove it from your servers with &quot;Remove from a server...&quot;.
+
+Replace the key now?</source>
+            <translation>Новый ключ нужно снова добавить на каждый сервер: программа один раз спросит пароль и предложит добавить ключ.
+
+Старый ключ остаётся в authorized_keys серверов, пока его не удалить. Если его могли украсть, сначала удалите его с серверов кнопкой «Удалить с сервера...».
+
+Заменить ключ сейчас?</translation>
+        </message>
+        <message>
+            <source>Delete SSH key</source>
+            <translation>Удаление SSH-ключа</translation>
+        </message>
+        <message>
+            <source>Delete the key from this computer? The program will sign in with passwords again. The key stays on servers where it was added until it is removed there.</source>
+            <translation>Удалить ключ с этого компьютера? Программа снова будет входить по паролю. На серверах, куда ключ был добавлен, он останется, пока его там не удалить.</translation>
+        </message>
+        <message>
+            <source>Remove SSH key from a server</source>
+            <translation>Удаление SSH-ключа с сервера</translation>
+        </message>
+        <message>
+            <source>Server as user@host or user@host:port:</source>
+            <translation>Сервер в виде пользователь@адрес или пользователь@адрес:порт:</translation>
+        </message>
+        <message>
+            <source>Write the server as user@host or user@host:port.</source>
+            <translation>Укажите сервер в виде пользователь@адрес или пользователь@адрес:порт.</translation>
+        </message>
+        <message>
+            <source>The key of this computer was removed from authorized_keys of %1. The next connection to this server asks for the password.</source>
+            <translation>Ключ этого компьютера удалён из authorized_keys на %1. При следующем подключении к этому серверу программа спросит пароль.</translation>
+        </message>
+        <message>
+            <source>The key was not removed:
+%1</source>
+            <translation>Ключ не удалён:
+%1</translation>
         </message>
     </context>
 </TS>

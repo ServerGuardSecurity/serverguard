@@ -85,7 +85,6 @@ private:
         const QString& host,
         unsigned int port,
         const QString& user,
-        const QString& password,
         QString& errorMessage
         );
 
