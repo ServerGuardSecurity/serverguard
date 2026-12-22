@@ -1156,6 +1156,14 @@ infrastructure.</source>
     <context>
         <name>QObject</name>
         <message>
+            <source>Installation in Progress</source>
+            <translation>Идёт установка</translation>
+        </message>
+        <message>
+            <source>Wait until the installation is finished.</source>
+            <translation>Дождитесь окончания установки.</translation>
+        </message>
+        <message>
             <source>The new password must contain at least 12 characters.</source>
             <translation>Новый пароль должен содержать не менее 12 символов.</translation>
         </message>

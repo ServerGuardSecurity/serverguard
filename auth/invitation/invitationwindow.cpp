@@ -1,6 +1,7 @@
 #include "invitationwindow.h"
 #include "ui_invitationwindow.h"
 #include "changepassworddialog.h"
+#include "auth/backbutton.h"
 #include "common/authsession.h"
 #include "common/certificatepinning.h"
 #include "super_admin/window/mainwindow.h"
@@ -20,6 +21,7 @@ InvitationWindow::InvitationWindow(QWidget *parent)
     , ui(new Ui::InvitationWindow)
 {
     ui->setupUi(this);
+    addBackButton(this, ui->contentLayout);
     setAttribute(Qt::WA_StyledBackground, true);
     connect(ui->m_continueButton, &QPushButton::clicked, this, &InvitationWindow::onContinueClicked);
     connect(ui->m_passwordEdit, &QLineEdit::returnPressed, this, &InvitationWindow::onContinueClicked);
@@ -161,8 +163,10 @@ void InvitationWindow::openMainWindow(const QString &role, const QString &userna
                 box->setModal(false);
                 box->show();
             });
+    // This window goes only after the main one: then StartWindow returns.
+    connect(mainWindow, &QObject::destroyed, this, &QObject::deleteLater);
     mainWindow->show();
-    close();
+    hide();
 }
 
 void InvitationWindow::setBusy(bool busy, const QString &message)

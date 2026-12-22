@@ -6,6 +6,8 @@
 #include "auth/invitation/invitationwindow.h"
 #include "common/i18n/language.h"
 
+#include <QCloseEvent>
+#include <QCoreApplication>
 #include <QPushButton>
 
 StartWindow::StartWindow(QWidget *parent)
@@ -44,25 +46,42 @@ StartWindow::~StartWindow()
 
 void StartWindow::openLoginWindow()
 {
-    LoginWindow *login = new LoginWindow(this);
-
-    login->setAttribute(Qt::WA_DeleteOnClose);
-    login->show();
+    replaceWith(new LoginWindow);
 }
 
 void StartWindow::openRegistrationWindow()
 {
-    RegistrationWindow *registration =
-        new RegistrationWindow(this);
-
-    registration->setAttribute(Qt::WA_DeleteOnClose);
-    registration->show();
+    replaceWith(new RegistrationWindow);
 }
 
 void StartWindow::openInvitationWindow()
 {
-    InvitationWindow *invitation = new InvitationWindow(this);
+    replaceWith(new InvitationWindow);
+}
 
-    invitation->setAttribute(Qt::WA_DeleteOnClose);
-    invitation->show();
+// Only one window at a time: this one returns when the other is gone. The other
+// has no parent, otherwise it would have no button in the taskbar.
+void StartWindow::replaceWith(QWidget *window)
+{
+    window->setAttribute(Qt::WA_DeleteOnClose);
+    connect(window, &QObject::destroyed, this, [this]()
+            {
+                show();
+                raise();
+                activateWindow();
+            });
+
+    window->show();
+    window->raise();
+    window->activateWindow();
+    hide();
+}
+
+// The program does not quit with its last window (see main.cpp), and no other
+// window is open while this one is visible.
+void StartWindow::closeEvent(QCloseEvent *event)
+{
+    QMainWindow::closeEvent(event);
+    if (event->isAccepted())
+        QCoreApplication::exit(0);
 }
