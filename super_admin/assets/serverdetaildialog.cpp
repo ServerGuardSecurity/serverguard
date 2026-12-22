@@ -164,11 +164,11 @@ void ServerDetailDialog::setupUi()
     // Header
     auto *headerLayout = new QHBoxLayout();
     auto *title = new QLabel(m_serverName, this);
-    title->setStyleSheet(QStringLiteral("font-size: 26px; font-weight: bold; color: #FFFFFF;"));
+    title->setStyleSheet(QStringLiteral("font-size: 26px; font-weight: bold; color: #20211E;"));
     headerLayout->addWidget(title);
 
     auto *subtitle = new QLabel(QObject::tr("%1 • Agent telemetry").arg(m_serverHostname), this);
-    subtitle->setStyleSheet(QStringLiteral("color: #9FB0C5; font-size: 14px;"));
+    subtitle->setStyleSheet(QStringLiteral("color: #69675F; font-size: 14px;"));
     headerLayout->addWidget(subtitle);
     headerLayout->addStretch();
 
@@ -208,10 +208,10 @@ void ServerDetailDialog::setupUi()
     auto *gaugesLayout = new QHBoxLayout();
     gaugesLayout->setSpacing(16);
 
-    m_ramGauge = new CircularGaugeWidget(QObject::tr("Memory"), QColor("#35D0BA"), this);
+    m_ramGauge = new CircularGaugeWidget(QObject::tr("Memory"), QColor("#2E9E5B"), this);
     m_ramGauge->setMinimumSize(180, 180);
 
-    m_diskGauge = new CircularGaugeWidget(QObject::tr("Storage"), QColor("#5B8CFF"), this);
+    m_diskGauge = new CircularGaugeWidget(QObject::tr("Storage"), QColor("#3D6FB0"), this);
     m_diskGauge->setMinimumSize(180, 180);
 
     gaugesLayout->addWidget(m_ramGauge, 1);
@@ -231,9 +231,9 @@ void ServerDetailDialog::setupUi()
     auto createInfoRow = [this, infoGrid](int row, const QString& label, QLabel*& valueLabel)
     {
         auto *labelWidget = new QLabel(label, this);
-        labelWidget->setStyleSheet(QStringLiteral("color: #9FB0C5; font-size: 13px;"));
+        labelWidget->setStyleSheet(QStringLiteral("color: #69675F; font-size: 13px;"));
         valueLabel = new QLabel(QObject::tr("Loading..."), this);
-        valueLabel->setStyleSheet(QStringLiteral("color: #FFFFFF; font-size: 13px; font-weight: 500;"));
+        valueLabel->setStyleSheet(QStringLiteral("color: #292A26; font-size: 13px; font-weight: 500;"));
         valueLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
         valueLabel->setWordWrap(true);
         infoGrid->addWidget(labelWidget, row, 0);
@@ -248,20 +248,6 @@ void ServerDetailDialog::setupUi()
     createInfoRow(5, QObject::tr("Received at:"), m_receivedAtValue);
 
     overviewLayout->addLayout(infoGrid);
-
-    setStyleSheet(QStringLiteral(R"(
-        QDialog { background: #111827; }
-        QLabel { color: #D9E2F0; font-size: 13px; }
-        QPushButton { background: #1D4269; color: white; border: 1px solid #315C88;
-                      border-radius: 6px; padding: 8px 16px; font-size: 13px; }
-        QPushButton:hover { background: #285B8F; }
-        QPushButton:disabled { background: #1A2A42; color: #718096; border-color: #2A3A52; }
-        QTabWidget::pane { border: none; border-top: 1px solid #26364B; }
-        QTabBar::tab { background: transparent; color: #9FB0C5; padding: 10px 18px; font-size: 14px;
-                       border-bottom: 2px solid transparent; }
-        QTabBar::tab:hover { color: #FFFFFF; }
-        QTabBar::tab:selected { color: #FFFFFF; border-bottom-color: #35D0BA; }
-    )"));
 
     connect(m_installButton, &QPushButton::clicked, this, &ServerDetailDialog::onInstallAgentClicked);
 }

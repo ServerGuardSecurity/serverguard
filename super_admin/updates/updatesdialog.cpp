@@ -65,8 +65,6 @@ UpdatesDialog::UpdatesDialog(ApiClient *api, const ProgramUpdate::Release& relea
 {
     setWindowTitle(QObject::tr("Updates"));
     resize(720, 520);
-    setObjectName(QStringLiteral("updatesDialog"));
-    setStyleSheet(QStringLiteral("#updatesDialog { background: #F2F0EA; } #updatesDialog > QLabel { color: #252620; background: transparent; }"));
 
     auto *layout = new QVBoxLayout(this);
     auto *grid = new QGridLayout;

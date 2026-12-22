@@ -173,7 +173,7 @@ QPushButton#registration_vps_Button:disabled {
 }
 
 QLabel#footerLabel {
-    color: #A09C93;
+    color: #77746D;
     font-size: 8pt;
 }
 

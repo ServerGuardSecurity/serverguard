@@ -21,15 +21,6 @@ ConsoleWindow::ConsoleWindow(QWidget *parent)
         QFontDatabase::systemFont(QFontDatabase::FixedFont)
         );
 
-    m_console->setStyleSheet(
-        "QTextEdit {"
-        " background-color: #101418;"
-        " color: #D6E2EA;"
-        " border: 1px solid #303A42;"
-        " padding: 8px;"
-        "}"
-        );
-
     auto *layout = new QVBoxLayout(this);
     layout->addWidget(m_console);
 

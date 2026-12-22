@@ -52,6 +52,7 @@ MainServerDialog::MainServerDialog(const MainServerSnapshot& snapshot, QWidget *
 
     auto *title = new QLabel(QObject::tr("Central server"), this);
     title->setObjectName("titleLabel");
+    title->setStyleSheet(QStringLiteral("font-size: 16pt; font-weight: 700;"));
     root->addWidget(title);
 
     // ---- system information
@@ -91,8 +92,8 @@ MainServerDialog::MainServerDialog(const MainServerSnapshot& snapshot, QWidget *
     // ---- gauges
     auto *gaugeRow = new QHBoxLayout();
     gaugeRow->setSpacing(12);
-    ramGauge_ = new CircularGaugeWidget(QObject::tr("Memory"), QColor("#35D0BA"), this);
-    diskGauge_ = new CircularGaugeWidget(QObject::tr("Storage"), QColor("#5B8CFF"), this);
+    ramGauge_ = new CircularGaugeWidget(QObject::tr("Memory"), QColor("#2E9E5B"), this);
+    diskGauge_ = new CircularGaugeWidget(QObject::tr("Storage"), QColor("#3D6FB0"), this);
     gaugeRow->addWidget(ramGauge_, 1);
     gaugeRow->addWidget(diskGauge_, 1);
     root->addLayout(gaugeRow);

@@ -1,0 +1,429 @@
+/* ServerGuard: ivory background, white cards, charcoal text, orange accent.
+   Standard controls of all windows; installed by Theme::install(). */
+
+/* ---------------------------------------------------------------- windows */
+
+QMainWindow, QDialog {
+    background: #F2F1EC;
+}
+
+QStackedWidget, QDialogButtonBox {
+    background: transparent;
+    border: none;
+}
+
+QScrollArea, QScrollArea > QWidget > QWidget {
+    background: transparent;
+    border: none;
+}
+
+QSplitter::handle {
+    background: transparent;
+}
+
+/* ------------------------------------------------------------------- text */
+
+QLabel, QCheckBox, QRadioButton {
+    background: transparent;
+    color: #292A26;
+}
+
+QLabel:disabled, QCheckBox:disabled, QRadioButton:disabled {
+    color: #99948B;
+}
+
+/* Heights are not set for buttons and inputs: a minimum height here would
+   replace the one a window has given to its own controls. */
+
+/* ---------------------------------------------------------------- buttons */
+
+QPushButton {
+    background: #FFFFFF;
+    color: #393A35;
+    border: 1px solid #DEDAD1;
+    border-radius: 7px;
+    padding: 9px 14px;
+    font-weight: 600;
+}
+
+QPushButton:hover {
+    background: #F8F6F0;
+    border-color: #BDB9AC;
+}
+
+QPushButton:focus {
+    border-color: #D66C35;
+}
+
+QPushButton:pressed {
+    background: #EBE9E1;
+}
+
+QPushButton:disabled {
+    background: #F0EFEA;
+    color: #99948B;
+    border-color: #E7E5DE;
+}
+
+QDialogButtonBox QPushButton {
+    min-width: 80px;
+}
+
+/* The main action of a window */
+
+QPushButton[primary="true"],
+QPushButton#primaryButton,
+QDialogButtonBox QPushButton:default {
+    background: #D66C35;
+    color: #FFFFFF;
+    border-color: #C45D2A;
+}
+
+QPushButton[primary="true"]:hover,
+QPushButton#primaryButton:hover,
+QDialogButtonBox QPushButton:default:hover {
+    background: #BE5B2A;
+    border-color: #A84B20;
+}
+
+QPushButton[primary="true"]:pressed,
+QPushButton#primaryButton:pressed,
+QDialogButtonBox QPushButton:default:pressed {
+    background: #A94D23;
+}
+
+QPushButton[primary="true"]:disabled,
+QPushButton#primaryButton:disabled,
+QDialogButtonBox QPushButton:default:disabled {
+    background: #F0EFEA;
+    color: #99948B;
+    border-color: #E7E5DE;
+}
+
+/* Deletion and other actions that cannot be taken back */
+
+QPushButton[danger="true"],
+QPushButton#dangerButton {
+    background: #FFF7F5;
+    color: #B53C31;
+    border-color: #EBC9C3;
+}
+
+QPushButton[danger="true"]:hover,
+QPushButton#dangerButton:hover {
+    background: #FCE7E3;
+    color: #8F251E;
+    border-color: #D99187;
+}
+
+QPushButton[danger="true"]:disabled,
+QPushButton#dangerButton:disabled {
+    background: #F0EFEA;
+    color: #99948B;
+    border-color: #E7E5DE;
+}
+
+/* ----------------------------------------------------------------- inputs */
+
+QLineEdit, QTextEdit, QPlainTextEdit, QTextBrowser, QComboBox, QAbstractSpinBox {
+    background: #FFFFFF;
+    color: #292A26;
+    border: 1px solid #DEDAD1;
+    border-radius: 7px;
+    padding: 8px 10px;
+    selection-background-color: #D66C35;
+    selection-color: #FFFFFF;
+    placeholder-text-color: #77766E;
+}
+
+QLineEdit:hover, QComboBox:hover, QAbstractSpinBox:hover {
+    border-color: #BDB9AC;
+}
+
+QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus, QTextBrowser:focus,
+QComboBox:focus, QAbstractSpinBox:focus {
+    border-color: #D66C35;
+}
+
+QLineEdit:disabled, QTextEdit:disabled, QPlainTextEdit:disabled,
+QComboBox:disabled, QAbstractSpinBox:disabled {
+    background: #F0EFEA;
+    color: #99948B;
+    border-color: #E7E5DE;
+}
+
+/* The editor inside a spin box or an editable combo box has no frame of its own. */
+QAbstractSpinBox QLineEdit, QComboBox QLineEdit {
+    background: transparent;
+    border: none;
+    padding: 0;
+}
+
+QComboBox::drop-down {
+    border: none;
+    width: 28px;
+}
+
+QComboBox::down-arrow {
+    image: url(:/theme/down.png);
+    width: 12px;
+    height: 12px;
+}
+
+QComboBox QAbstractItemView {
+    background: #FFFFFF;
+    color: #292A26;
+    border: 1px solid #DEDAD1;
+    border-radius: 0;
+    padding: 4px;
+    selection-background-color: #FCE7D6;
+    selection-color: #753D20;
+    outline: none;
+}
+
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {
+    background: transparent;
+    border: none;
+    width: 22px;
+}
+
+QAbstractSpinBox::up-arrow {
+    image: url(:/theme/up.png);
+    width: 10px;
+    height: 10px;
+}
+
+QAbstractSpinBox::down-arrow {
+    image: url(:/theme/down.png);
+    width: 10px;
+    height: 10px;
+}
+
+/* ----------------------------------------------------------- check boxes */
+
+QCheckBox {
+    spacing: 9px;
+}
+
+QCheckBox::indicator, QGroupBox::indicator, QListView::indicator, QTreeView::indicator, QTableView::indicator {
+    width: 15px;
+    height: 15px;
+    background: #FFFFFF;
+    border: 1px solid #A6A295;
+    border-radius: 4px;
+}
+
+QCheckBox::indicator:hover {
+    border-color: #D66C35;
+}
+
+QCheckBox::indicator:checked, QGroupBox::indicator:checked, QListView::indicator:checked,
+QTreeView::indicator:checked, QTableView::indicator:checked {
+    background: #D66C35;
+    border-color: #D66C35;
+    image: url(:/theme/check.png);
+}
+
+QTreeView::indicator:indeterminate {
+    background: #F4D5BD;
+    border-color: #D66C35;
+}
+
+QCheckBox::indicator:disabled, QGroupBox::indicator:disabled, QListView::indicator:disabled,
+QTreeView::indicator:disabled, QTableView::indicator:disabled {
+    background: #E5E1D8;
+    border-color: #D0CCC2;
+}
+
+QCheckBox::indicator:checked:disabled, QListView::indicator:checked:disabled,
+QTreeView::indicator:checked:disabled {
+    background: #C9C3B9;
+    border-color: #C9C3B9;
+}
+
+/* ------------------------------------------------------- lists and tables */
+
+QListView, QTreeView, QTableView {
+    background: #FFFFFF;
+    alternate-background-color: #F7F6F1;
+    color: #292A26;
+    border: 1px solid #E2E0D8;
+    border-radius: 9px;
+    gridline-color: #ECEAE3;
+    selection-background-color: #FCE7D6;
+    selection-color: #753D20;
+    outline: none;
+    padding: 5px;
+}
+
+QListView::item, QTreeView::item, QTableView::item {
+    padding: 7px 5px;
+    border-bottom: 1px solid #EEECE5;
+}
+
+QListView::item:hover, QTreeView::item:hover, QTableView::item:hover {
+    background: #F8F4EB;
+}
+
+QListView::item:selected, QTreeView::item:selected, QTableView::item:selected {
+    background: #FCE7D6;
+    color: #753D20;
+}
+
+QHeaderView {
+    background: #F1F0EA;
+    border: none;
+}
+
+QHeaderView::section {
+    background: #F1F0EA;
+    color: #69675F;
+    border: none;
+    border-bottom: 1px solid #DDDAD0;
+    padding: 9px;
+    font-weight: 600;
+}
+
+/* --------------------------------------------------------- groups and tabs */
+
+QGroupBox {
+    background: #FFFFFF;
+    color: #292A26;
+    border: 1px solid #E2E0D8;
+    border-radius: 10px;
+    margin-top: 15px;
+    padding: 19px 14px 13px 14px;
+    font-weight: 700;
+}
+
+QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 14px;
+    padding: 0 7px;
+    color: #C26735;
+    background: #FFFFFF;
+    border-radius: 4px;
+}
+
+QGroupBox QLabel, QGroupBox QCheckBox {
+    font-weight: normal;
+}
+
+QTabWidget::pane {
+    border: none;
+    border-top: 1px solid #DEDAD1;
+}
+
+QTabBar {
+    background: transparent;
+}
+
+QTabBar::tab {
+    background: transparent;
+    color: #69675F;
+    border: none;
+    border-bottom: 2px solid transparent;
+    padding: 9px 16px;
+    font-weight: 600;
+}
+
+QTabBar::tab:hover {
+    color: #292A26;
+}
+
+QTabBar::tab:selected {
+    color: #B95728;
+    border-bottom-color: #D66C35;
+}
+
+/* --------------------------------------------------------------- progress */
+
+QProgressBar {
+    background: #E9E6DD;
+    color: #292A26;
+    border: none;
+    border-radius: 5px;
+    min-height: 10px;
+    text-align: center;
+}
+
+QProgressBar::chunk {
+    background: #D66C35;
+    border-radius: 5px;
+}
+
+/* ------------------------------------------------------------ scroll bars */
+
+QScrollBar:vertical {
+    background: transparent;
+    width: 10px;
+    margin: 2px;
+}
+
+QScrollBar:horizontal {
+    background: transparent;
+    height: 10px;
+    margin: 2px;
+}
+
+QScrollBar::handle {
+    background: #C9C6BA;
+    border-radius: 3px;
+}
+
+QScrollBar::handle:hover {
+    background: #A6A295;
+}
+
+QScrollBar::handle:vertical {
+    min-height: 28px;
+}
+
+QScrollBar::handle:horizontal {
+    min-width: 28px;
+}
+
+QScrollBar::add-line, QScrollBar::sub-line {
+    width: 0;
+    height: 0;
+}
+
+QScrollBar::add-page, QScrollBar::sub-page {
+    background: transparent;
+}
+
+/* ------------------------------------------------------ menus and tooltips */
+
+QMenu {
+    background: #FFFFFF;
+    color: #292A26;
+    border: 1px solid #DEDAD1;
+    padding: 5px;
+}
+
+QMenu::item {
+    padding: 8px 22px;
+    border-radius: 4px;
+}
+
+QMenu::item:selected {
+    background: #FCE7D6;
+    color: #753D20;
+}
+
+QMenu::item:disabled {
+    color: #99948B;
+}
+
+QMenu::separator {
+    background: #E9E6DD;
+    height: 1px;
+    margin: 4px 8px;
+}
+
+QToolTip {
+    background: #FFFFFF;
+    color: #292A26;
+    border: 1px solid #C9C6BA;
+    padding: 6px 8px;
+}

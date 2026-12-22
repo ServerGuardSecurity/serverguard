@@ -13,36 +13,13 @@
   </property>
   <property name="styleSheet">
    <string notr="true">
-QDialog {
-    background-color: #F2F1EC;
-    color: #252421;
-    font-family: "Segoe UI";
-    font-size: 10pt;
-}
-QLabel {
-    background: transparent;
-    color: #514E48;
-}
-QLabel#nameLabel, QLabel#codeLabel,
-QLabel#centerTitleLabel, QLabel#descriptionLabel {
+QLabel#nameLabel,
+QLabel#codeLabel,
+QLabel#centerTitleLabel,
+QLabel#descriptionLabel {
     font-weight: 600;
 }
-QLineEdit {
-    background-color: #FFFFFF;
-    color: #252421;
-    border: 1px solid #DEDAD1;
-    border-radius: 7px;
-    padding: 8px 11px;
-    min-height: 22px;
-    selection-background-color: #D66C35;
-    selection-color: #FFFFFF;
-}
-QLineEdit:hover {
-    border-color: #BDB6AA;
-}
-QLineEdit:focus {
-    border: 1px solid #D66C35;
-}
+
 QLabel#centerLabel {
     background-color: #F8F7F3;
     color: #252421;
@@ -51,40 +28,6 @@ QLabel#centerLabel {
     padding: 9px 11px;
     min-height: 20px;
     font-weight: 600;
-}
-QDialogButtonBox {
-    background: transparent;
-}
-QPushButton {
-    background-color: #FFFFFF;
-    color: #514E48;
-    border: 1px solid #DEDAD1;
-    border-radius: 7px;
-    padding: 9px 22px;
-    min-width: 90px;
-    min-height: 20px;
-    font-weight: 600;
-}
-QPushButton:hover {
-    background-color: #F8F6F1;
-    border-color: #BDB6AA;
-}
-QPushButton:pressed {
-    background-color: #ECE9E2;
-}
-QPushButton:default, QPushButton:focus {
-    background-color: #D66C35;
-    color: #FFFFFF;
-    border: 1px solid #D66C35;
-}
-QPushButton:default:hover, QPushButton:focus:hover {
-    background-color: #BE5B2A;
-    border-color: #BE5B2A;
-}
-QPushButton:disabled {
-    background-color: #E9E6DF;
-    color: #A6A198;
-    border-color: #E9E6DF;
 }
    </string>
   </property>
