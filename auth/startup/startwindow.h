@@ -17,12 +17,17 @@ public:
     explicit StartWindow(QWidget *parent = nullptr);
     ~StartWindow();
 
+protected:
+    void closeEvent(QCloseEvent *event) override;
+
 private slots:
     void openLoginWindow();
     void openRegistrationWindow();
     void openInvitationWindow();
 
 private:
+    void replaceWith(QWidget *window);
+
     Ui::StartWindow *ui;
 };
 

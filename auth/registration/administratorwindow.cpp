@@ -1106,6 +1106,7 @@ void AdministratorWindow::registerAdministrator()
 
         loginWindow->setAttribute(Qt::WA_DeleteOnClose);
         loginWindow->show();
+        emit loginOpened(loginWindow);
 
         close();
         return;

@@ -1,5 +1,6 @@
 #include "registrationwindow.h"
 #include "ui_registrationwindow.h"
+#include "auth/backbutton.h"
 #include "common/consolewindow.h"
 #include "common/installerpath.h"
 #include "common/sshchannel.h"
@@ -14,6 +15,7 @@
 #include <algorithm>
 
 #include <QApplication>
+#include <QCloseEvent>
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
@@ -819,6 +821,7 @@ RegistrationWindow::RegistrationWindow(QWidget *parent)
     ui(new Ui::RegistrationWindow)
 {
     ui->setupUi(this);
+    addBackButton(this, ui->registrationLayout);
 
     ui->registration_vps_Button->setEnabled(true);
 
@@ -838,6 +841,25 @@ RegistrationWindow::RegistrationWindow(QWidget *parent)
 RegistrationWindow::~RegistrationWindow()
 {
     delete ui;
+}
+
+
+// The installation keeps running without its window, so the window stays.
+void RegistrationWindow::closeEvent(QCloseEvent *event)
+{
+    if (ui->registration_vps_Button->isEnabled())
+    {
+        QMainWindow::closeEvent(event);
+        return;
+    }
+
+    event->ignore();
+
+    QMessageBox::information(
+        this,
+        QObject::tr("Installation in Progress"),
+        QObject::tr("Wait until the installation is finished.")
+        );
 }
 
 
@@ -2002,7 +2024,36 @@ void RegistrationWindow::connectToServer()
         Qt::WA_DeleteOnClose
         );
 
+    // Closed without a registration: back to this window.
+    connect(
+        administratorWindow,
+        &QObject::destroyed,
+        this,
+        [this]()
+        {
+            show();
+            raise();
+            activateWindow();
+        }
+        );
+
+    // Registered: this window is not needed any more. It goes together with
+    // the login window, and then StartWindow returns.
+    connect(
+        administratorWindow,
+        &AdministratorWindow::loginOpened,
+        this,
+        [this, administratorWindow](QWidget *loginWindow)
+        {
+            disconnect(administratorWindow, nullptr, this, nullptr);
+            connect(loginWindow, &QObject::destroyed, this, &QObject::deleteLater);
+        }
+        );
+
     administratorWindow->show();
     administratorWindow->raise();
     administratorWindow->activateWindow();
+
+    console->close();
+    hide();
 }

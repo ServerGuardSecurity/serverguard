@@ -206,6 +206,7 @@ qt_add_executable(Server WIN32
     # Start window
     # --------------------------------------------------
 
+    auth/backbutton.h
     auth/startup/startwindow.cpp
     auth/startup/startwindow.h
     auth/startup/startwindow.ui

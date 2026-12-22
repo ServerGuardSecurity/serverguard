@@ -21,6 +21,10 @@ public:
         QWidget *parent = nullptr
         );
 
+signals:
+    // The administrator is registered, the login window replaces this one.
+    void loginOpened(QWidget *loginWindow);
+
 private slots:
     void registerAdministrator();
 

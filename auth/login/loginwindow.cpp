@@ -1,5 +1,6 @@
 #include "loginwindow.h"
 #include "ui_loginwindow.h"
+#include "auth/backbutton.h"
 #include "auth/invitation/changepassworddialog.h"
 #include "common/authsession.h"
 #include "super_admin/window/mainwindow.h"
@@ -75,6 +76,7 @@ void LoginWindow::setupUi()
 {
     Ui::LoginWindow ui;
     ui.setupUi(this);
+    addBackButton(this, ui.loginLayout);
 
     usernameEdit = ui.usernameEdit;
     passwordEdit = ui.passwordEdit;
