@@ -273,6 +273,11 @@ qt_add_executable(Server WIN32
     common/sshhostkey.h
     common/uistrings.h
 
+    # Colours and controls of all windows
+    common/theme/theme.cpp
+    common/theme/theme.h
+    common/theme/theme.qrc
+
     # Languages, see translations/
     common/i18n/centraltexts.cpp
     common/i18n/centraltexts.h

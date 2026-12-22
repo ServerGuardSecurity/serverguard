@@ -13,12 +13,6 @@
   </property>
   <property name="styleSheet">
    <string notr="true">
-QDialog {
-    background-color: #F2F1EC;
-    color: #252421;
-    font-family: "Segoe UI";
-    font-size: 10pt;
-}
 QLabel#statusLabel {
     background-color: #FFFFFF;
     color: #252421;
@@ -28,18 +22,6 @@ QLabel#statusLabel {
     min-height: 28px;
     font-size: 10pt;
     font-weight: 600;
-}
-QProgressBar {
-    background-color: #E5E1D8;
-    border: none;
-    border-radius: 4px;
-    min-height: 8px;
-    max-height: 8px;
-    text-align: center;
-}
-QProgressBar::chunk {
-    background-color: #D66C35;
-    border-radius: 4px;
 }
    </string>
   </property>

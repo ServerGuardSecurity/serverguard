@@ -13,63 +13,23 @@
   </property>
   <property name="styleSheet">
    <string notr="true">
-QDialog {
-    background-color: #F2F1EC;
-    color: #252421;
-    font-family: "Segoe UI";
-    font-size: 10pt;
-}
-QLabel {
-    color: #514E48;
-    background: transparent;
-}
-QLabel#nameLabel, QLabel#hostnameLabel,
-QLabel#categoryLabel, QLabel#typeLabel,
-QLabel#profileLabel, QLabel#apiUrlLabel,
-QLabel#sshUserLabel, QLabel#publicIpLabel,
-QLabel#portLabel, QLabel#centerTitleLabel,
-QLabel#networkTitleLabel, QLabel#groupTitleLabel,
+QLabel#nameLabel,
+QLabel#hostnameLabel,
+QLabel#categoryLabel,
+QLabel#typeLabel,
+QLabel#profileLabel,
+QLabel#apiUrlLabel,
+QLabel#sshUserLabel,
+QLabel#publicIpLabel,
+QLabel#portLabel,
+QLabel#centerTitleLabel,
+QLabel#networkTitleLabel,
+QLabel#groupTitleLabel,
 QLabel#descriptionLabel {
     color: #514E48;
     font-weight: 600;
 }
-QLineEdit, QComboBox, QSpinBox {
-    background-color: #FFFFFF;
-    color: #252421;
-    border: 1px solid #DEDAD1;
-    border-radius: 7px;
-    padding: 8px 11px;
-    min-height: 22px;
-    selection-background-color: #D66C35;
-    selection-color: #FFFFFF;
-}
-QLineEdit:hover, QComboBox:hover, QSpinBox:hover {
-    border-color: #BDB6AA;
-}
-QLineEdit:focus, QComboBox:focus, QSpinBox:focus {
-    border: 1px solid #D66C35;
-}
-QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled {
-    background-color: #F0EEE9;
-    color: #99948B;
-}
-QComboBox::drop-down {
-    border: none;
-    width: 28px;
-}
-QComboBox QAbstractItemView {
-    background-color: #FFFFFF;
-    color: #252421;
-    border: 1px solid #DEDAD1;
-    selection-background-color: #F6E6DC;
-    selection-color: #252421;
-    padding: 4px;
-}
-QSpinBox::up-button, QSpinBox::down-button {
-    width: 20px;
-    border: none;
-    background: #F7F5F1;
-}
+
 QLabel#profileInfo {
     background-color: #F8F5EF;
     color: #716B61;
@@ -77,7 +37,10 @@ QLabel#profileInfo {
     border-radius: 7px;
     padding: 10px 12px;
 }
-QLabel#centerLabel, QLabel#networkLabel, QLabel#groupLabel {
+
+QLabel#centerLabel,
+QLabel#networkLabel,
+QLabel#groupLabel {
     background-color: #F8F7F3;
     color: #252421;
     border: 1px solid #E5E1D8;
@@ -86,46 +49,13 @@ QLabel#centerLabel, QLabel#networkLabel, QLabel#groupLabel {
     min-height: 20px;
     font-weight: 600;
 }
+
 QLabel#noteLabel {
     background-color: #F8F5EF;
     color: #77736C;
     border-left: 3px solid #D66C35;
     border-radius: 5px;
     padding: 10px 12px;
-}
-QDialogButtonBox {
-    background: transparent;
-}
-QPushButton {
-    background-color: #FFFFFF;
-    color: #514E48;
-    border: 1px solid #DEDAD1;
-    border-radius: 7px;
-    padding: 9px 22px;
-    min-width: 90px;
-    min-height: 20px;
-    font-weight: 600;
-}
-QPushButton:hover {
-    background-color: #F8F6F1;
-    border-color: #BDB6AA;
-}
-QPushButton:pressed {
-    background-color: #ECE9E2;
-}
-QPushButton:default, QPushButton:focus {
-    background-color: #D66C35;
-    color: #FFFFFF;
-    border: 1px solid #D66C35;
-}
-QPushButton:default:hover, QPushButton:focus:hover {
-    background-color: #BE5B2A;
-    border-color: #BE5B2A;
-}
-QPushButton:disabled {
-    background-color: #E9E6DF;
-    color: #A6A198;
-    border-color: #E9E6DF;
 }
    </string>
   </property>

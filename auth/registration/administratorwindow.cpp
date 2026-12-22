@@ -298,6 +298,7 @@ void AdministratorWindow::setupUi()
         );
 
     registerButton->setObjectName("registerButton");
+    registerButton->setProperty("primary", true);
     registerButton->setMinimumHeight(48);
     registerButton->setCursor(Qt::PointingHandCursor);
 
@@ -332,88 +333,33 @@ void AdministratorWindow::setupUi()
 void AdministratorWindow::applyStyle()
 {
     setStyleSheet(R"(
-        QMainWindow {
-            background-color: #111827;
-        }
-
-        QWidget {
-            color: #E5E7EB;
-            font-family: "Segoe UI";
-            font-size: 10pt;
-        }
-
         QLabel#logoLabel {
-            color: #60A5FA;
+            color: #D66C35;
             font-size: 16pt;
             font-weight: bold;
             letter-spacing: 3px;
         }
 
         QLabel#titleLabel {
-            color: #F9FAFB;
+            color: #20211E;
             font-size: 20pt;
             font-weight: bold;
         }
 
-        QLabel#descriptionLabel {
-            color: #9CA3AF;
-            font-size: 9pt;
-        }
-
+        QLabel#descriptionLabel,
         QLabel#hintLabel {
-            color: #9CA3AF;
+            color: #69675F;
             font-size: 9pt;
         }
 
         QLabel#informationLabel {
-            color: #FBBF24;
+            color: #9A6A22;
             font-size: 9pt;
             padding: 10px;
         }
 
-        QLineEdit {
-            background-color: #1F2937;
-            border: 1px solid #374151;
-            border-radius: 7px;
-            padding: 11px;
-            color: #F9FAFB;
-            selection-background-color: #2563EB;
-            min-height: 20px;
-        }
-
-        QLineEdit:focus {
-            border: 1px solid #3B82F6;
-        }
-
-        QLineEdit::placeholder {
-            color: #6B7280;
-        }
-
-        QPushButton#registerButton {
-            background-color: #2563EB;
-            border: none;
-            border-radius: 7px;
-            color: white;
-            font-size: 10pt;
-            font-weight: bold;
-            padding: 12px;
-        }
-
-        QPushButton#registerButton:hover {
-            background-color: #1D4ED8;
-        }
-
-        QPushButton#registerButton:pressed {
-            background-color: #1E40AF;
-        }
-
-        QPushButton#registerButton:disabled {
-            background-color: #374151;
-            color: #9CA3AF;
-        }
-
         QFrame#separator {
-            color: #374151;
+            color: #DEDAD1;
         }
     )");
 }

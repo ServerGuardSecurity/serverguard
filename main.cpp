@@ -1,5 +1,6 @@
 #include "auth/startup/startwindow.h"
 #include "common/i18n/language.h"
+#include "common/theme/theme.h"
 #include "super_admin/updates/programupdate.h"
 
 #include <QApplication>
@@ -92,6 +93,7 @@ int main(int argc, char *argv[])
         "ServerGuard"
         );
 
+    Theme::install(app);
     Language::install();
 
     qInfo() << "QApplication created";

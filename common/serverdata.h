@@ -68,13 +68,13 @@ inline QColor serverStatusColor(const QString& status)
 {
     const QString s = status.trimmed().toLower();
     if (s == "online" || s == "active" || s == "ready")
-        return QColor("#49D2B5");
+        return QColor("#237A4A");
     if (s == "pending")
-        return QColor("#F0B35A");
+        return QColor("#9A6A22");
     if (s == "offline" || s == "timeout" || s == "auth_failed" || s == "config_error"
         || s == "certificate_invalid" || s.endsWith(QLatin1String("_error")))
-        return QColor("#E06C75");
-    return QColor("#A9B8CC");
+        return QColor("#B64236");
+    return QColor("#69675F");
 }
 
 #endif // SERVERDATA_H

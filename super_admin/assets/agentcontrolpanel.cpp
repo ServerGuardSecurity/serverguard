@@ -24,10 +24,10 @@ namespace
 
 constexpr int kRefreshIntervalMs = 3000;
 
-const QString kOkColor = QStringLiteral("#35D0BA");
-const QString kWaitColor = QStringLiteral("#F0B35A");
-const QString kErrorColor = QStringLiteral("#E06C75");
-const QString kMutedColor = QStringLiteral("#9FB0C5");
+const QString kOkColor = QStringLiteral("#237A4A");
+const QString kWaitColor = QStringLiteral("#9A6A22");
+const QString kErrorColor = QStringLiteral("#B64236");
+const QString kMutedColor = QStringLiteral("#69675F");
 
 class ToggleSwitch final : public QAbstractButton
 {
@@ -50,8 +50,8 @@ protected:
         painter.setOpacity(isEnabled() ? 1.0 : 0.45);
 
         const QRectF track = QRectF(rect()).adjusted(1.5, 1.5, -1.5, -1.5);
-        painter.setPen(hasFocus() ? QPen(QColor("#FFFFFF"), 1.5) : QPen(Qt::NoPen));
-        painter.setBrush(QColor(isChecked() ? "#1FA38F" : "#3A4A61"));
+        painter.setPen(hasFocus() ? QPen(QColor("#D66C35"), 1.5) : QPen(Qt::NoPen));
+        painter.setBrush(QColor(isChecked() ? "#2E9E5B" : "#C9C6BA"));
         painter.drawRoundedRect(track, track.height() / 2, track.height() / 2);
 
         const qreal size = track.height() - 6;
@@ -169,11 +169,8 @@ void AgentControlPanel::setupUi()
 
     setStyleSheet(QStringLiteral(R"(
         QScrollArea, QWidget#moduleRows { background: transparent; }
-        QFrame#moduleRow { background: #18243A; border: 1px solid #26364B; border-radius: 8px; }
+        QFrame#moduleRow { background: #FFFFFF; border: 1px solid #E2E0D8; border-radius: 8px; }
         QFrame#moduleRow QLabel { background: transparent; border: none; }
-        QSpinBox { background: #18243A; color: #FFFFFF; border: 1px solid #315C88;
-                   border-radius: 6px; padding: 6px; }
-        QSpinBox:disabled { color: #718096; border-color: #2A3A52; }
     )"));
 }
 
@@ -402,7 +399,7 @@ void AgentControlPanel::rebuildRows(const QJsonArray& modules)
         texts->setSpacing(2);
         auto *titleLabel = new QLabel(title, frame);
         titleLabel->setTextFormat(Qt::PlainText);
-        titleLabel->setStyleSheet(QStringLiteral("color: #FFFFFF; font-size: 14px; font-weight: 600;"));
+        titleLabel->setStyleSheet(QStringLiteral("color: #292A26; font-size: 14px; font-weight: 600;"));
         auto *status = new QLabel(frame);
         status->setTextFormat(Qt::PlainText);
         status->setWordWrap(true);

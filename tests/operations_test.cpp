@@ -11,6 +11,7 @@
 #include "common/authsession.h"
 #include "common/i18n/language.h"
 #include "common/securitykey.h"
+#include "common/theme/theme.h"
 #include "super_admin/access/administratorsview.h"
 #include "super_admin/assets/agentcontrolpanel.h"
 #include "super_admin/operations/operationsview.h"
@@ -529,6 +530,7 @@ int main(int argc, char *argv[])
         return 2;
     QApplication application(argc, argv);
     QApplication::setQuitOnLastWindowClosed(false);
+    Theme::install(application);
     qputenv("SERVERGUARD_LANGUAGE", "ru");  // the checks read Russian texts
     Language::install();
     const QStringList arguments = QApplication::arguments();

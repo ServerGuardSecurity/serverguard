@@ -106,29 +106,22 @@ NotificationsView::NotificationsView(
     resize(1080, 680);
     setMinimumSize(860, 500);
     setStyleSheet(QStringLiteral(R"(
-        QDialog { background: #F2F1EC; }
-        QLabel, QCheckBox { color: #252421; background: transparent; font-size: 10pt; font-weight: normal; }
-        QListWidget, QTextBrowser { background: #FFFFFF; color: #252421; border: 1px solid #E5E1D8;
-            border-radius: 9px; padding: 6px; outline: none; font-size: 10pt; }
-        QListWidget::item { border-bottom: 1px solid #EEEBE3; padding: 8px 6px; color: #252421; }
-        QListWidget::item:selected { background: #F8EDE5; color: #252421; }
-        QComboBox { background: #FFFFFF; color: #252421; border: 1px solid #DEDAD1; border-radius: 7px;
-            padding: 6px 10px; min-height: 18px; font-size: 10pt; }
-        QComboBox QAbstractItemView { background: #FFFFFF; color: #252421; selection-background-color: #F8EDE5;
-            selection-color: #252421; }
-        QPushButton { background: #FFFFFF; color: #252421; border: 1px solid #DEDAD1; border-radius: 7px;
-            padding: 8px 14px; min-height: 18px; font-size: 10pt; font-weight: 600; }
-        QPushButton:hover { background: #F8EDE5; border-color: #D66C35; }
-        QSplitter::handle { background: transparent; }
-        QCheckBox::indicator, QGroupBox::indicator, QListWidget::indicator { width: 13px; height: 13px;
-            background: #FFFFFF; border: 1px solid #A7A39B; border-radius: 3px; }
-        QCheckBox::indicator:checked, QGroupBox::indicator:checked, QListWidget::indicator:checked {
-            background: #D66C35; border-color: #D66C35; }
-        QCheckBox::indicator:disabled, QListWidget::indicator:disabled { background: #E5E1D8; border-color: #D0CCC2; }
-        QPushButton#acknowledgeButton { background: #C62828; color: #FFFFFF; border-color: #C62828; }
-        QPushButton#acknowledgeButton:hover { background: #A31F1F; }
-        QPushButton:disabled, QPushButton#acknowledgeButton:disabled {
-            color: #A7A39B; background: #EEECE6; border-color: #E5E1D8; }
+        QPushButton#acknowledgeButton {
+            background: #C62828;
+            color: #FFFFFF;
+            border-color: #C62828;
+        }
+
+        QPushButton#acknowledgeButton:hover {
+            background: #A31F1F;
+        }
+
+        QPushButton:disabled,
+        QPushButton#acknowledgeButton:disabled {
+            color: #A7A39B;
+            background: #EEECE6;
+            border-color: #E5E1D8;
+        }
     )"));
 
     auto* layout = new QVBoxLayout(this);

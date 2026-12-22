@@ -987,10 +987,9 @@ void EventsView::buildUi()
 void EventsView::applyStyle()
 {
     setStyleSheet(QStringLiteral(R"QSS(
-        QWidget {
-            background: #F2F1EC;
-            color: #252421;
-            font-family: "Segoe UI";
+        QPlainTextEdit {
+            background: #FCFBF8;
+            font-family: "Consolas", "Segoe UI";
             font-size: 9pt;
         }
 
@@ -1023,119 +1022,6 @@ void EventsView::applyStyle()
             font-size: 10pt;
             font-weight: 700;
             background: transparent;
-        }
-
-        QLineEdit,
-        QComboBox,
-        QPlainTextEdit,
-        QTreeWidget {
-            background: #FFFFFF;
-            color: #252421;
-            border: 1px solid #DEDAD1;
-            border-radius: 6px;
-            padding: 7px 9px;
-            selection-background-color: #FBEDE3;
-            selection-color: #252421;
-        }
-
-        QLineEdit:focus,
-        QComboBox:focus,
-        QPlainTextEdit:focus,
-        QTreeWidget:focus {
-            border: 1px solid #D66C35;
-        }
-
-        QComboBox::drop-down {
-            border: none;
-            width: 22px;
-        }
-
-        QComboBox QAbstractItemView {
-            background: #FFFFFF;
-            color: #252421;
-            selection-background-color: #FBEDE3;
-            selection-color: #252421;
-            border: 1px solid #DEDAD1;
-        }
-
-        QTreeWidget {
-            padding: 3px;
-            alternate-background-color: #FAF9F6;
-            outline: 0;
-        }
-
-        QTreeWidget::item {
-            min-height: 29px;
-            padding: 4px 5px;
-            border-bottom: 1px solid #F0EDE7;
-        }
-
-        QTreeWidget::item:selected {
-            background: #FBEDE3;
-            color: #252421;
-        }
-
-        QHeaderView::section {
-            background: #F7F6F2;
-            color: #514E48;
-            border: none;
-            border-bottom: 1px solid #E5E1D8;
-            padding: 8px 7px;
-            font-weight: 700;
-        }
-
-        QPlainTextEdit {
-            background: #FCFBF8;
-            border: 1px solid #E5E1D8;
-            padding: 10px;
-            font-family: "Consolas", "Segoe UI";
-            font-size: 9pt;
-        }
-
-        QPushButton {
-            border-radius: 6px;
-            padding: 8px 13px;
-            min-height: 18px;
-            font-weight: 600;
-        }
-
-        QPushButton#primaryButton {
-            background: #D66C35;
-            color: #FFFFFF;
-            border: 1px solid #D66C35;
-        }
-
-        QPushButton#primaryButton:hover {
-            background: #BE5B2A;
-            border-color: #BE5B2A;
-        }
-
-        QPushButton#primaryButton:disabled {
-            background: #D8B29D;
-            border-color: #D8B29D;
-            color: #F8F4F0;
-        }
-
-        QPushButton#secondaryButton {
-            background: #FFFFFF;
-            color: #34312C;
-            border: 1px solid #DEDAD1;
-        }
-
-        QPushButton#secondaryButton:hover {
-            background: #F7F5F0;
-            border-color: #C9C2B7;
-        }
-
-        QPushButton#secondaryButton:disabled {
-            background: #F5F3EF;
-            color: #A6A198;
-            border-color: #EAE7E0;
-        }
-
-        QSplitter::handle {
-            background: #E5E1D8;
-            height: 5px;
         }
     )QSS"));
 }

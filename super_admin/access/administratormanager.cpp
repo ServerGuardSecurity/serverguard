@@ -56,23 +56,6 @@ const QString AccentColor = "#D66C35";
 QString administratorStyleSheet()
 {
     return R"(
-        QDialog {
-            background-color: #F2F1EC;
-            color: #252421;
-            font-family: "Segoe UI";
-            font-size: 13px;
-        }
-
-        QWidget {
-            font-family: "Segoe UI";
-            color: #252421;
-        }
-
-        QLabel {
-            background: transparent;
-            color: #252421;
-        }
-
         QLabel#dialogTitle {
             font-size: 23px;
             font-weight: 700;
@@ -109,180 +92,6 @@ QString administratorStyleSheet()
             background-color: #FFFFFF;
             border: 1px solid #E5E1D8;
             border-radius: 10px;
-        }
-
-        QLineEdit,
-        QComboBox,
-        QPlainTextEdit {
-            background-color: #FFFFFF;
-            color: #252421;
-            border: 1px solid #DEDAD1;
-            border-radius: 6px;
-            padding: 9px 11px;
-            selection-background-color: #D66C35;
-            selection-color: #FFFFFF;
-        }
-
-        QLineEdit:hover,
-        QComboBox:hover,
-        QPlainTextEdit:hover {
-            border-color: #BEB8AD;
-        }
-
-        QLineEdit:focus,
-        QComboBox:focus,
-        QPlainTextEdit:focus {
-            border: 1px solid #D66C35;
-        }
-
-        QComboBox::drop-down {
-            border: none;
-            width: 28px;
-        }
-
-        QComboBox QAbstractItemView {
-            background-color: #FFFFFF;
-            color: #252421;
-            border: 1px solid #DEDAD1;
-            selection-background-color: #F4E6DC;
-            selection-color: #252421;
-            outline: none;
-        }
-
-        QCheckBox {
-            spacing: 9px;
-            color: #252421;
-            font-weight: 600;
-        }
-
-        QCheckBox::indicator {
-            width: 17px;
-            height: 17px;
-        }
-
-        QCheckBox::indicator:unchecked {
-            background-color: #FFFFFF;
-            border: 1px solid #BEB8AD;
-            border-radius: 4px;
-        }
-
-        QCheckBox::indicator:checked {
-            background-color: #D66C35;
-            border: 1px solid #D66C35;
-            border-radius: 4px;
-        }
-
-        QTreeWidget {
-            background-color: #FFFFFF;
-            alternate-background-color: #FAF9F6;
-            color: #252421;
-            border: 1px solid #E5E1D8;
-            border-radius: 7px;
-            outline: none;
-            padding: 6px;
-        }
-
-        QTreeWidget::item {
-            min-height: 29px;
-            padding: 3px;
-        }
-
-        QTreeWidget::item:hover {
-            background-color: #F7F3ED;
-        }
-
-        QTreeWidget::item:selected {
-            background-color: #F4E6DC;
-            color: #252421;
-        }
-
-        QHeaderView::section {
-            background-color: #F7F6F2;
-            color: #514E48;
-            border: none;
-            border-bottom: 1px solid #E5E1D8;
-            padding: 8px;
-            font-weight: 600;
-        }
-
-        QScrollArea {
-            background: transparent;
-            border: none;
-        }
-
-        QScrollBar:vertical {
-            background: transparent;
-            width: 9px;
-            margin: 2px;
-        }
-
-        QScrollBar::handle:vertical {
-            background-color: #C9C3B9;
-            border-radius: 4px;
-            min-height: 30px;
-        }
-
-        QScrollBar::handle:vertical:hover {
-            background-color: #A9A298;
-        }
-
-        QScrollBar::add-line:vertical,
-        QScrollBar::sub-line:vertical {
-            height: 0px;
-        }
-
-        QPushButton {
-            background-color: #FFFFFF;
-            color: #514E48;
-            border: 1px solid #DEDAD1;
-            border-radius: 6px;
-            padding: 9px 18px;
-            min-height: 20px;
-            font-weight: 600;
-        }
-
-        QPushButton:hover {
-            background-color: #F7F5F0;
-            border-color: #C9C3B9;
-        }
-
-        QPushButton:pressed {
-            background-color: #EEECE6;
-        }
-
-        QPushButton:disabled {
-            background-color: #EEECE6;
-            color: #A9A49B;
-            border-color: #E5E1D8;
-        }
-
-        QPushButton#primaryButton {
-            background-color: #D66C35;
-            color: #FFFFFF;
-            border: 1px solid #D66C35;
-        }
-
-        QPushButton#primaryButton:hover {
-            background-color: #BE5B2A;
-            border-color: #BE5B2A;
-        }
-
-        QPushButton#primaryButton:pressed {
-            background-color: #A94E24;
-        }
-
-        QPushButton#dangerButton {
-            background-color: #B5473C;
-            color: #FFFFFF;
-            border: 1px solid #B5473C;
-        }
-
-        QPushButton#dangerButton:hover {
-            background-color: #98392F;
-        }
-
-        QDialogButtonBox {
-            background: transparent;
         }
     )";
 }
@@ -1643,6 +1452,9 @@ void AdministratorManager::showDetailDialog(
     footer->addWidget(closeButton);
 
     root->addLayout(footer);
+
+    // The translated button texts can need more room than the default width.
+    dialog.setMinimumWidth(qMax(dialog.minimumWidth(), root->minimumSize().width()));
 
     connect(
         closeButton,

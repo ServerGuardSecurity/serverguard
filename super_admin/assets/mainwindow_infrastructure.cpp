@@ -496,7 +496,7 @@ void MainWindow::createManagedServer()
         &dialog
         );
     note->setWordWrap(true);
-    note->setStyleSheet(QStringLiteral("color: #7F93AA;"));
+    note->setStyleSheet(QStringLiteral("color: #77766E;"));
     form.addRow(note);
 
     QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);

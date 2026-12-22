@@ -57,7 +57,6 @@ QSpinBox* spinBox(int minimum, int maximum, const QJsonValue& value, const QStri
 
 QWidget* scrollable(QWidget* page)
 {
-    page->setObjectName(QStringLiteral("settingsPage"));
     auto* area = new QScrollArea;
     area->setWidget(page);
     area->setWidgetResizable(true);
@@ -95,16 +94,6 @@ NotificationSettings::NotificationSettings(ApiClient* api, const QJsonObject& se
     resize(620, 720);
     auto* layout = new QVBoxLayout(this);
     auto* tabs = new QTabWidget(this);
-    tabs->setStyleSheet(QStringLiteral(
-        "QTabWidget::pane { background: #F2F1EC; border: 1px solid #DEDAD1; }"
-        "QTabBar::tab { color: #252421; background: #E9E6DD; padding: 8px 16px; }"
-        "QTabBar::tab:selected { background: #FFFFFF; font-weight: 600; }"
-        "QScrollArea, QWidget#settingsPage { background: #F2F1EC; }"
-        "QGroupBox { color: #252421; font-weight: 600; border: 1px solid #DEDAD1; border-radius: 7px;"
-        " margin-top: 10px; padding-top: 12px; }"
-        "QGroupBox::title { subcontrol-origin: margin; left: 10px; }"
-        "QSpinBox, QTimeEdit { background: #FFFFFF; color: #252421; padding: 4px; }"
-        "QCheckBox:disabled, QLabel:disabled, QSpinBox:disabled, QTimeEdit:disabled { color: #A7A39B; }"));
     layout->addWidget(tabs, 1);
 
     addPersonalPage(tabs, settings);

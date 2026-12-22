@@ -201,7 +201,6 @@ void ViewerWindow::setupUi()
     QScrollArea *scroll = new QScrollArea(central);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
-    scroll->viewport()->setStyleSheet(QStringLiteral("background: transparent;"));
 
     m_cardsContainer = new QWidget(scroll);
     m_cardsContainer->setObjectName(QStringLiteral("cardsContainer"));
@@ -228,36 +227,19 @@ void ViewerWindow::setupUi()
 void ViewerWindow::applyStyle()
 {
     setStyleSheet(R"(
-        QMainWindow {
-            background-color: #111827;
-        }
-
-        QWidget#central {
-            background-color: #111827;
-        }
-
-        QWidget#cardsContainer {
-            background: transparent;
-        }
-
-        QLabel {
-            color: #E5E7EB;
-            font-size: 13px;
-        }
-
         QLabel#pageTitle {
-            color: #FFFFFF;
+            color: #20211E;
             font-size: 24px;
             font-weight: bold;
         }
 
         QLabel#subtitleLabel {
-            color: #9CA3AF;
+            color: #69675F;
             font-size: 13px;
         }
 
         QLabel#summaryLabel {
-            color: #E5E7EB;
+            color: #292A26;
             font-size: 14px;
             font-weight: bold;
         }
@@ -267,43 +249,20 @@ void ViewerWindow::applyStyle()
         }
 
         QFrame#serverCard {
-            background-color: #182334;
-            border: 1px solid #2B3B52;
+            background-color: #FFFFFF;
+            border: 1px solid #E2E0D8;
             border-radius: 10px;
         }
 
         QLabel#cardTitle {
-            color: #FFFFFF;
+            color: #20211E;
             font-size: 15px;
             font-weight: bold;
         }
 
         QLabel#cardMuted {
-            color: #9CA3AF;
+            color: #69675F;
             font-size: 12px;
-        }
-
-        QPushButton {
-            background-color: #2563EB;
-            border: none;
-            border-radius: 6px;
-            color: white;
-            font-size: 13px;
-            font-weight: bold;
-            padding: 8px 18px;
-        }
-
-        QPushButton:hover {
-            background-color: #1D4ED8;
-        }
-
-        QPushButton:pressed {
-            background-color: #1E40AF;
-        }
-
-        QPushButton:disabled {
-            background-color: #374151;
-            color: #9CA3AF;
         }
     )");
 }
@@ -459,7 +418,7 @@ QWidget *ViewerWindow::createServerCard(const QJsonObject &server)
         QStringLiteral(
             "background-color: %1; color: white; font-weight: bold; "
             "border-radius: 6px; padding: 4px 8px;")
-            .arg(working ? QStringLiteral("#059669") : QStringLiteral("#B91C1C")));
+            .arg(working ? QStringLiteral("#237A4A") : QStringLiteral("#B64236")));
 
     QLabel *seenLabel = new QLabel(
         QObject::tr("Last signal: %1").arg(
@@ -486,6 +445,6 @@ void ViewerWindow::showStatus(const QString &text, bool isError)
     m_statusLabel->setText(text);
     m_statusLabel->setStyleSheet(
         isError
-            ? QStringLiteral("color: #F87171; font-size: 12px;")
-            : QStringLiteral("color: #60A5FA; font-size: 12px;"));
+            ? QStringLiteral("color: #B64236; font-size: 12px;")
+            : QStringLiteral("color: #69675F; font-size: 12px;"));
 }
