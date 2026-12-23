@@ -4,7 +4,10 @@
 #include "sshidentity.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QElapsedTimer>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -17,6 +20,7 @@ namespace
 {
 
 constexpr int PasswordAttempts = 3;
+constexpr int KeyFileAttempts = 3;
 
 void wipe(QByteArray& data)
 {
@@ -55,6 +59,19 @@ SshPrompts SshPrompts::dialogs(QWidget* parent)
     return prompts;
 }
 
+QString SshPrompts::chooseKeyFile(QWidget* parent, const QString& current)
+{
+    QString folder = QFileInfo(current).absolutePath();
+    if (current.isEmpty() || !QFileInfo::exists(folder))
+    {
+        const QDir home = QDir::home();
+        folder = home.exists(QStringLiteral(".ssh")) ? home.filePath(QStringLiteral(".ssh")) : home.path();
+    }
+    // Private keys usually have no extension, so all files are shown.
+    return QFileDialog::getOpenFileName(parent, QObject::tr("Choose a private SSH key"), folder,
+                                        QObject::tr("All files (*)"));
+}
+
 SshClient::SshClient() : session_(ssh_new()) {}
 
 SshClient::~SshClient()
@@ -84,7 +101,7 @@ void SshClient::forgetPassword()
 }
 
 bool SshClient::open(const QString& host, unsigned int port, const QString& user, const SshPrompts& prompts,
-                     QString& error)
+                     QString& error, const SshAccess::Choice& access)
 {
     if (!session_)
     {
@@ -107,11 +124,31 @@ bool SshClient::open(const QString& host, unsigned int port, const QString& user
         return false;
     connected_ = true;
 
+    switch (access.method)
+    {
+    case SshAccess::Method::KeyFile:
+        return signInWithKeyFile(access.keyFile, error);
+    case SshAccess::Method::Password:
+        // Asks the server which methods it has, before the person types a password for nothing.
+        if (ssh_userauth_none(session_, nullptr) == SSH_AUTH_SUCCESS)
+            return true;
+        if (const int methods = ssh_userauth_list(session_, nullptr);
+            methods != 0 && !(methods & SSH_AUTH_METHOD_PASSWORD))
+        {
+            error = QObject::tr("%1 does not accept passwords. Choose to sign in with an SSH key.").arg(target());
+            return false;
+        }
+        return signInWithPassword(error);
+    case SshAccess::Method::Automatic:
+        break;
+    }
+
     if (signInWithKey())
         return true;
     if (!signInWithPassword(error))
         return false;
-    offerKey();
+    if (!signedInWithKey_)
+        offerKey();
     return true;
 }
 
@@ -131,6 +168,55 @@ bool SshClient::signInWithKey()
     return signedInWithKey_;
 }
 
+bool SshClient::signInWithKeyFile(QString keyFile, QString& error)
+{
+    for (int attempt = 1;; ++attempt)
+    {
+        bool cancelled = false;
+        if (tryKeyFile(keyFile, error, cancelled))
+            return true;
+        if (cancelled || attempt >= KeyFileAttempts || !ssh_is_connected(session_) || !prompts_.otherKeyFile
+            || !prompts_.otherKeyFile(error, keyFile))
+            return false;
+    }
+}
+
+bool SshClient::tryKeyFile(const QString& keyFile, QString& error, bool& cancelled)
+{
+    const QString shown = QDir::toNativeSeparators(keyFile);
+    const auto askPassphrase = [&](bool wrongBefore, QString& passphrase)
+    {
+        const QString question = wrongBefore ? QObject::tr("Wrong passphrase. Passphrase of the SSH key %1:").arg(shown)
+                                             : QObject::tr("Passphrase of the SSH key %1:").arg(shown);
+        cancelled = !prompts_.password || !prompts_.password(question, passphrase);
+        return !cancelled;
+    };
+
+    SshIdentity::Key key;
+    if (!SshAccess::loadKeyFile(keyFile, askPassphrase, key, error))
+        return false;
+
+    switch (ssh_userauth_publickey(session_, nullptr, key.get()))
+    {
+    case SSH_AUTH_SUCCESS:
+        signedInWithKey_ = true;
+        return true;
+    case SSH_AUTH_PARTIAL:
+        error = QObject::tr("%1 accepted the SSH key but also asks for another confirmation. The program cannot sign in "
+                            "to such servers.")
+                    .arg(target());
+        return false;
+    case SSH_AUTH_DENIED:
+        error = QObject::tr("%1 did not accept the SSH key:\n%2\n\nCheck the user name, and that the public part of this "
+                            "key is in ~/.ssh/authorized_keys of %3 on the server.")
+                    .arg(target(), shown, user_);
+        return false;
+    default:
+        error = lastError();
+        return false;
+    }
+}
+
 bool SshClient::signInWithPassword(QString& error)
 {
     // Known after an attempt with the key; 0 when the server has not said yet.
@@ -140,7 +226,8 @@ bool SshClient::signInWithPassword(QString& error)
         error = QObject::tr("%1 does not accept passwords, and the SSH key of this computer is not on the server.\n\n"
                             "Add the key shown in Settings > SSH key to ~/.ssh/authorized_keys of %2 on the server.")
                     .arg(target(), user_);
-        return false;
+        QString keyFile;
+        return prompts_.otherKeyFile && prompts_.otherKeyFile(error, keyFile) && signInWithKeyFile(keyFile, error);
     }
     if (!prompts_.password)
     {
@@ -228,8 +315,13 @@ bool SshClient::sudoPassword(QByteArray& password, QString& error)
 {
     if (password_.isEmpty())
     {
-        if (!prompts_.password
-            || !prompts_.password(QObject::tr("sudo password of %1 on %2:").arg(user_, host_), password_))
+        const QString question =
+            signedInWithKey_ && prompts_.sudoWithoutPassword
+                ? QObject::tr("The server accepted the SSH key, but sudo needs the password of the user itself.\nIt can be "
+                              "switched off in the next window.\n\nsudo password of %1 on %2:")
+                      .arg(user_, host_)
+                : QObject::tr("sudo password of %1 on %2:").arg(user_, host_);
+        if (!prompts_.password || !prompts_.password(question, password_))
         {
             password_.clear();
             error = QObject::tr("sudo needs the password of %1.").arg(user_);

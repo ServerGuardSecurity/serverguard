@@ -1,4 +1,5 @@
 #include "installagent.h"
+#include "common/sshaccess.h"
 
 #include "common/installerpath.h"
 #include "common/sshclient.h"
@@ -325,6 +326,50 @@ public:
         return true;
     }
 
+    bool usesPassword() const { return mode_ == Mode::SudoWithPassword; }
+
+    // From now on the user of this connection runs sudo without a password.
+    bool allowWithoutPassword(QString& error)
+    {
+        const QByteArray command = SshAccess::allowSudoCommand(ssh_.user());
+
+        if (command.isEmpty())
+        {
+            error = QObject::tr("The user name %1 has unusual characters.").arg(ssh_.user());
+            return false;
+        }
+
+        QString output;
+        int exitCode = 0;
+
+        if (!exec(command + " 2>&1", output, 30000, &exitCode, error))
+            return false;
+
+        if (exitCode != 0)
+        {
+            error = output.trimmed();
+            return false;
+        }
+
+        // -k: without what sudo remembers from the password just given.
+        output.clear();
+
+        if (!ssh_.exec("sudo -k -n true", output, 30000, &exitCode, error))
+            return false;
+
+        if (exitCode != 0)
+        {
+            // Another rule of the server is stronger: leave nothing behind.
+            QString ignored;
+            exec(SshAccess::forbidSudoCommand(ssh_.user()), ignored, 30000, nullptr, error);
+            error = QObject::tr("The sudo rules of the server still ask for a password.");
+            return false;
+        }
+
+        mode_ = Mode::SudoWithoutPassword;
+        return true;
+    }
+
     bool exec(const QByteArray& command, QString& output, int timeoutMs, int* exitCode, QString& error,
               const std::function<void(const QString&)>& live = nullptr)
     {
@@ -605,7 +650,8 @@ bool install(
     const QStringList& certificateFingerprints,
     QString& output,
     QString& errorMessage,
-    std::function<void(const QString&)> progressCallback)
+    std::function<void(const QString&)> progressCallback,
+    const SshAccess::Choice& access)
 {
     auto report = [&](const QString& message)
     {
@@ -708,13 +754,23 @@ bool install(
 
     SshClient ssh;
 
-    if (!ssh.open(host, port, user, prompts, errorMessage))
+    if (!ssh.open(host, port, user, prompts, errorMessage, access))
         return false;
 
     RootShell root(ssh);
 
     if (!root.init(errorMessage))
         return false;
+
+    if (root.usesPassword() && ssh.signedInWithKey() && prompts.sudoWithoutPassword
+        && prompts.sudoWithoutPassword(ssh.user(), ssh.target()))
+    {
+        QString sudoError;
+
+        // The password is known, so the installation goes on either way.
+        if (!root.allowWithoutPassword(sudoError) && prompts.warning)
+            prompts.warning(QObject::tr("sudo on %1 will ask for the password again:\n%2").arg(ssh.target(), sudoError));
+    }
 
     if (!writeConfig)
     {

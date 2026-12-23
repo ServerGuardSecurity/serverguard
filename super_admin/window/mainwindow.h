@@ -3,6 +3,7 @@
 
 #include "common/secureconfig.h"
 #include "common/serverdata.h"
+#include "common/sshaccess.h"
 #include "super_admin/updates/programupdate.h"
 
 #include <QMainWindow>
@@ -85,6 +86,7 @@ private:
         const QString& host,
         unsigned int port,
         const QString& user,
+        const SshAccess::Choice& access,
         QString& errorMessage
         );
 

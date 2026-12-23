@@ -20,7 +20,8 @@ bool install(
     const QStringList& certificateFingerprints,
     QString& output,
     QString& errorMessage,
-    std::function<void(const QString&)> progressCallback = nullptr
+    std::function<void(const QString&)> progressCallback = nullptr,
+    const SshAccess::Choice& access = {}
     );
 
 // Brings the Central of this program to a server where Central is installed:

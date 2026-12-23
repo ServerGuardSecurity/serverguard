@@ -1,6 +1,8 @@
 #ifndef SSHCLIENT_H
 #define SSHCLIENT_H
 
+#include "sshaccess.h"
+
 #include <libssh/libssh.h>
 
 #include <QByteArray>
@@ -23,8 +25,20 @@ struct SshPrompts
     // A problem that does not stop the operation, e.g. the key was not added.
     std::function<void(const QString& message)> warning;
 
+    // The key file did not work (problem says why): another one to try, false to
+    // give up. Not set by dialogs(): the caller has to remember the new choice.
+    std::function<bool(const QString& problem, QString& keyFile)> otherKeyFile;
+
+    // Signed in with a key, but sudo wanted the password: may the server let this
+    // user run sudo without one from now on? Not set by dialogs(), so Central is
+    // never asked about.
+    std::function<bool(const QString& user, const QString& target)> sudoWithoutPassword;
+
     // Dialogs over parent.
     static SshPrompts dialogs(QWidget* parent);
+
+    // The window for choosing a private key; empty when cancelled.
+    static QString chooseKeyFile(QWidget* parent, const QString& current);
 };
 
 // An SSH connection to Central or a managed server.
@@ -34,6 +48,9 @@ struct SshPrompts
 // accept it the password is asked for. Nothing secret is sent to a server
 // whose key is not confirmed. A password stays in memory only while the
 // connection is open (sudo may need it) and is overwritten afterwards.
+//
+// With another SshAccess::Choice only the chosen method is used: a key file is
+// never replaced with a password and the other way round.
 class SshClient
 {
 public:
@@ -43,7 +60,8 @@ public:
     SshClient(const SshClient&) = delete;
     SshClient& operator=(const SshClient&) = delete;
 
-    bool open(const QString& host, unsigned int port, const QString& user, const SshPrompts& prompts, QString& error);
+    bool open(const QString& host, unsigned int port, const QString& user, const SshPrompts& prompts, QString& error,
+              const SshAccess::Choice& access = {});
 
     // Runs a command. input is sent to its standard input, live gets the output at once.
     bool exec(const QByteArray& command, QString& output, int timeoutMs, int* exitCode, QString& error,
@@ -64,6 +82,8 @@ public:
 
 private:
     bool signInWithKey();
+    bool signInWithKeyFile(QString keyFile, QString& error);
+    bool tryKeyFile(const QString& keyFile, QString& error, bool& cancelled);
     bool signInWithPassword(QString& error);
     void offerKey();
     void forgetPassword();

@@ -1071,8 +1071,8 @@ infrastructure.</source>
             <translation>Адрес API:</translation>
         </message>
         <message>
-            <source>https://server.example.com:8443</source>
-            <translation>https://server.example.com:8443</translation>
+            <source>Optional, for example https://server.example.com:8443</source>
+            <translation>Необязательно, например https://server.example.com:8443</translation>
         </message>
         <message>
             <source>SSH username:</source>
@@ -1095,24 +1095,32 @@ infrastructure.</source>
             <translation>Порт SSH:</translation>
         </message>
         <message>
-            <source>Data center:</source>
-            <translation>Дата-центр:</translation>
+            <source>Sign in with:</source>
+            <translation>Входить с помощью:</translation>
         </message>
         <message>
-            <source>Network:</source>
-            <translation>Сеть:</translation>
+            <source>SSH key file:</source>
+            <translation>Файл SSH-ключа:</translation>
         </message>
         <message>
-            <source>Server group:</source>
-            <translation>Группа серверов:</translation>
+            <source>Private key, for example id_ed25519</source>
+            <translation>Закрытый ключ, например id_ed25519</translation>
+        </message>
+        <message>
+            <source>Browse...</source>
+            <translation>Обзор...</translation>
+        </message>
+        <message>
+            <source>Data center, network, group:</source>
+            <translation>Дата-центр, сеть, группа:</translation>
         </message>
         <message>
             <source>Description:</source>
             <translation>Описание:</translation>
         </message>
         <message>
-            <source>Required fields. SSH connectivity is tested before creation. The SSH password is requested only for the test and is not stored in Central.</source>
-            <translation>Обязательные поля. Перед созданием проверяется подключение по SSH. Пароль SSH нужен только для проверки и в Central не сохраняется.</translation>
+            <source>The name, the SSH user and the IP are required. SSH is checked before the server is created. Passwords and key passphrases are not stored; the path of the key file is remembered on this computer only.</source>
+            <translation>Обязательны имя, пользователь SSH и IP. SSH-подключение проверяется перед созданием сервера. Пароли и парольные фразы ключей не сохраняются; путь к файлу ключа запоминается только на этом компьютере.</translation>
         </message>
     </context>
     <context>
@@ -4629,12 +4637,20 @@ Enrollment token (copy once):
             <translation>Сначала создайте сеть в этом дата-центре.</translation>
         </message>
         <message>
-            <source>Fill in the server name, the SSH user and the IP%1.</source>
-            <translation>Заполните имя сервера, пользователя SSH и IP%1.</translation>
+            <source>SSH key file</source>
+            <translation>Файл SSH-ключа</translation>
         </message>
         <message>
-            <source>, and the API URL</source>
-            <translation>, а также API URL</translation>
+            <source>Password</source>
+            <translation>Пароль</translation>
+        </message>
+        <message>
+            <source>Key of this program, or a password if it is not accepted</source>
+            <translation>Ключ этой программы, а если не принят — пароль</translation>
+        </message>
+        <message>
+            <source>Fill in the server name, the SSH user and the IP.</source>
+            <translation>Заполните имя сервера, пользователя SSH и IP.</translation>
         </message>
         <message>
             <source>"%1" is not a local network address.
@@ -4645,6 +4661,10 @@ An address like 192.168.x.x, 10.x.x.x or 172.16–31.x.x is required. Add a serv
 Нужен адрес вида 192.168.x.x, 10.x.x.x или 172.16–31.x.x. Сервер из интернета добавляйте через "Добавить" → "Сервер".</translation>
         </message>
         <message>
+            <source>Choose the file of the private SSH key, or another way to sign in.</source>
+            <translation>Выберите файл закрытого SSH-ключа или другой способ входа.</translation>
+        </message>
+        <message>
             <source>Asset classification</source>
             <translation>Классификация актива</translation>
         </message>
@@ -4653,8 +4673,8 @@ An address like 192.168.x.x, 10.x.x.x or 172.16–31.x.x is required. Add a serv
             <translation>Не удалось определить выбранный тип актива.</translation>
         </message>
         <message>
-            <source>Enter SSH password for %1@%2:%3 to verify connectivity:</source>
-            <translation>Введите пароль SSH для %1@%2:%3, чтобы проверить подключение:</translation>
+            <source>You can choose a network name or type your own. This computer must reach the server over SSH, and the server itself must have access to Central. Passwords and key passphrases are not stored; the path of the key file is remembered on this computer only.</source>
+            <translation>Можно выбрать имя сети или ввести своё. Этот компьютер должен иметь доступ к серверу по SSH, а сам сервер — доступ к Central. Пароли и парольные фразы ключей не сохраняются; путь к файлу ключа запоминается только на этом компьютере.</translation>
         </message>
         <message>
             <source>Connecting to %1@%2:%3...</source>
@@ -4711,10 +4731,6 @@ An address like 192.168.x.x, 10.x.x.x or 172.16–31.x.x is required. Add a serv
         <message>
             <source>IP in the local network:</source>
             <translation>IP в локальной сети:</translation>
-        </message>
-        <message>
-            <source>You can choose a network name or type your own. This computer must reach the server over SSH, and the server itself must have access to Central. The SSH password is needed only for the check and is not stored in Central.</source>
-            <translation>Название сети можно выбрать или вписать своё. Этот компьютер должен видеть сервер по SSH, а сам сервер — иметь доступ к Central. Пароль SSH нужен только для проверки и в Central не сохраняется.</translation>
         </message>
         <message>
             <source>My servers and virtual machines</source>
@@ -6682,8 +6698,12 @@ Key number: %2</source>
             <translation>Вход по SSH</translation>
         </message>
         <message>
-            <source>SSH password for %1@%2:</source>
-            <translation>Пароль SSH для %1@%2:</translation>
+            <source>
+
+Choose another key file for this server?</source>
+            <translation>
+
+Выбрать другой файл ключа для этого сервера?</translation>
         </message>
         <message>
             <source>ServerGuard Agent Installation</source>
@@ -6738,14 +6758,6 @@ Agent uploaded, configured and started successfully.
         <message>
             <source>Central update</source>
             <translation>Обновление Central</translation>
-        </message>
-        <message>
-            <source>Central will be unavailable for about a minute, agents will send their data later.
-
-SSH password for %1@%2:</source>
-            <translation>Central будет недоступен около минуты, агенты передадут данные позже.
-
-Пароль SSH для %1@%2:</translation>
         </message>
         <message>
             <source>Connecting and uploading files to %1...
@@ -6840,12 +6852,88 @@ The private key stays on this computer, encrypted for your Windows account. On t
 Закрытый ключ остаётся на этом компьютере и зашифрован для вашей учётной записи Windows. На сервере с ним можно только выполнять команды: перенаправление портов и агента отключено. Удалить ключ можно в «Настройки &gt; SSH-ключ».</translation>
         </message>
         <message>
+            <source>The user name %1 has unusual characters.</source>
+            <translation>В имени пользователя %1 есть необычные символы.</translation>
+        </message>
+        <message>
+            <source>The sudo rules of the server still ask for a password.</source>
+            <translation>Правила sudo на сервере всё равно требуют пароль.</translation>
+        </message>
+        <message>
+            <source>sudo on %1 will ask for the password again:
+%2</source>
+            <translation>sudo на %1 снова будет спрашивать пароль:
+%2</translation>
+        </message>
+        <message>
+            <source>sudo without a password</source>
+            <translation>sudo без пароля</translation>
+        </message>
+        <message>
+            <source>The server accepted the SSH key, but sudo needs the password of the user itself.
+It can be switched off in the next window.
+
+sudo password of %1 on %2:</source>
+            <translation>Сервер принял SSH-ключ, но sudo требует пароль самого пользователя.
+Это можно отключить в следующем окне.
+
+Пароль sudo пользователя %1 на %2:</translation>
+        </message>
+        <message>
+            <source>Use only the SSH key on %1 from now on?
+
+The server will let %2 run sudo without a password, so the agent is installed and updated with the key alone.
+
+Then everyone who can sign in as %2 has full rights on this server, so keep the key safe. To take it back, delete on the server:
+/etc/sudoers.d/serverguard-%2</source>
+            <translation>Дальше использовать на %1 только SSH-ключ?
+
+Сервер разрешит пользователю %2 выполнять sudo без пароля, и агент будет устанавливаться и обновляться только по ключу.
+
+Тогда любой, кто может войти как %2, получит полные права на этом сервере, поэтому берегите ключ. Чтобы отменить, удалите на сервере файл:
+/etc/sudoers.d/serverguard-%2</translation>
+        </message>
+        <message>
+            <source>Choose a private SSH key</source>
+            <translation>Выбор закрытого SSH-ключа</translation>
+        </message>
+        <message>
+            <source>All files (*)</source>
+            <translation>Все файлы (*)</translation>
+        </message>
+        <message>
+            <source>%1 does not accept passwords. Choose to sign in with an SSH key.</source>
+            <translation>%1 не принимает пароли. Выберите вход по SSH-ключу.</translation>
+        </message>
+        <message>
             <source>
 
 The program signs in with a password instead.</source>
             <translation>
 
 Программа войдёт по паролю.</translation>
+        </message>
+        <message>
+            <source>Wrong passphrase. Passphrase of the SSH key %1:</source>
+            <translation>Неверная парольная фраза. Парольная фраза SSH-ключа %1:</translation>
+        </message>
+        <message>
+            <source>Passphrase of the SSH key %1:</source>
+            <translation>Парольная фраза SSH-ключа %1:</translation>
+        </message>
+        <message>
+            <source>%1 accepted the SSH key but also asks for another confirmation. The program cannot sign in to such servers.</source>
+            <translation>%1 принял SSH-ключ, но требует ещё одно подтверждение. На такие серверы программа войти не может.</translation>
+        </message>
+        <message>
+            <source>%1 did not accept the SSH key:
+%2
+
+Check the user name, and that the public part of this key is in ~/.ssh/authorized_keys of %3 on the server.</source>
+            <translation>%1 не принял SSH-ключ:
+%2
+
+Проверьте имя пользователя и то, что открытая часть этого ключа есть в ~/.ssh/authorized_keys пользователя %3 на сервере.</translation>
         </message>
         <message>
             <source>%1 does not accept passwords, and the SSH key of this computer is not on the server.
@@ -6912,8 +7000,76 @@ Update Central on %1@%2?</source>
             <translation>Неизвестна папка настроек программы.</translation>
         </message>
         <message>
+            <source>The saved SSH sign-in methods of the servers cannot be read:
+%1
+
+%2</source>
+            <translation>Не удалось прочитать сохранённые способы входа на серверы по SSH:
+%1
+
+%2</translation>
+        </message>
+        <message>
+            <source>The SSH key file was not found:
+%1</source>
+            <translation>Файл SSH-ключа не найден:
+%1</translation>
+        </message>
+        <message>
+            <source>This file is not a private SSH key:
+%1</source>
+            <translation>Этот файл не является закрытым SSH-ключом:
+%1</translation>
+        </message>
+        <message>
+            <source>The SSH key file cannot be read:
+%1
+
+%2</source>
+            <translation>Не удалось прочитать файл SSH-ключа:
+%1
+
+%2</translation>
+        </message>
+        <message>
+            <source>This is a PuTTY key (.ppk), the program needs the OpenSSH format:
+%1
+
+Open it in PuTTYgen, choose Conversions &gt; Export OpenSSH key and select the saved file.</source>
+            <translation>Это ключ PuTTY (.ppk), а программе нужен формат OpenSSH:
+%1
+
+Откройте его в PuTTYgen, выберите Conversions &gt; Export OpenSSH key и укажите сохранённый файл.</translation>
+        </message>
+        <message>
+            <source>This is a public key, the private one is needed:
+%1
+
+It is usually next to it, with the same name without .pub.</source>
+            <translation>Это открытый ключ, а нужен закрытый:
+%1
+
+Обычно он лежит рядом, с тем же именем без .pub.</translation>
+        </message>
+        <message>
             <source>Could not create the folder %1.</source>
             <translation>Не удалось создать папку %1.</translation>
+        </message>
+        <message>
+            <source>The SSH key is protected with a passphrase, and it was not entered.</source>
+            <translation>SSH-ключ защищён парольной фразой, а она не введена.</translation>
+        </message>
+        <message>
+            <source>The passphrase does not fit the SSH key, or the key is damaged:
+%1</source>
+            <translation>Парольная фраза не подходит к SSH-ключу, или ключ повреждён:
+%1</translation>
+        </message>
+        <message>
+            <source>The SSH key is damaged or its type is not supported:
+%1</source>
+            <translation>SSH-ключ повреждён, или его тип не поддерживается:
+%1</translation>
         </message>
         <message>
             <source>There is no SSH key on this computer yet.</source>
@@ -7082,14 +7238,96 @@ infrastructure.</source>
         </message>
     </context>
     <context>
-        <name>SshPasswordDialog</name>
+        <name>SshKeyView</name>
         <message>
-            <source>SSH connectivity test</source>
-            <translation>Проверка подключения SSH</translation>
+            <source>SSH key of this computer</source>
+            <translation>SSH-ключ этого компьютера</translation>
         </message>
         <message>
-            <source>Enter SSH password</source>
-            <translation>Введите пароль SSH</translation>
+            <source>With this key the program signs in to Central and managed servers without a password. The private key never leaves this computer and is stored encrypted for your Windows account. On a server it can only run commands: forwarding of ports and agents is switched off. If this computer may have been compromised, remove the key from your servers and create a new one.</source>
+            <translation>С этим ключом программа входит на Central и управляемые серверы без пароля. Закрытый ключ никогда не покидает этот компьютер и хранится зашифрованным для вашей учётной записи Windows. На сервере с ним можно только выполнять команды: перенаправление портов и агента отключено. Если компьютер мог быть скомпрометирован, удалите ключ с серверов и создайте новый.</translation>
+        </message>
+        <message>
+            <source>No key yet</source>
+            <translation>Ключа ещё нет</translation>
+        </message>
+        <message>
+            <source>Copy public key</source>
+            <translation>Копировать открытый ключ</translation>
+        </message>
+        <message>
+            <source>Create key</source>
+            <translation>Создать ключ</translation>
+        </message>
+        <message>
+            <source>Remove from a server...</source>
+            <translation>Удалить с сервера...</translation>
+        </message>
+        <message>
+            <source>Replace key</source>
+            <translation>Заменить ключ</translation>
+        </message>
+        <message>
+            <source>Delete from this computer</source>
+            <translation>Удалить с этого компьютера</translation>
+        </message>
+        <message>
+            <source>There is no key yet. It is created when you first agree to add it on a server, or here.</source>
+            <translation>Ключа ещё нет. Он создаётся, когда вы впервые согласитесь добавить его на сервер, или здесь.</translation>
+        </message>
+        <message>
+            <source>Ed25519, fingerprint %1</source>
+            <translation>Ed25519, отпечаток %1</translation>
+        </message>
+        <message>
+            <source>SSH key</source>
+            <translation>SSH-ключ</translation>
+        </message>
+        <message>
+            <source>Replace SSH key</source>
+            <translation>Замена SSH-ключа</translation>
+        </message>
+        <message>
+            <source>The new key has to be added on every server again: the program asks for the password once and offers to add it.
+
+The old key stays in authorized_keys of the servers until it is removed. If it may have been stolen, first remove it from your servers with "Remove from a server...".
+
+Replace the key now?</source>
+            <translation>Новый ключ нужно снова добавить на каждый сервер: программа один раз спросит пароль и предложит добавить ключ.
+
+Старый ключ остаётся в authorized_keys серверов, пока его не удалить. Если его могли украсть, сначала удалите его с серверов кнопкой «Удалить с сервера...».
+
+Заменить ключ сейчас?</translation>
+        </message>
+        <message>
+            <source>Delete SSH key</source>
+            <translation>Удаление SSH-ключа</translation>
+        </message>
+        <message>
+            <source>Delete the key from this computer? The program will sign in with passwords again. The key stays on servers where it was added until it is removed there.</source>
+            <translation>Удалить ключ с этого компьютера? Программа снова будет входить по паролю. На серверах, куда ключ был добавлен, он останется, пока его там не удалить.</translation>
+        </message>
+        <message>
+            <source>Remove SSH key from a server</source>
+            <translation>Удаление SSH-ключа с сервера</translation>
+        </message>
+        <message>
+            <source>Server as user@host or user@host:port:</source>
+            <translation>Сервер в виде пользователь@адрес или пользователь@адрес:порт:</translation>
+        </message>
+        <message>
+            <source>Write the server as user@host or user@host:port.</source>
+            <translation>Укажите сервер в виде пользователь@адрес или пользователь@адрес:порт.</translation>
+        </message>
+        <message>
+            <source>The key of this computer was removed from authorized_keys of %1. The next connection to this server asks for the password.</source>
+            <translation>Ключ этого компьютера удалён из authorized_keys на %1. При следующем подключении к этому серверу программа спросит пароль.</translation>
+        </message>
+        <message>
+            <source>The key was not removed:
+%1</source>
+            <translation>Ключ не удалён:
+%1</translation>
         </message>
     </context>
     <context>
@@ -7151,99 +7389,6 @@ under control.</source>
         <message>
             <source>ServerGuard Central Security System</source>
             <translation>Система безопасности ServerGuard Central</translation>
-        </message>
-    </context>
-    <context>
-        <name>SshKeyView</name>
-        <message>
-            <source>SSH key of this computer</source>
-            <translation>SSH-ключ этого компьютера</translation>
-        </message>
-        <message>
-            <source>With this key the program signs in to Central and managed servers without a password. The private key never leaves this computer and is stored encrypted for your Windows account. On a server it can only run commands: forwarding of ports and agents is switched off. If this computer may have been compromised, remove the key from your servers and create a new one.</source>
-            <translation>С этим ключом программа входит на Central и управляемые серверы без пароля. Закрытый ключ никогда не покидает этот компьютер и хранится зашифрованным для вашей учётной записи Windows. На сервере с ним можно только выполнять команды: перенаправление портов и агента отключено. Если компьютер мог быть скомпрометирован, удалите ключ с серверов и создайте новый.</translation>
-        </message>
-        <message>
-            <source>No key yet</source>
-            <translation>Ключа ещё нет</translation>
-        </message>
-        <message>
-            <source>Copy public key</source>
-            <translation>Копировать открытый ключ</translation>
-        </message>
-        <message>
-            <source>Create key</source>
-            <translation>Создать ключ</translation>
-        </message>
-        <message>
-            <source>Remove from a server...</source>
-            <translation>Удалить с сервера...</translation>
-        </message>
-        <message>
-            <source>Replace key</source>
-            <translation>Заменить ключ</translation>
-        </message>
-        <message>
-            <source>Delete from this computer</source>
-            <translation>Удалить с этого компьютера</translation>
-        </message>
-        <message>
-            <source>There is no key yet. It is created when you first agree to add it on a server, or here.</source>
-            <translation>Ключа ещё нет. Он создаётся, когда вы впервые согласитесь добавить его на сервер, или здесь.</translation>
-        </message>
-        <message>
-            <source>Ed25519, fingerprint %1</source>
-            <translation>Ed25519, отпечаток %1</translation>
-        </message>
-        <message>
-            <source>SSH key</source>
-            <translation>SSH-ключ</translation>
-        </message>
-        <message>
-            <source>Replace SSH key</source>
-            <translation>Замена SSH-ключа</translation>
-        </message>
-        <message>
-            <source>The new key has to be added on every server again: the program asks for the password once and offers to add it.
-
-The old key stays in authorized_keys of the servers until it is removed. If it may have been stolen, first remove it from your servers with &quot;Remove from a server...&quot;.
-
-Replace the key now?</source>
-            <translation>Новый ключ нужно снова добавить на каждый сервер: программа один раз спросит пароль и предложит добавить ключ.
-
-Старый ключ остаётся в authorized_keys серверов, пока его не удалить. Если его могли украсть, сначала удалите его с серверов кнопкой «Удалить с сервера...».
-
-Заменить ключ сейчас?</translation>
-        </message>
-        <message>
-            <source>Delete SSH key</source>
-            <translation>Удаление SSH-ключа</translation>
-        </message>
-        <message>
-            <source>Delete the key from this computer? The program will sign in with passwords again. The key stays on servers where it was added until it is removed there.</source>
-            <translation>Удалить ключ с этого компьютера? Программа снова будет входить по паролю. На серверах, куда ключ был добавлен, он останется, пока его там не удалить.</translation>
-        </message>
-        <message>
-            <source>Remove SSH key from a server</source>
-            <translation>Удаление SSH-ключа с сервера</translation>
-        </message>
-        <message>
-            <source>Server as user@host or user@host:port:</source>
-            <translation>Сервер в виде пользователь@адрес или пользователь@адрес:порт:</translation>
-        </message>
-        <message>
-            <source>Write the server as user@host or user@host:port.</source>
-            <translation>Укажите сервер в виде пользователь@адрес или пользователь@адрес:порт.</translation>
-        </message>
-        <message>
-            <source>The key of this computer was removed from authorized_keys of %1. The next connection to this server asks for the password.</source>
-            <translation>Ключ этого компьютера удалён из authorized_keys на %1. При следующем подключении к этому серверу программа спросит пароль.</translation>
-        </message>
-        <message>
-            <source>The key was not removed:
-%1</source>
-            <translation>Ключ не удалён:
-%1</translation>
         </message>
     </context>
 </TS>
