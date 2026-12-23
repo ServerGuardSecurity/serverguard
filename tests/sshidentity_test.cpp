@@ -6,6 +6,7 @@
 //
 //   cmake -DSERVERGUARD_TESTS=ON ... && sshidentity_test
 
+#include "common/sshaccess.h"
 #include "common/sshidentity.h"
 
 #include <QDir>
@@ -245,6 +246,152 @@ private slots:
         const QString output = run(home.path(), SshIdentity::revokeCommand(identity().publicKey), &exitCode);
         QCOMPARE(exitCode, 0);
         QVERIFY(output.contains(QLatin1String(SshIdentity::KeyRemovedMarker)));
+    }
+
+    // ---- SshAccess: the way to sign in, for every server ----
+
+    void everyServerKeepsItsOwnAccess()
+    {
+        using SshAccess::Method;
+        const QString path = directory_.filePath(QStringLiteral("access/ssh_access.dat"));
+        const QString host = QStringLiteral("Server.example");
+        const QString root = QStringLiteral("root");
+        const QString key = QStringLiteral("D:/keys/\u043a\u043b\u044e\u0447");
+        QString error;
+        SshAccess::Choice choice;
+
+        QVERIFY(SshAccess::load(host, 22, root, choice, error, path));  // no file yet
+        QCOMPARE(choice.method, Method::Automatic);
+
+        QVERIFY2(SshAccess::save(host, 22, root, {Method::KeyFile, key}, error, path), qPrintable(error));
+        QVERIFY2(SshAccess::save(host, 2222, root, {Method::Password, {}}, error, path), qPrintable(error));
+
+        QVERIFY(SshAccess::load(host.toLower(), 22, root, choice, error, path));
+        QCOMPARE(choice.method, Method::KeyFile);
+        QCOMPARE(choice.keyFile, key);
+        QVERIFY(SshAccess::load(host, 2222, root, choice, error, path));
+        QCOMPARE(choice.method, Method::Password);
+        QVERIFY(SshAccess::load(host, 22, QStringLiteral("admin"), choice, error, path));
+        QCOMPARE(choice.method, Method::Automatic);
+
+        QVERIFY(SshAccess::save(host, 22, root, {}, error, path));
+        QVERIFY(SshAccess::load(host, 22, root, choice, error, path));
+        QCOMPARE(choice.method, Method::Automatic);
+    }
+
+    void sudoRuleIsPlacedOnlyAfterItsCheck()
+    {
+        if (shell().isEmpty())
+            QSKIP("No POSIX shell was found");
+        for (const char* bad : {"", "a b", "a.b", "-a", "a;id", "a\n", "a'b", "$(id)"})
+            QVERIFY2(SshAccess::allowSudoCommand(QString::fromLatin1(bad)).isEmpty(), bad);
+
+        QTemporaryDir home;
+        const QString user = QStringLiteral("deploy");
+        const QString rule = home.filePath(QStringLiteral("serverguard-deploy"));
+        // The folder of sudo is replaced with a temporary one, visudo with its answer.
+        const auto change = [&](QByteArray command, const char* visudo)
+        {
+            [&] { QVERIFY(!command.isEmpty() && !command.contains('\'')); }();
+            command.replace("/etc/sudoers.d", "$HOME");
+            int exitCode = -1;
+            run(home.path(), QByteArray("visudo() { ") + visudo + "; }; " + command, &exitCode);
+            return exitCode;
+        };
+
+        QVERIFY(change(SshAccess::allowSudoCommand(user), "return 1") != 0);
+        QVERIFY(QDir(home.path()).entryList(QDir::Files | QDir::Hidden).isEmpty());
+
+        QCOMPARE(change(SshAccess::allowSudoCommand(user), "return 0"), 0);
+        QCOMPARE(QDir(home.path()).entryList(QDir::Files | QDir::Hidden).size(), 1);
+        QFile file(rule);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("deploy ALL=(root) NOPASSWD: ALL\n"));
+        file.close();
+
+        QFile::setPermissions(rule, QFile::ReadOwner | QFile::WriteOwner);
+        QCOMPARE(change(SshAccess::forbidSudoCommand(user), "return 0"), 0);
+        QVERIFY(!QFile::exists(rule));
+    }
+
+    void otherFilesAreNotTakenForAKey_data()
+    {
+        QTest::addColumn<QByteArray>("content");
+        QTest::newRow("public") << QByteArray("ssh-ed25519 AAAA me@pc\n");
+        QTest::newRow("putty") << QByteArray("PuTTY-User-Key-File-3: ssh-ed25519\r\nEncryption: none\r\n");
+        QTest::newRow("text") << QByteArray("hello");
+        QTest::newRow("empty") << QByteArray();
+    }
+
+    void otherFilesAreNotTakenForAKey()
+    {
+        QFETCH(QByteArray, content);
+        const QString path = directory_.filePath(QStringLiteral("not_a_key"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write(content);
+        file.close();
+        QString error;
+        QVERIFY(!SshAccess::checkKeyFile(path, error));
+        QVERIFY(!error.isEmpty());
+        QVERIFY(!SshAccess::checkKeyFile(directory_.filePath(QStringLiteral("missing")), error));
+        QVERIFY(!SshAccess::checkKeyFile(directory_.path(), error));
+    }
+
+    void keyFilesOfOpenSshAreRead_data()
+    {
+        QTest::addColumn<QStringList>("options");
+        QTest::addColumn<QString>("passphrase");
+        const QString secret = QStringLiteral("correct horse");
+        QTest::newRow("ed25519") << QStringList{"-t", "ed25519"} << QString();
+        QTest::newRow("ed25519 passphrase") << QStringList{"-t", "ed25519"} << secret;
+        QTest::newRow("rsa pem") << QStringList{"-t", "rsa", "-b", "2048", "-m", "PEM"} << QString();
+        QTest::newRow("rsa pem passphrase") << QStringList{"-t", "rsa", "-b", "2048", "-m", "PEM"} << secret;
+        QTest::newRow("ecdsa pkcs8 passphrase") << QStringList{"-t", "ecdsa", "-m", "PKCS8"} << secret;
+    }
+
+    void keyFilesOfOpenSshAreRead()
+    {
+        QFETCH(QStringList, options);
+        QFETCH(QString, passphrase);
+        QString keygen = QStandardPaths::findExecutable(QStringLiteral("ssh-keygen"));
+        if (keygen.isEmpty() && QFile::exists(QStringLiteral("C:/Program Files/Git/usr/bin/ssh-keygen.exe")))
+            keygen = QStringLiteral("C:/Program Files/Git/usr/bin/ssh-keygen.exe");
+        if (keygen.isEmpty())
+            QSKIP("ssh-keygen was not found");
+
+        const QString made = directory_.filePath(QStringLiteral("made"));
+        QFile::remove(made);
+        QFile::remove(made + QStringLiteral(".pub"));
+        QCOMPARE(QProcess::execute(keygen, options + QStringList{"-q", "-N", passphrase, "-f", made}), 0);
+        // A folder with Cyrillic letters, as in the home folder of many people.
+        const QString folder = directory_.filePath(QStringLiteral("\u043a\u043b\u044e\u0447\u0438"));
+        QVERIFY(QDir().mkpath(folder));
+        const QString path = folder + QStringLiteral("/id");
+        QFile::remove(path);
+        QVERIFY(QFile::rename(made, path));
+
+        QString error;
+        QVERIFY2(SshAccess::checkKeyFile(path, error), qPrintable(error));
+
+        // The first answer is wrong: the question is asked again.
+        int asked = 0;
+        SshIdentity::Key key;
+        const auto ask = [&](bool wrongBefore, QString& typed)
+        {
+            [&] { QCOMPARE(wrongBefore, asked > 0); }();
+            typed = asked++ == 0 ? QStringLiteral("wrong") : passphrase;
+            return true;
+        };
+        QVERIFY2(SshAccess::loadKeyFile(path, ask, key, error), qPrintable(error));
+        QVERIFY(ssh_key_is_private(key.get()));
+        QCOMPARE(asked, passphrase.isEmpty() ? 0 : 2);
+
+        if (!passphrase.isEmpty())
+        {
+            QVERIFY(!SshAccess::loadKeyFile(path, [](bool, QString&) { return false; }, key, error));
+            QVERIFY(!key);
+        }
     }
 };
 

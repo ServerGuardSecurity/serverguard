@@ -400,6 +400,46 @@ void MainWindow::onInstallAgentRequested(
     if (user.isEmpty())
         user = "root";
 
+    // How this server was added: with a key file or with a password.
+    SshAccess::Choice access;
+    QString accessError;
+    if (!SshAccess::load(host, managementPort, user, access, accessError))
+    {
+        QMessageBox::warning(this, QObject::tr("Agent installation"), accessError);
+        return;
+    }
+
+    SshPrompts prompts = SshPrompts::dialogs(this);
+    prompts.otherKeyFile = [this, host, managementPort, user](const QString& problem, QString& keyFile)
+    {
+        if (QMessageBox::question(this, QObject::tr("SSH key"),
+                                  problem + QObject::tr("\n\nChoose another key file for this server?"),
+                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes)
+            != QMessageBox::Yes)
+            return false;
+        const QString chosen = SshPrompts::chooseKeyFile(this, keyFile);
+        if (chosen.isEmpty())
+            return false;
+        keyFile = chosen;
+        QString error;
+        if (!SshAccess::save(host, managementPort, user, {SshAccess::Method::KeyFile, chosen}, error))
+            QMessageBox::warning(this, QObject::tr("SSH key"), error);
+        return true;
+    };
+
+    prompts.sudoWithoutPassword = [this](const QString& sudoUser, const QString& target)
+    {
+        return QMessageBox::question(
+                   this, QObject::tr("sudo without a password"),
+                   QObject::tr("Use only the SSH key on %1 from now on?\n\nThe server will let %2 run sudo without a "
+                               "password, so the agent is installed and updated with the key alone.\n\nThen everyone who "
+                               "can sign in as %2 has full rights on this server, so keep the key safe. To take it back, "
+                               "delete on the server:\n/etc/sudoers.d/serverguard-%2")
+                       .arg(target, sudoUser),
+                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+               == QMessageBox::Yes;
+    };
+
     const Busy busy(this);
     QPointer<ConsoleWindow> console = new ConsoleWindow(this);
     console->setAttribute(Qt::WA_DeleteOnClose);
@@ -417,14 +457,15 @@ void MainWindow::onInstallAgentRequested(
     QString error;
 
     const bool installed = InstallAgent::install(
-        host, managementPort, user, SshPrompts::dialogs(this), enrollmentToken, apiBaseUrl,
+        host, managementPort, user, prompts, enrollmentToken, apiBaseUrl,
         ServerGuardNet::trustedFingerprints(trustedFingerprints), output, error,
         [console](const QString& message)
         {
             if (console)
                 console->appendOutput(message + "\n");
             QCoreApplication::processEvents();
-        });
+        },
+        access);
 
     if (!console)
         return;
@@ -442,10 +483,10 @@ void MainWindow::onInstallAgentRequested(
 }
 
 bool MainWindow::testSshConnection(const QString& host, unsigned int port, const QString& user,
-                                   QString& errorMessage)
+                                   const SshAccess::Choice& access, QString& errorMessage)
 {
     SshClient ssh;
-    if (!ssh.open(host, port, user, SshPrompts::dialogs(this), errorMessage))
+    if (!ssh.open(host, port, user, SshPrompts::dialogs(this), errorMessage, access))
         return false;
 
     QString output;

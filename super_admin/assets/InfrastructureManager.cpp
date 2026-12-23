@@ -1,6 +1,7 @@
 #include "InfrastructureManager.h"
 #include "common/apiclient.h"
 #include "common/authsession.h"
+#include "common/sshclient.h"
 #include "super_admin/operations/protectedoperationdialog.h"
 #include "super_admin/window/mainwindow.h"
 #include "ui_DataCenterDialog.h"
@@ -17,6 +18,7 @@
 #include <QContextMenuEvent>
 #include <QCoreApplication>
 #include <QDialog>
+#include <QDir>
 #include <QEvent>
 #include <QHash>
 #include <QHostAddress>
@@ -24,6 +26,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLayout>
 #include <QMenu>
 #include <QMessageBox>
 #include <QObject>
@@ -578,74 +581,110 @@ QJsonObject InfrastructureManager::askServer(const QString& title,const std::fun
     connect(ui.profileBox,QOverload<int>::of(&QComboBox::currentIndexChanged),&d,[&ui](int){ui.profileInfo->setText(profileDescription(ui.profileBox->currentData().toString()));});
     populateTypes();
     updateProfile();
-    if(d.exec()!=QDialog::Accepted||ui.typeBox->currentIndex()<0||ui.profileBox->currentIndex()<0)return {};
-    if(txt(ui.nameEdit).isEmpty()||txt(ui.sshUserEdit).isEmpty()||txt(ui.publicIpEdit).isEmpty()||(!local&&txt(ui.apiUrlEdit).isEmpty()))
+    ui.accessBox->addItem(QObject::tr("SSH key file"),static_cast<int>(SshAccess::Method::KeyFile));
+    ui.accessBox->addItem(QObject::tr("Password"),static_cast<int>(SshAccess::Method::Password));
+    ui.accessBox->addItem(QObject::tr("Key of this program, or a password if it is not accepted"),static_cast<int>(SshAccess::Method::Automatic));
+    auto method=[&ui](){return static_cast<SshAccess::Method>(ui.accessBox->currentData().toInt());};
+    connect(ui.accessBox,QOverload<int>::of(&QComboBox::currentIndexChanged),&d,[&ui,&d,method](int)
+            {
+                ui.formLayout->setRowVisible(ui.keyFileLabel,method()==SshAccess::Method::KeyFile);
+                d.layout()->activate();
+                d.resize(d.width(),d.layout()->totalHeightForWidth(d.width()));
+            });
+    connect(ui.keyFileButton,&QPushButton::clicked,&d,[&ui,&d]()
+            {
+                const QString chosen=SshPrompts::chooseKeyFile(&d,txt(ui.keyFileEdit));
+                if(!chosen.isEmpty())ui.keyFileEdit->setText(QDir::toNativeSeparators(chosen));
+            });
+    // After a mistake the window opens again with everything that was typed.
+    for(;;)
     {
-        QMessageBox::warning(m_window,title,QObject::tr("Fill in the server name, the SSH user and the IP%1.").arg(local?QString():QObject::tr(
-                                        ", and the API URL")));
-        return {};
+        if(d.exec()!=QDialog::Accepted||ui.typeBox->currentIndex()<0||ui.profileBox->currentIndex()<0)return {};
+        if(txt(ui.nameEdit).isEmpty()||txt(ui.sshUserEdit).isEmpty()||txt(ui.publicIpEdit).isEmpty())
+        {
+            QMessageBox::warning(m_window,title,QObject::tr("Fill in the server name, the SSH user and the IP."));
+            continue;
+        }
+        if(local&&!isLocalAddress(txt(ui.publicIpEdit)))
+        {
+            QMessageBox::warning(m_window,title,QObject::tr(
+                                            "\"%1\" is not a local network address.\n\nAn address like 192.168.x.x, 10.x.x.x or "
+                                            "172.16–31.x.x is required. Add a server from the internet with \"Add\" → \"Server\".").arg(txt(ui.publicIpEdit)));
+            continue;
+        }
+        SshAccess::Choice access{method(),QString()};
+        if(access.method==SshAccess::Method::KeyFile)
+        {
+            // "Copy as path" in Windows Explorer adds quotes.
+            access.keyFile=QDir::fromNativeSeparators(txt(ui.keyFileEdit).remove('"'));
+            QString keyError;
+            if(access.keyFile.isEmpty())keyError=QObject::tr("Choose the file of the private SSH key, or another way to sign in.");
+            if(!keyError.isEmpty()||!SshAccess::checkKeyFile(access.keyFile,keyError))
+            {
+                QMessageBox::warning(m_window,title,keyError);
+                continue;
+            }
+        }
+        const QString selectedType=ui.typeBox->currentData().toString();
+        const QString selectedProfile=ui.profileBox->currentData().toString();
+        const AssetRow *asset=findAsset(selectedType);
+        if(!asset)
+        {
+            QMessageBox::critical(m_window,QObject::tr("Asset classification"),QObject::tr("Selected asset type could not be resolved."));
+            return {};
+        }
+        const QString host=txt(ui.publicIpEdit);
+        const QString user=txt(ui.sshUserEdit);
+        const unsigned int sshPort=static_cast<unsigned int>(ui.portSpin->value());
+        // Signs in the chosen way only.
+        QString sshError;
+        bool sshOk=false;
+        {
+            QDialog busy(m_window);
+            Ui::SshBusyDialog bui;
+            bui.setupUi(&busy);
+            bui.statusLabel->setText(QObject::tr("Connecting to %1@%2:%3...").arg(user,host).arg(sshPort));
+            busy.show();
+            QCoreApplication::processEvents();
+            sshOk=m_window->testSshConnection(host,sshPort,user,access,sshError);
+            busy.close();
+        }
+        if(!sshOk)
+        {
+            QMessageBox::critical(m_window,QObject::tr("SSH test failed"),QObject::tr("Could not connect to %1@%2:%3.\n\n%4").arg(user,host).arg(sshPort).arg(sshError));
+            continue;
+        }
+        // The agent is installed later with the same key.
+        QString saveError;
+        if(!SshAccess::save(host,sshPort,user,access,saveError))QMessageBox::warning(m_window,title,saveError);
+        const QString assetCategory=QString::fromLatin1(asset->category);
+        const QString assetTypeName=QString::fromUtf8(asset->typeName);
+        const QString legacyServerType=QString::fromLatin1(asset->legacyServerType);
+        QJsonObject metadata;
+        metadata.insert("asset_category",assetCategory);
+        metadata.insert("asset_category_name",QString::fromUtf8(asset->categoryName));
+        metadata.insert("asset_type",selectedType);
+        metadata.insert("asset_type_name",assetTypeName);
+        metadata.insert("agent_profile",selectedProfile);
+        metadata.insert("classification_version",1);
+        QJsonObject payload;
+        payload.insert("name",txt(ui.nameEdit));
+        payload.insert("hostname",txt(ui.hostnameEdit));
+        // Central needs some address: without an API it is the SSH one.
+        const QString apiUrl=local?QString():txt(ui.apiUrlEdit);
+        payload.insert("management_url",apiUrl.isEmpty()?"ssh://%1:%2"_s.arg(host).arg(sshPort):apiUrl);
+        payload.insert("management_username",user);
+        payload.insert("management_ip",QString());
+        payload.insert("public_ip",host);
+        payload.insert("management_port",ui.portSpin->value());
+        payload.insert("description",txt(ui.descriptionEdit));
+        payload.insert("server_type",legacyServerType);
+        payload.insert("metadata",metadata);
+        payload.insert("asset_category",assetCategory);
+        payload.insert("asset_type",selectedType);
+        payload.insert("agent_profile",selectedProfile);
+        return payload;
     }
-    if(local&&!isLocalAddress(txt(ui.publicIpEdit)))
-    {
-        QMessageBox::warning(m_window,title,QObject::tr(
-                                        "\"%1\" is not a local network address.\n\nAn address like 192.168.x.x, 10.x.x.x or "
-                                        "172.16–31.x.x is required. Add a server from the internet with \"Add\" → \"Server\".").arg(txt(ui.publicIpEdit)));
-        return {};
-    }
-    const QString selectedType=ui.typeBox->currentData().toString();
-    const QString selectedProfile=ui.profileBox->currentData().toString();
-    const AssetRow *asset=findAsset(selectedType);
-    if(!asset)
-    {
-        QMessageBox::critical(m_window,QObject::tr("Asset classification"),QObject::tr("Selected asset type could not be resolved."));
-        return {};
-    }
-    const QString host=txt(ui.publicIpEdit);
-    const QString user=txt(ui.sshUserEdit);
-    const unsigned int sshPort=static_cast<unsigned int>(ui.portSpin->value());
-    // Signs in with the SSH key of this computer; asks for the password only if the server needs it.
-    QString sshError;
-    bool sshOk=false;
-    {
-        QDialog busy(m_window);
-        Ui::SshBusyDialog bui;
-        bui.setupUi(&busy);
-        bui.statusLabel->setText(QObject::tr("Connecting to %1@%2:%3...").arg(user,host).arg(sshPort));
-        busy.show();
-        QCoreApplication::processEvents();
-        sshOk=m_window->testSshConnection(host,sshPort,user,sshError);
-        busy.close();
-    }
-    if(!sshOk)
-    {
-        QMessageBox::critical(m_window,QObject::tr("SSH test failed"),QObject::tr("Could not connect to %1@%2:%3.\n\n%4").arg(user,host).arg(sshPort).arg(sshError));
-        return {};
-    }
-    const QString assetCategory=QString::fromLatin1(asset->category);
-    const QString assetTypeName=QString::fromUtf8(asset->typeName);
-    const QString legacyServerType=QString::fromLatin1(asset->legacyServerType);
-    QJsonObject metadata;
-    metadata.insert("asset_category",assetCategory);
-    metadata.insert("asset_category_name",QString::fromUtf8(asset->categoryName));
-    metadata.insert("asset_type",selectedType);
-    metadata.insert("asset_type_name",assetTypeName);
-    metadata.insert("agent_profile",selectedProfile);
-    metadata.insert("classification_version",1);
-    QJsonObject payload;
-    payload.insert("name",txt(ui.nameEdit));
-    payload.insert("hostname",txt(ui.hostnameEdit));
-    payload.insert("management_url",local?"ssh://%1:%2"_s.arg(host).arg(sshPort):txt(ui.apiUrlEdit));
-    payload.insert("management_username",user);
-    payload.insert("management_ip",QString());
-    payload.insert("public_ip",host);
-    payload.insert("management_port",ui.portSpin->value());
-    payload.insert("description",txt(ui.descriptionEdit));
-    payload.insert("server_type",legacyServerType);
-    payload.insert("metadata",metadata);
-    payload.insert("asset_category",assetCategory);
-    payload.insert("asset_type",selectedType);
-    payload.insert("agent_profile",selectedProfile);
-    return payload;
 }
 void InfrastructureManager::createManagedServer()
 {
@@ -710,7 +749,7 @@ void InfrastructureManager::createLocalServer()
                     const QJsonObject payload=askServer(title,[&](Ui::ManagedServerDialog& ui)
                                                         {
                                                             auto *form=ui.formLayout;
-                                                            for(QWidget *w:{ui.apiUrlLabel,ui.centerTitleLabel,ui.networkTitleLabel,ui.groupTitleLabel})form->setRowVisible(w,false);
+                                                            for(QWidget *w:{ui.apiUrlLabel,ui.centerTitleLabel})form->setRowVisible(w,false);
                                                             auto *box=new QComboBox(ui.nameEdit->parentWidget());
                                                             box->setEditable(true);
                                                             for(const QJsonValue& v:c["networks"_s].toArray())
@@ -734,8 +773,8 @@ void InfrastructureManager::createLocalServer()
                                                             ui.publicIpEdit->setPlaceholderText("192.168.1.50"_s);
                                                             ui.noteLabel->setText(QObject::tr(
                                         "You can choose a network name or type your own. This computer must reach the server over "
-                                        "SSH, and the server itself must have access to Central. The SSH password is needed only for "
-                                        "the check and is not stored in Central."));
+                                        "SSH, and the server itself must have access to Central. Passwords and key passphrases are "
+                                        "not stored; the path of the key file is remembered on this computer only."));
                                                         },true);
                     if(payload.isEmpty())return;
                     networkName=networkName.trimmed();

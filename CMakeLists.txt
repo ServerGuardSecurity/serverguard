@@ -266,6 +266,8 @@ qt_add_executable(Server WIN32
     common/sshchannel.h
     common/sshclient.cpp
     common/sshclient.h
+    common/sshaccess.cpp
+    common/sshaccess.h
     common/sshidentity.cpp
     common/sshidentity.h
     common/sshkeyview.cpp
@@ -370,6 +372,7 @@ if(SERVERGUARD_TESTS)
     find_package(Qt6 6.12 REQUIRED COMPONENTS Test)
     qt_add_executable(sshidentity_test
         tests/sshidentity_test.cpp
+        common/sshaccess.cpp common/sshaccess.h
         common/sshidentity.cpp common/sshidentity.h
         common/secureconfig.cpp common/secureconfig.h)
     set_target_properties(sshidentity_test PROPERTIES WIN32_EXECUTABLE OFF)
