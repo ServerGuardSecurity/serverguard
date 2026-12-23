@@ -1,5 +1,6 @@
 #include "serverdetaildialog.h"
 #include "agentcontrolpanel.h"
+#include "portsview.h"
 #include "super_admin/overview/servergaugewidgets.h"
 
 #include <QColor>
@@ -12,6 +13,8 @@
 #include <QMessageBox>
 #include <QObject>
 #include <QPushButton>
+#include <QScreen>
+#include <QScrollArea>
 #include <QTabWidget>
 #include <QTimeZone>
 #include <QTimer>
@@ -76,8 +79,9 @@ ServerDetailDialog::ServerDetailDialog(
 {
     setAttribute(Qt::WA_DeleteOnClose);
     setWindowTitle(QObject::tr("Server • %1").arg(m_serverName));
-    resize(900, 760);
-    setMinimumSize(800, 720);
+    // The title bar must fit too on a screen of 768 pixels.
+    resize(900, qMin(760, screen()->availableSize().height() - 40));
+    setMinimumSize(800, 640);
 
     setupUi();
 
@@ -197,12 +201,24 @@ void ServerDetailDialog::setupUi()
     auto *overviewLayout = new QVBoxLayout(overview);
     overviewLayout->setSpacing(16);
     overviewLayout->setContentsMargins(0, 16, 0, 0);
-    tabs->addTab(overview, QObject::tr("Overview"));
+
+    // On a low screen this tab is scrolled.
+    auto *scroll = new QScrollArea(tabs);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    overview->setObjectName(QStringLiteral("overviewTab"));
+    scroll->setStyleSheet(QStringLiteral("QScrollArea, QWidget#overviewTab { background: transparent; }"));
+    scroll->setWidget(overview);
+    tabs->addTab(scroll, QObject::tr("Overview"));
 
     tabs->addTab(
         new AgentControlPanel(m_apiBaseUrl, m_trustedFingerprints,
                               m_publicId, tabs),
         QObject::tr("Agent control"));
+
+    tabs->addTab(
+        new PortsView(m_apiBaseUrl, m_trustedFingerprints, m_publicId, tabs),
+        QObject::tr("Ports"));
 
     // Gauges
     auto *gaugesLayout = new QHBoxLayout();

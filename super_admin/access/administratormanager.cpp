@@ -192,7 +192,7 @@ QTreeWidgetItem* addNode(
     return item;
 }
 
-// Контейнер без чекбокса.
+
 QTreeWidgetItem* addContainer(
     QTreeWidget* tree,
     const QString& caption)

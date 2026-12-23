@@ -8,8 +8,9 @@
 
 #include <functional>
 
-// How the program signs in to a managed server: chosen when the server is
-// added and remembered on this computer, separately for every server.
+// How the program signs in to a managed server or to Central: chosen when the
+// server is added or Central is updated, and remembered on this computer,
+// separately for every server.
 //
 // Only the method and the path of the key file are kept, encrypted like the
 // other settings (SecureConfig). The key is read from its file every time;
@@ -38,6 +39,16 @@ bool load(const QString& host, unsigned int port, const QString& user, Choice& c
           const QString& path = defaultPath());
 bool save(const QString& host, unsigned int port, const QString& user, const Choice& choice, QString& error,
           const QString& path = defaultPath());
+
+// Who the program signs in as on Central: unlike for a managed server, Central
+// does not tell it. Nothing changes when nothing is remembered for this host.
+struct Account
+{
+    QString user;
+    unsigned int port = 22;
+};
+bool loadAccount(const QString& host, Account& account, QString& error, const QString& path = defaultPath());
+bool saveAccount(const QString& host, const Account& account, QString& error, const QString& path = defaultPath());
 
 // Asks for the passphrase of a key; false when the person cancelled.
 using AskPassphrase = std::function<bool(bool wrongBefore, QString& passphrase)>;

@@ -104,6 +104,7 @@ class SecurityEventsApiTest(unittest.TestCase):
     def setUp(self):
         with self.connect() as conn:
             conn.execute("DELETE FROM security_events")
+            conn.execute("DELETE FROM server_telemetry_latest")
             conn.execute("UPDATE server_agents SET metadata='{}', configuration_version=1, last_heartbeat_at=NULL")
 
     def send(self, *events, token=TOKENS["one"]):
@@ -303,6 +304,87 @@ class SecurityEventsApiTest(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertNotIn("configuration", response.json())
+
+    def send_ports(self, token=TOKENS["one"], **changes):
+        port = {"protocol": "tcp", "port": 22, "addresses": ["0.0.0.0", "::"], "exposure": "all", "user": "root"}
+        port |= {"path": "/usr/sbin/sshd\x00", "risks": ["shell"], **changes}
+        body = {"collected_at": 1_700_000_000.5, "interval": 15, "count": 1, "totals": {"tcp": 1}, "ports": [port]}
+        return self.client.post("/api/v1/agents/ports", json=body, headers={"Authorization": f"Bearer {token}"})
+
+    def ports(self, user="boss", server="one"):
+        url = f"/api/v1/infrastructure/servers/{self.public_ids[server]}/ports"
+        return self.client.get(url, headers={"Authorization": str(self.users[user])})
+
+    def test_ports_are_stored_and_survive_telemetry(self):
+        self.assertEqual(self.ports().json()["status"], "offline")
+        self.heartbeat(1, security=True)
+        self.assertEqual(self.ports().json()["status"], "unsupported")
+        self.heartbeat(1, security=True, security__ports=True)
+        self.assertEqual((self.ports().json()["status"], self.ports().json()["snapshot"]), ("waiting", None))
+        self.assertEqual(self.send_ports().status_code, 200)
+        self.assertEqual(self.send_ports(port=2222).status_code, 200)
+        telemetry = self.client.post(
+            "/api/v1/agents/telemetry", json={"hostname": "h"}, headers={"Authorization": f"Bearer {TOKENS['one']}"}
+        )
+        self.assertEqual(telemetry.status_code, 200)
+        body = self.ports().json()
+        [port] = body["snapshot"]["ports"]
+        self.assertEqual((body["status"], port["port"], port["path"]), ("ok", 2222, "/usr/sbin/sshd"))
+        self.assertEqual(self.ports(server="two").json()["snapshot"], None)
+
+        self.heartbeat(1, security=False, security__ports=True)
+        self.assertEqual(self.ports().json()["status"], "disabled")
+        self.heartbeat(1, security=True, security__ports=True)
+        with self.connect() as conn:
+            conn.execute("""UPDATE server_telemetry_latest
+                            SET network=jsonb_set(network, '{ports,received_at}', '1700000000')""")
+        self.assertEqual(self.ports().json()["status"], "stale")
+
+    def test_ports_access(self):
+        self.assertEqual(self.send_ports(token="c" * 48).status_code, 401)
+        for changes in ({"port": 70000}, {"path": "x" * 600}, {"risks": ["<b>"]}, {"addresses": ["1.1.1.1"] * 17}):
+            self.assertEqual(self.send_ports(**changes).status_code, 422, changes)
+        url = f"/api/v1/infrastructure/servers/{self.public_ids['one']}/ports"
+        self.assertEqual(self.client.get(url).status_code, 401)
+        self.assertEqual(self.ports("norole").status_code, 403)
+        self.assertEqual(self.ports("limited").status_code, 403)  # a viewer, although the server is granted
+        with self.connect() as conn:
+            conn.execute(
+                "UPDATE user_roles SET role_id=(SELECT id FROM roles WHERE LOWER(code)='operator') WHERE user_id=%s",
+                (self.users["limited"],),
+            )
+        try:
+            self.assertEqual(self.ports("limited").status_code, 200)
+            self.assertEqual(self.ports("limited", "two").status_code, 403)
+        finally:
+            with self.connect() as conn:
+                conn.execute(
+                    "UPDATE user_roles SET role_id=(SELECT id FROM roles WHERE LOWER(code)='viewer') WHERE user_id=%s",
+                    (self.users["limited"],),
+                )
+
+    def test_port_events(self):
+        self.send(
+            event("reverse_shell", source_ip="192.0.2.1", at=1_700_000_003),
+            event("port_opened", port=80, exposure="all", at=1_700_000_002),
+            event("port_opened", port=81, exposure="local", at=1_700_000_001),
+        )
+        shown = [(e["severity"], e["details"].get("port")) for e in self.journal().json()["events"]]
+        self.assertEqual(shown, [("critical", None), ("medium", 80), ("low", 81)])
+
+    def test_real_snapshot_of_the_agent_is_accepted(self):
+        from sg_agent.modules.security import ports
+
+        found, totals, *_ = ports.analyze(ports.read_sockets())
+        context = mock.Mock()
+        with mock.patch.object(ports.Ports, "interval", return_value=15):
+            ports.Ports("security.ports", context).send(found, {}, totals)
+        payload = context.central.call.call_args.args[1]
+        response = self.client.post(
+            "/api/v1/agents/ports", json=payload, headers={"Authorization": f"Bearer {TOKENS['one']}"}
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.ports().json()["snapshot"]["count"], len(found))
 
     def test_agent_queue_reaches_the_journal(self):
         from sg_agent.core import storage

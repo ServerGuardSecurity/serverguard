@@ -734,6 +734,38 @@
             <source>%1 and %2 more</source>
             <translation>%1 и ещё %2</translation>
         </message>
+        <message>
+            <source>New open port</source>
+            <translation>Открыт новый порт</translation>
+        </message>
+        <message>
+            <source>Port closed</source>
+            <translation>Порт закрыт</translation>
+        </message>
+        <message>
+            <source>Port taken by another program</source>
+            <translation>Порт занят другой программой</translation>
+        </message>
+        <message>
+            <source>Risky port is reachable from the network</source>
+            <translation>Опасный порт доступен из сети</translation>
+        </message>
+        <message>
+            <source>Suspicious program on a port</source>
+            <translation>Подозрительная программа на порту</translation>
+        </message>
+        <message>
+            <source>Command shell controlled over the network</source>
+            <translation>Командная оболочка управляется по сети</translation>
+        </message>
+        <message>
+            <source>Too many connections</source>
+            <translation>Слишком много подключений</translation>
+        </message>
+        <message>
+            <source>Open ports</source>
+            <translation>Открытые порты</translation>
+        </message>
     </context>
     <context>
         <name>ChangePasswordDialog</name>
@@ -3932,10 +3964,6 @@ Revoke access?</source>
             <translation>Отключение безопасности</translation>
         </message>
         <message>
-            <source>Turn off “%1” completely? SSH sign-ins and changes of keys and users on this server will not be tracked.</source>
-            <translation>Выключить «%1» целиком? Входы по SSH, изменения ключей и пользователей на этом сервере не будут отслеживаться.</translation>
-        </message>
-        <message>
             <source>Delete the data center and everything inside</source>
             <translation>Удалить дата-центр и всё внутри</translation>
         </message>
@@ -6984,14 +7012,6 @@ Add the key shown in Settings &gt; SSH key to ~/.ssh/authorized_keys of %2 on th
             <translation>Для sudo нужен пароль пользователя %1.</translation>
         </message>
         <message>
-            <source>Central will be unavailable for about a minute, agents will send their data later.
-
-Update Central on %1@%2?</source>
-            <translation>Central будет недоступен около минуты, агенты отправят данные позже.
-
-Обновить Central на %1@%2?</translation>
-        </message>
-        <message>
             <source>%1 failed in libssh.</source>
             <translation>Ошибка libssh: %1.</translation>
         </message>
@@ -7088,6 +7108,430 @@ It is usually next to it, with the same name without .pub.</source>
         <message>
             <source>Could not delete %1.</source>
             <translation>Не удалось удалить %1.</translation>
+        </message>
+        <message>
+            <source>Turn off “%1” completely? SSH sign-ins, open ports and changes of keys and users on this server will not be tracked.</source>
+            <translation>Выключить «%1» целиком? Входы по SSH, открытые порты, изменения ключей и пользователей на этом сервере не будут отслеживаться.</translation>
+        </message>
+        <message>
+            <source>Ports</source>
+            <translation>Порты</translation>
+        </message>
+        <message>
+            <source>Temporary port of a program</source>
+            <translation>Временный порт программы</translation>
+        </message>
+        <message>
+            <source>Probably %1</source>
+            <translation>Вероятно %1</translation>
+        </message>
+        <message>
+            <source>Listening, connections: %1</source>
+            <translation>Слушает (подкл.: %1)</translation>
+        </message>
+        <message>
+            <source>Listening</source>
+            <translation>Слушает</translation>
+        </message>
+        <message>
+            <source>All ports</source>
+            <translation>Все порты</translation>
+        </message>
+        <message>
+            <source>Need attention</source>
+            <translation>Требуют внимания</translation>
+        </message>
+        <message>
+            <source>Reachable from the network</source>
+            <translation>Доступны из сети</translation>
+        </message>
+        <message>
+            <source>Unknown purpose</source>
+            <translation>Неизвестное назначение</translation>
+        </message>
+        <message>
+            <source>Port, program, service or user</source>
+            <translation>Порт, программа, служба или пользователь</translation>
+        </message>
+        <message>
+            <source>What it does</source>
+            <translation>Что делает</translation>
+        </message>
+        <message>
+            <source>Program</source>
+            <translation>Программа</translation>
+        </message>
+        <message>
+            <source>Who can reach it</source>
+            <translation>Кому доступен</translation>
+        </message>
+        <message>
+            <source>Attention</source>
+            <translation>Внимание</translation>
+        </message>
+        <message>
+            <source>This Central cannot show ports yet. Update Central.</source>
+            <translation>Этот Central ещё не умеет показывать порты. Обновите Central.</translation>
+        </message>
+        <message>
+            <source>Could not get the ports: </source>
+            <translation>Не удалось получить порты: </translation>
+        </message>
+        <message>
+            <source>The agent has no access to Central. Install the agent again.</source>
+            <translation>У агента нет доступа к Central. Установите агент заново.</translation>
+        </message>
+        <message>
+            <source>The agent is not connected.</source>
+            <translation>Агент не подключён.</translation>
+        </message>
+        <message>
+            <source>This agent does not check ports yet. Press “Upload and start a new agent” to update it.</source>
+            <translation>Этот агент ещё не проверяет порты. Нажмите «Загрузить и запустить новый агент», чтобы обновить его.</translation>
+        </message>
+        <message>
+            <source>The port check is turned off on the tab “Agent control”.</source>
+            <translation>Проверка портов выключена на вкладке «Управление агентом».</translation>
+        </message>
+        <message>
+            <source>Waiting for the first check of the agent.</source>
+            <translation>Ожидается первая проверка агента.</translation>
+        </message>
+        <message>
+            <source>The port check failed: </source>
+            <translation>Проверка портов не удалась: </translation>
+        </message>
+        <message>
+            <source>The agent has stopped sending ports.</source>
+            <translation>Агент перестал присылать порты.</translation>
+        </message>
+        <message>
+            <source>Checked: %1</source>
+            <translation>Проверено: %1</translation>
+        </message>
+        <message>
+            <source>The list is old, from %1</source>
+            <translation>Список устарел, он от %1</translation>
+        </message>
+        <message>
+            <source>Open ports: %1 (TCP %2, UDP %3) · reachable from the network: %4 · unknown: %5 · dangerous: %6 · worth a look: %7</source>
+            <translation>Открыто портов: %1 (TCP %2, UDP %3) · доступны из сети: %4 · неизвестны: %5 · опасны: %6 · стоит проверить: %7</translation>
+        </message>
+        <message>
+            <source>Only %1 of them are shown, the most important first.</source>
+            <translation>Показаны только %1 из них, сначала самые важные.</translation>
+        </message>
+        <message>
+            <source>TCP connections: incoming %1, outgoing %2, half-open %3, closing %4</source>
+            <translation>Соединения TCP: входящие %1, исходящие %2, полуоткрытые %3, закрываются %4</translation>
+        </message>
+        <message>
+            <source>Select a port to see the details. A firewall is not taken into account: a port may be closed by it.</source>
+            <translation>Выберите порт, чтобы увидеть подробности. Файрвол не учитывается: порт может быть закрыт им.</translation>
+        </message>
+        <message>
+            <source>Program file</source>
+            <translation>Файл программы</translation>
+        </message>
+        <message>
+            <source>Service of the system</source>
+            <translation>Служба системы</translation>
+        </message>
+        <message>
+            <source>Addresses</source>
+            <translation>Адреса</translation>
+        </message>
+        <message>
+            <source>Connected now</source>
+            <translation>Подключено сейчас</translation>
+        </message>
+        <message>
+            <source>%1 connections from %2 addresses</source>
+            <translation>подключений: %1, адресов: %2</translation>
+        </message>
+        <message>
+            <source>Open since</source>
+            <translation>Открыт с</translation>
+        </message>
+        <message>
+            <source>before the first check, or it has just appeared</source>
+            <translation>до первой проверки или только что появился</translation>
+        </message>
+        <message>
+            <source>Protocol</source>
+            <translation>Протокол</translation>
+        </message>
+        <message>
+            <source>Previous program file</source>
+            <translation>Прежний файл программы</translation>
+        </message>
+        <message>
+            <source>Service</source>
+            <translation>Служба</translation>
+        </message>
+        <message>
+            <source>Reasons</source>
+            <translation>Причины</translation>
+        </message>
+        <message>
+            <source>Kind</source>
+            <translation>Вид</translation>
+        </message>
+        <message>
+            <source>Number of connections</source>
+            <translation>Число подключений</translation>
+        </message>
+        <message>
+            <source>Process number (PID)</source>
+            <translation>Номер процесса (PID)</translation>
+        </message>
+        <message>
+            <source>Port on the server</source>
+            <translation>Порт на сервере</translation>
+        </message>
+        <message>
+            <source>Port of the other side</source>
+            <translation>Порт другой стороны</translation>
+        </message>
+        <message>
+            <source>Count</source>
+            <translation>Количество</translation>
+        </message>
+        <message>
+            <source>New open port</source>
+            <translation>Открыт новый порт</translation>
+        </message>
+        <message>
+            <source>Port closed</source>
+            <translation>Порт закрыт</translation>
+        </message>
+        <message>
+            <source>Port taken by another program</source>
+            <translation>Порт занят другой программой</translation>
+        </message>
+        <message>
+            <source>Risky port is reachable from the network</source>
+            <translation>Опасный порт доступен из сети</translation>
+        </message>
+        <message>
+            <source>Suspicious program on a port</source>
+            <translation>Подозрительная программа на порту</translation>
+        </message>
+        <message>
+            <source>Command shell controlled over the network</source>
+            <translation>Командная оболочка управляется по сети</translation>
+        </message>
+        <message>
+            <source>Too many connections</source>
+            <translation>Слишком много подключений</translation>
+        </message>
+        <message>
+            <source>Program exists only in memory</source>
+            <translation>Программа есть только в памяти</translation>
+        </message>
+        <message>
+            <source>There is no file of this program on the disk. Malware often hides this way.</source>
+            <translation>Файла этой программы нет на диске. Так часто прячутся вредоносные программы.</translation>
+        </message>
+        <message>
+            <source>Program file was deleted</source>
+            <translation>Файл программы удалён</translation>
+        </message>
+        <message>
+            <source>The program is running, but its file is gone from the disk. Find out who started it.</source>
+            <translation>Программа работает, но её файла на диске уже нет. Выясните, кто её запустил.</translation>
+        </message>
+        <message>
+            <source>Program runs from a temporary folder</source>
+            <translation>Программа запущена из временной папки</translation>
+        </message>
+        <message>
+            <source>Any user can write to /tmp, /var/tmp and /dev/shm. Services are not installed there.</source>
+            <translation>В /tmp, /var/tmp и /dev/shm может писать любой пользователь. Службы туда не устанавливают.</translation>
+        </message>
+        <message>
+            <source>Command shell or relay on a port</source>
+            <translation>На порту командная оболочка или ретранслятор</translation>
+        </message>
+        <message>
+            <source>Whoever connects to this port may be able to run commands on the server.</source>
+            <translation>Тот, кто подключится к этому порту, возможно, сможет выполнять команды на сервере.</translation>
+        </message>
+        <message>
+            <source>Hidden program file</source>
+            <translation>Скрытый файл программы</translation>
+        </message>
+        <message>
+            <source>The name of the program file begins with a dot, so it is not seen in ordinary lists.</source>
+            <translation>Имя файла программы начинается с точки, поэтому в обычных списках его не видно.</translation>
+        </message>
+        <message>
+            <source>Port is popular with malware</source>
+            <translation>Порт популярен у вредоносных программ</translation>
+        </message>
+        <message>
+            <source>The number alone proves nothing, but the program is unknown. Check what it is.</source>
+            <translation>Сам номер ничего не доказывает, но программа неизвестна. Проверьте, что это.</translation>
+        </message>
+        <message>
+            <source>Internal service is open to the network</source>
+            <translation>Внутренняя служба открыта для сети</translation>
+        </message>
+        <message>
+            <source>Databases, caches and the Docker API should listen on 127.0.0.1 or be closed by a firewall.</source>
+            <translation>Базы данных, кэши и Docker API должны слушать 127.0.0.1 или быть закрыты файрволом.</translation>
+        </message>
+        <message>
+            <source>Unencrypted protocol</source>
+            <translation>Протокол без шифрования</translation>
+        </message>
+        <message>
+            <source>Passwords and data can be read on their way. Use SSH, SFTP or another protected protocol.</source>
+            <translation>Пароли и данные можно прочитать по дороге. Используйте SSH, SFTP или другой защищённый протокол.</translation>
+        </message>
+        <message>
+            <source>Program could not be found</source>
+            <translation>Программу найти не удалось</translation>
+        </message>
+        <message>
+            <source>The port is open, but no process owns it. It may belong to the kernel, to a container or to a hidden program.</source>
+            <translation>Порт открыт, но процесса у него нет. Он может принадлежать ядру, контейнеру или скрытой программе.</translation>
+        </message>
+        <message>
+            <source>Restart needed after an update</source>
+            <translation>Нужен перезапуск после обновления</translation>
+        </message>
+        <message>
+            <source>The program was updated on the disk, but the old version is still running.</source>
+            <translation>Программа на диске обновлена, но работает ещё старая версия.</translation>
+        </message>
+        <message>
+            <source>Only this server</source>
+            <translation>Самому серверу</translation>
+        </message>
+        <message>
+            <source>Internet address</source>
+            <translation>Адрес интернета</translation>
+        </message>
+        <message>
+            <source>All networks</source>
+            <translation>Всем сетям</translation>
+        </message>
+        <message>
+            <source>remote access</source>
+            <translation>удалённый доступ</translation>
+        </message>
+        <message>
+            <source>web server</source>
+            <translation>веб-сервер</translation>
+        </message>
+        <message>
+            <source>proxy</source>
+            <translation>прокси</translation>
+        </message>
+        <message>
+            <source>database</source>
+            <translation>база данных</translation>
+        </message>
+        <message>
+            <source>in-memory storage</source>
+            <translation>хранилище в памяти</translation>
+        </message>
+        <message>
+            <source>message broker</source>
+            <translation>обмен сообщениями</translation>
+        </message>
+        <message>
+            <source>mail</source>
+            <translation>почта</translation>
+        </message>
+        <message>
+            <source>domain names</source>
+            <translation>доменные имена</translation>
+        </message>
+        <message>
+            <source>VPN</source>
+            <translation>VPN</translation>
+        </message>
+        <message>
+            <source>file sharing</source>
+            <translation>общие файлы</translation>
+        </message>
+        <message>
+            <source>time synchronization</source>
+            <translation>синхронизация времени</translation>
+        </message>
+        <message>
+            <source>network settings</source>
+            <translation>настройка сети</translation>
+        </message>
+        <message>
+            <source>monitoring</source>
+            <translation>мониторинг</translation>
+        </message>
+        <message>
+            <source>containers</source>
+            <translation>контейнеры</translation>
+        </message>
+        <message>
+            <source>user directory</source>
+            <translation>каталог пользователей</translation>
+        </message>
+        <message>
+            <source>printing</source>
+            <translation>печать</translation>
+        </message>
+        <message>
+            <source>Many half-open connections (SYN flood)</source>
+            <translation>Много полуоткрытых соединений (SYN-флуд)</translation>
+        </message>
+        <message>
+            <source>Many connections from one address</source>
+            <translation>Много подключений с одного адреса</translation>
+        </message>
+        <message>
+            <source>Central will be unavailable for about a minute, agents will send their data later.
+
+How to sign in over SSH to %1?</source>
+            <translation>Central будет недоступен около минуты, агенты отправят данные позже.
+
+Как войти по SSH на %1?</translation>
+        </message>
+        <message>
+            <source>SSH user</source>
+            <translation>Пользователь SSH</translation>
+        </message>
+        <message>
+            <source>Sign in with</source>
+            <translation>Входить с помощью</translation>
+        </message>
+        <message>
+            <source>Browse...</source>
+            <translation>Обзор...</translation>
+        </message>
+        <message>
+            <source>Key file</source>
+            <translation>Файл ключа</translation>
+        </message>
+        <message>
+            <source>This is a user of the server itself, not of ServerGuard. If it is not root, it needs the right to use sudo. Many servers do not let root sign in with a password.</source>
+            <translation>Это пользователь самого сервера, а не ServerGuard. Если это не root, ему нужно право на sudo. Многие серверы не пускают root по паролю.</translation>
+        </message>
+        <message>
+            <source>Enter the SSH user.</source>
+            <translation>Укажите пользователя SSH.</translation>
+        </message>
+        <message>
+            <source>%1 did not accept the password.
+
+The password of the user %2 on the server is needed, not the one of ServerGuard.</source>
+            <translation>%1: сервер не принял пароль.
+
+Нужен пароль пользователя %2 на самом сервере, а не пароль от ServerGuard.</translation>
+        </message>
+        <message>
+            <source> Many servers do not let root sign in with a password at all: use an SSH key or another user.</source>
+            <translation> Многие серверы вообще не пускают root по паролю: используйте SSH-ключ или другого пользователя.</translation>
         </message>
     </context>
     <context>

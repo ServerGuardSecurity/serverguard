@@ -24,6 +24,7 @@
 #include "super_admin/access/administratormanager.h"
 #include "super_admin/operations/operationsview.h"
 #include "super_admin/operations/securitykeysview.h"
+#include "super_admin/updates/centralaccessdialog.h"
 #include "super_admin/updates/updatesdialog.h"
 
 
@@ -410,22 +411,7 @@ void MainWindow::onInstallAgentRequested(
     }
 
     SshPrompts prompts = SshPrompts::dialogs(this);
-    prompts.otherKeyFile = [this, host, managementPort, user](const QString& problem, QString& keyFile)
-    {
-        if (QMessageBox::question(this, QObject::tr("SSH key"),
-                                  problem + QObject::tr("\n\nChoose another key file for this server?"),
-                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes)
-            != QMessageBox::Yes)
-            return false;
-        const QString chosen = SshPrompts::chooseKeyFile(this, keyFile);
-        if (chosen.isEmpty())
-            return false;
-        keyFile = chosen;
-        QString error;
-        if (!SshAccess::save(host, managementPort, user, {SshAccess::Method::KeyFile, chosen}, error))
-            QMessageBox::warning(this, QObject::tr("SSH key"), error);
-        return true;
-    };
+    prompts.otherKeyFile = otherKeyFile(host, managementPort, user);
 
     prompts.sudoWithoutPassword = [this](const QString& sudoUser, const QString& target)
     {
@@ -530,16 +516,37 @@ void MainWindow::openUpdates()
     dialog->show();
 }
 
+// A key file that did not work: another one is chosen and remembered.
+std::function<bool(const QString&, QString&)> MainWindow::otherKeyFile(const QString& host, unsigned int port, const QString& user)
+{
+    return [this, host, port, user](const QString& problem, QString& keyFile)
+    {
+        if (QMessageBox::question(this, QObject::tr("SSH key"),
+                                  problem + QObject::tr("\n\nChoose another key file for this server?"),
+                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes)
+            != QMessageBox::Yes)
+            return false;
+        const QString chosen = SshPrompts::chooseKeyFile(this, keyFile);
+        if (chosen.isEmpty())
+            return false;
+        keyFile = chosen;
+        QString error;
+        if (!SshAccess::save(host, port, user, {SshAccess::Method::KeyFile, chosen}, error))
+            QMessageBox::warning(this, QObject::tr("SSH key"), error);
+        return true;
+    };
+}
+
 void MainWindow::updateCentral()
 {
-    const QString user = sshUsername.trimmed().isEmpty() ? "root"_s : sshUsername.trimmed();
     const QString host = sshHost.isEmpty() ? QUrl(apiBaseUrl).host() : sshHost;
 
-    if (QMessageBox::question(this, QObject::tr("Central update"),
-                              QObject::tr("Central will be unavailable for about a minute, agents will send their "
-                                          "data later.\n\nUpdate Central on %1@%2?").arg(user, host))
-        != QMessageBox::Yes)
+    CentralAccessDialog dialog(host, sshPort, sshUsername.trimmed().isEmpty() ? "root"_s : sshUsername.trimmed(), this);
+    if (dialog.exec() != QDialog::Accepted)
         return;
+    const QString user = dialog.user();
+    SshPrompts prompts = SshPrompts::dialogs(this);
+    prompts.otherKeyFile = otherKeyFile(host, dialog.port(), user);
 
     const Busy busy(this);
     QPointer<ConsoleWindow> console = new ConsoleWindow(this);
@@ -552,12 +559,13 @@ void MainWindow::updateCentral()
     QCoreApplication::processEvents();
 
     QString error;
-    const bool updated = InstallAgent::updateCentral(host, sshPort, user, SshPrompts::dialogs(this), error,
+    const bool updated = InstallAgent::updateCentral(host, dialog.port(), user, prompts, error,
                                                      [console](const QString& text)
                                                      {
                                                          if (console)
                                                              console->appendOutput(text);
-                                                     });
+                                                     },
+                                                     dialog.access());
 
     if (!console)
         return;

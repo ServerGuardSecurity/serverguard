@@ -236,6 +236,7 @@ bool SshClient::signInWithPassword(QString& error)
     }
 
     QString question = QObject::tr("SSH password for %1:").arg(target());
+    bool denied = false;
     for (int attempt = 0; attempt < PasswordAttempts; ++attempt)
     {
         QString password;
@@ -254,11 +255,21 @@ bool SshClient::signInWithPassword(QString& error)
             return true;
         }
         password.fill(QChar());
-        if (result != SSH_AUTH_DENIED)
+        denied = result == SSH_AUTH_DENIED;
+        if (!denied)
             break;
         question = QObject::tr("Wrong password. SSH password for %1:").arg(target());
     }
-    error = lastError();
+    if (denied)
+        // The text of libssh ("Access denied for 'password'...") explains nothing.
+        error = QObject::tr("%1 did not accept the password.\n\nThe password of the user %2 on the server is needed, not the "
+                            "one of ServerGuard.").arg(target(), user_)
+                + (user_ == QLatin1String("root")
+                       ? QObject::tr(" Many servers do not let root sign in with a password at all: use an SSH key or "
+                                     "another user.")
+                       : QString());
+    else
+        error = lastError();
     if (error.isEmpty())
         error = QObject::tr("The server did not accept the password.");
     return false;

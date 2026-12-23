@@ -22,7 +22,7 @@ from sg_agent.core import cli, storage
 from sg_agent.core.central import Central
 from sg_agent.core.runner import Runner
 from sg_agent.modules import connections
-from sg_agent.modules.security import ssh_keys, ssh_logins, users
+from sg_agent.modules.security import ports, ssh_keys, ssh_logins, users
 from tests import tls
 
 
@@ -86,6 +86,7 @@ class AgentTest(unittest.TestCase):
             (storage, "STATE_DIRECTORY", self.root / "var"),
             (users, "collect", lambda: dict(self.accounts)),
             (ssh_logins, "read_journal", self.read_journal),
+            (ports, "read_sockets", list),
         ):
             patch = mock.patch.object(target, name, value)
             patch.start()
@@ -134,6 +135,7 @@ class AgentTest(unittest.TestCase):
             [
                 "connections",
                 "security",
+                "security.ports",
                 "security.ssh_keys",
                 "security.ssh_logins",
                 "security.ssh_logins.failed",
@@ -155,9 +157,9 @@ class AgentTest(unittest.TestCase):
 
     def test_heartbeat_is_accepted_and_survives_disabled_telemetry(self):
         runner = self.runner()
-        self.assertEqual(self.tick(runner), ["telemetry", "heartbeat"])
+        self.assertEqual(self.tick(runner), ["ports", "telemetry", "heartbeat"])
         self.switch("disable", "telemetry")
-        self.assertEqual(self.tick(runner), ["heartbeat"])
+        self.assertEqual(self.tick(runner), ["ports", "heartbeat"])
         self.assertNotIn("failed", self.log.getvalue())
 
     def test_user_events_and_new_baseline_after_enable(self):
@@ -214,7 +216,7 @@ class AgentTest(unittest.TestCase):
     def test_one_failing_module_does_not_stop_others(self):
         runner = self.runner()
         with mock.patch.object(users, "collect", side_effect=OSError("boom")):
-            self.assertEqual(self.tick(runner), ["telemetry", "heartbeat"])
+            self.assertEqual(self.tick(runner), ["ports", "telemetry", "heartbeat"])
             self.tick(runner)
         self.assertEqual(self.log.getvalue().count("boom"), 1)
 

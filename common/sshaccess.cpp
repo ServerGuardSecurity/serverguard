@@ -29,6 +29,12 @@ QString entryName(const QString& host, unsigned int port, const QString& user)
     return QStringLiteral("%1@[%2]:%3").arg(user.trimmed(), host.trimmed().toLower()).arg(port);
 }
 
+// Never the name of an entry above: those have "@[".
+QString accountName(const QString& host)
+{
+    return QStringLiteral("account [%1]").arg(host.trimmed().toLower());
+}
+
 bool loadAll(const QString& path, QJsonObject& all, QString& error)
 {
     all = {};
@@ -49,6 +55,16 @@ bool loadAll(const QString& path, QJsonObject& all, QString& error)
     }
     all = QJsonDocument::fromJson(data).object();
     return true;
+}
+
+bool saveAll(const QString& path, const QJsonObject& all, QString& error)
+{
+    if (!QDir().mkpath(QFileInfo(path).absolutePath()))
+    {
+        error = QObject::tr("Could not create the folder %1.").arg(QDir::toNativeSeparators(QFileInfo(path).absolutePath()));
+        return false;
+    }
+    return SecureConfig::saveEncrypted(path, QJsonDocument(all).toJson(QJsonDocument::Compact), error);
 }
 
 // The text of a private key in a format libssh understands.
@@ -159,15 +175,31 @@ bool save(const QString& host, unsigned int port, const QString& user, const Cho
         all.insert(name, QJsonObject{{QStringLiteral("method"), QStringLiteral("password")}});
         break;
     }
-    if (all == before)
-        return true;
+    return all == before || saveAll(path, all, error);
+}
 
-    if (!QDir().mkpath(QFileInfo(path).absolutePath()))
-    {
-        error = QObject::tr("Could not create the folder %1.").arg(QDir::toNativeSeparators(QFileInfo(path).absolutePath()));
+bool loadAccount(const QString& host, Account& account, QString& error, const QString& path)
+{
+    QJsonObject all;
+    if (!loadAll(path, all, error))
         return false;
-    }
-    return SecureConfig::saveEncrypted(path, QJsonDocument(all).toJson(QJsonDocument::Compact), error);
+    const QJsonObject entry = all.value(accountName(host)).toObject();
+    const QString user = entry.value(QStringLiteral("user")).toString();
+    const int port = entry.value(QStringLiteral("port")).toInt();
+    if (!user.isEmpty() && port > 0 && port <= 65535)
+        account = {user, static_cast<unsigned int>(port)};
+    return true;
+}
+
+bool saveAccount(const QString& host, const Account& account, QString& error, const QString& path)
+{
+    QJsonObject all;
+    if (!loadAll(path, all, error))
+        return false;
+    const QJsonObject before = all;
+    all.insert(accountName(host), QJsonObject{{QStringLiteral("user"), account.user.trimmed()},
+                                              {QStringLiteral("port"), static_cast<int>(account.port)}});
+    return all == before || saveAll(path, all, error);
 }
 
 bool checkKeyFile(const QString& keyFile, QString& error)

@@ -33,7 +33,8 @@ bool updateCentral(
     const QString& user,
     const SshPrompts& prompts,
     QString& errorMessage,
-    std::function<void(const QString&)> live
+    std::function<void(const QString&)> live,
+    const SshAccess::Choice& access = {}
     );
 
 }

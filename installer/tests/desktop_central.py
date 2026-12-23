@@ -11,6 +11,7 @@ Never for a real Central: whoever reaches it can do everything.
 """
 
 import sys
+import time
 from typing import Any
 
 import uvicorn
@@ -52,6 +53,43 @@ def main() -> None:
         key = devices.setdefault(body["device"], SoftKey(test.manufacturer, test.MODEL))
         answer = key.create(body["question"]) if body["register"] else key.get(body["question"])
         return {"success": True, "answer": answer}
+
+    @app.post("/test/ports")
+    def ports():
+        """What an agent with the module security.ports sends."""
+
+        def port(number, exposure, address, **values):
+            return {"protocol": "tcp", "port": number, "exposure": exposure, "addresses": [address], **values}
+
+        nginx = {"program": "nginx", "path": "/usr/sbin/nginx", "unit": "nginx.service", "user": "root", "pid": 812}
+        found = [
+            port(22, "all", "0.0.0.0", program="sshd", path="/usr/sbin/sshd", user="root", service="OpenSSH")
+            | {"purpose": "remote_access", "purpose_source": "program", "connections": 2, "clients": 1},
+            port(443, "all", "0.0.0.0", service="nginx", purpose="web", purpose_source="program", connections=37)
+            | {**nginx, "clients": 21, "risks": ["program_updated"]},
+            port(5432, "all", "0.0.0.0", program="docker-proxy", path="/usr/bin/docker-proxy", user="root")
+            | {"service": "PostgreSQL", "purpose": "database", "purpose_source": "port", "risks": ["exposed_service"]},
+            port(6379, "local", "127.0.0.1", program="redis-server", path="/usr/bin/redis-server", user="redis")
+            | {"service": "Redis", "purpose": "cache", "purpose_source": "program"},
+            port(8099, "network", "10.0.0.5", program="<b>app</b>", path="/srv/app/<b>app</b>", user="app"),
+            port(31337, "all", "0.0.0.0", program="x", path="/tmp/.x", user="www-data", pid=6666)
+            | {"risks": ["writable_directory", "hidden_file", "backdoor_port"]},
+        ]
+        totals = {"tcp": 6, "udp": 0, "established": 44, "incoming": 39, "outgoing": 5, "half_open": 1}
+        names = ("security", "security.ports")
+        state = {
+            "configuration_version": 1,
+            "interval_seconds": 5,
+            "security_scan_interval": 15,
+            "modules": [{"name": name, "enabled": True} for name in names],
+        }
+        snapshot = {"collected_at": time.time(), "interval": 15, "count": 6, "totals": totals, "ports": found}
+        headers = {"Authorization": f"Bearer {places[0]['tokens'][0]}"}
+        for path, body in (("heartbeat", {"agent_version": "1.7.3", "state": state}), ("ports", snapshot)):
+            answer = test.client.post(f"/api/v1/agents/{path}", json=body, headers=headers)
+            if answer.status_code != 200:
+                return {"success": False, "message": answer.text}
+        return {"success": True}
 
     @app.post("/test/root-confirms-key")
     def confirm(body: dict[str, Any] = Body()):

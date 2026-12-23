@@ -38,6 +38,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from connection_map import register_connection_map_routes
+from ports_api import register_port_routes
 
 
 # --------------------------------------------------------------------------
@@ -46,22 +47,23 @@ from connection_map import register_connection_map_routes
 #   operate - renew enrollment tokens (agent installation)
 #   manage  - create infrastructure inside the granted scope, switch agent
 #             modules on and off
+#   security - see the open ports of servers: a map of what can be attacked
 # Deleting and revoking agents belong to Super Administrators alone
 # (protected_operations.py), whatever this table says.
 # --------------------------------------------------------------------------
-ALL_PERMISSIONS = {"view", "operate", "manage"}
+ALL_PERMISSIONS = {"view", "operate", "manage", "security"}
 
 logger = logging.getLogger("serverguard.infrastructure")
 
 ROLE_PERMISSIONS: dict[str, set[str]] = {
-    "super_admin": {"view", "operate", "manage"},
-    "infrastructure_admin": {"view", "operate", "manage"},
-    "ot_admin": {"view", "operate", "manage"},
-    "security_admin": {"view"},
-    "operator": {"view", "operate"},
-    "maintenance_support": {"view", "operate"},
+    "super_admin": {"view", "operate", "manage", "security"},
+    "infrastructure_admin": {"view", "operate", "manage", "security"},
+    "ot_admin": {"view", "operate", "manage", "security"},
+    "security_admin": {"view", "security"},
+    "operator": {"view", "operate", "security"},
+    "maintenance_support": {"view", "operate", "security"},
     "viewer": {"view"},
-    "auditor": {"view"},
+    "auditor": {"view", "security"},
 }
 
 
@@ -183,6 +185,13 @@ SECURITY_EVENT_TYPES: dict[str, tuple[str, str]] = {
     "ssh_key_removed": ("medium", "Удалён SSH-ключ"),
     "ssh_login_success": ("info", "Вход по SSH"),
     "ssh_login_failed": ("low", "Неудачный вход по SSH"),
+    "port_opened": ("medium", "Открыт новый порт"),
+    "port_closed": ("info", "Порт закрыт"),
+    "port_owner_changed": ("high", "Порт занят другой программой"),
+    "port_exposed": ("medium", "Опасный порт доступен из сети"),
+    "port_suspicious": ("high", "Подозрительная программа на порту"),
+    "reverse_shell": ("critical", "Командная оболочка управляется по сети"),
+    "connection_flood": ("high", "Слишком много подключений"),
     "agent_settings_changed": ("info", "Изменены настройки агента"),
     "agent_revoked": ("high", "Доступ агента отозван"),
 }
@@ -224,6 +233,8 @@ def _event_row(event: AgentSecurityEvent) -> dict[str, Any]:
         and attempts >= FAILED_LOGIN_WARNING_ATTEMPTS
     ):
         severity = "medium"
+    if event.event_type == "port_opened" and details.get("exposure") == "local":
+        severity = "low"  # only programs of the same server can reach it
     try:
         source_ip = str(ipaddress.ip_address(str(details.get("source_ip")))).partition("%")[0]
     except ValueError:
@@ -1142,6 +1153,17 @@ def register_infrastructure_routes(
         error=_error,
     )
     app.state.connection_map = connections
+
+    # Open ports of the servers (ports_api.py).
+    register_port_routes(
+        app,
+        get_database_connection=get_database_connection,
+        authorize=authorize,
+        agent_from_token=agent_from_token,
+        load_agent=load_agent,
+        error=_error,
+        storable=_storable,
+    )
 
     @app.post("/api/v1/agents/enroll")
     def enroll_agent(data: EnrollmentRequest, request: Request):
