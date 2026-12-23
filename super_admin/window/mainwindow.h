@@ -1,7 +1,10 @@
 #ifndef MAINWINDOW_H
 #define MAINWINDOW_H
 
+#include "common/secureconfig.h"
 #include "common/serverdata.h"
+#include "common/sshaccess.h"
+#include "super_admin/updates/programupdate.h"
 
 #include <QMainWindow>
 #include <QString>
@@ -35,31 +38,26 @@ class MainWindow : public QMainWindow
 
 public:
     explicit MainWindow(
-        const QString& serverHost,
-        unsigned int serverPort,
-        const QString& serverUsername,
-        const QString& serverPassword,
+        const CentralConfig& config,
         const QString& username,
-        const QString& token,
+        const QString& sshHost,
+        unsigned int sshPort,
+        const QString& sshUsername,
         QWidget* parent = nullptr
         );
 
     ~MainWindow() override;
 
-    const QString& getToken() const { return token; }
-    const QString& getApiBaseUrl() const { return apiBaseUrl; }
-    const QString& getTrustedCertificateFingerprint() const
-    {
-        return trustedCertificateFingerprint;
-    }
-
 signals:
     void logoutRequested();
 
 private slots:
-    void downloadApi();
+    void lookForUpdate();
+    void openUpdates();
+    void updateCentral();
+    std::function<bool(const QString&, QString&)> otherKeyFile(const QString& host, unsigned int port, const QString& user);
 
-    void onServerDoubleClicked(QTreeWidgetItem* item, int column);
+    void openServerItem(QTreeWidgetItem* item);
 
     void onInstallAgentRequested(
         const QString& publicId,
@@ -85,14 +83,11 @@ private:
     void showError(const QString& message);
     void updateNotificationsButton(int unreadCount);
 
-    bool uploadApplication(QString& errorMessage);
-    bool executeRemoteDeployment(QString& output, QString& errorMessage);
-
     bool testSshConnection(
         const QString& host,
         unsigned int port,
         const QString& user,
-        const QString& password,
+        const SshAccess::Choice& access,
         QString& errorMessage
         );
 
@@ -109,17 +104,16 @@ private:
     QPushButton* notificationsButton_ = nullptr;
 
     QString username;
-    QString token;
     QString apiBaseUrl;
-    QString trustedCertificateFingerprint;
+    QString trustedFingerprints;
 
     QString sshHost;
     unsigned int sshPort = 22;
     QString sshUsername;
-    QString sshPassword;
+
+    ProgramUpdate::Release release_;  // what was found last
 
     QTreeWidget* infrastructureTree = nullptr;
-    QTreeWidgetItem* lastSelectedInfrastructureItem = nullptr;
 };
 
 #endif // MAINWINDOW_H

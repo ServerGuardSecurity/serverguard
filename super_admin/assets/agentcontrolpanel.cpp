@@ -1,36 +1,33 @@
 #include "agentcontrolpanel.h"
 
-#include "common/certificatepinning.h"
+#include "common/i18n/centraltexts.h"
+#include "common/securitykey.h"
+#include "super_admin/operations/operationtexts.h"
 
 #include <QAbstractButton>
 #include <QDateTime>
 #include <QFrame>
 #include <QHBoxLayout>
-#include <QJsonDocument>
 #include <QLabel>
 #include <QMessageBox>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QNetworkRequest>
+#include <QObject>
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTimer>
-#include <QUrl>
 #include <QVBoxLayout>
 
 namespace
 {
 
 constexpr int kRefreshIntervalMs = 3000;
-constexpr int kRequestTimeoutMs = 15000;
 
-const QString kOkColor = QStringLiteral("#35D0BA");
-const QString kWaitColor = QStringLiteral("#F0B35A");
-const QString kErrorColor = QStringLiteral("#E06C75");
-const QString kMutedColor = QStringLiteral("#9FB0C5");
+const QString kOkColor = QStringLiteral("#237A4A");
+const QString kWaitColor = QStringLiteral("#9A6A22");
+const QString kErrorColor = QStringLiteral("#B64236");
+const QString kMutedColor = QStringLiteral("#69675F");
 
 class ToggleSwitch final : public QAbstractButton
 {
@@ -53,8 +50,8 @@ protected:
         painter.setOpacity(isEnabled() ? 1.0 : 0.45);
 
         const QRectF track = QRectF(rect()).adjusted(1.5, 1.5, -1.5, -1.5);
-        painter.setPen(hasFocus() ? QPen(QColor("#FFFFFF"), 1.5) : QPen(Qt::NoPen));
-        painter.setBrush(QColor(isChecked() ? "#1FA38F" : "#3A4A61"));
+        painter.setPen(hasFocus() ? QPen(QColor("#D66C35"), 1.5) : QPen(Qt::NoPen));
+        painter.setBrush(QColor(isChecked() ? "#2E9E5B" : "#C9C6BA"));
         painter.drawRoundedRect(track, track.height() / 2, track.height() / 2);
 
         const qreal size = track.height() - 6;
@@ -75,18 +72,13 @@ void setStatus(QLabel *label, const QString& text, const QString& color)
 
 AgentControlPanel::AgentControlPanel(
     const QString& apiBaseUrl,
-    const QString& token,
-    const QString& trustedCertificateFingerprint,
+    const QString& trustedFingerprints,
     const QString& serverPublicId,
     QWidget *parent)
     : QWidget(parent),
-    m_url(apiBaseUrl
-          + QStringLiteral("/api/v1/infrastructure/servers/%1/agent").arg(serverPublicId)),
-    m_token(token),
-    m_fingerprint(trustedCertificateFingerprint)
+    m_path(QStringLiteral("/api/v1/infrastructure/servers/%1/agent").arg(serverPublicId)),
+    m_api(new ApiClient(apiBaseUrl, trustedFingerprints, this))
 {
-    m_network = new QNetworkAccessManager(this);
-
     m_timer = new QTimer(this);
     m_timer->setInterval(kRefreshIntervalMs);
     connect(m_timer, &QTimer::timeout, this, &AgentControlPanel::load);
@@ -102,17 +94,23 @@ void AgentControlPanel::setupUi()
     layout->setSpacing(12);
 
     auto *header = new QHBoxLayout();
-    m_agentStatus = new QLabel(QStringLiteral("Загрузка…"), this);
+    m_agentStatus = new QLabel(QObject::tr("Loading…"), this);
     m_agentStatus->setObjectName(QStringLiteral("agentStatus"));
     m_agentStatus->setWordWrap(true);
     header->addWidget(m_agentStatus, 1);
 
-    m_restart = new QPushButton(QStringLiteral("Перезапустить агент"), this);
+    m_restart = new QPushButton(QObject::tr("Restart agent"), this);
     m_restart->setObjectName(QStringLiteral("restartAgent"));
     connect(m_restart, &QPushButton::clicked, this, [this]() {
         sendChange({{QStringLiteral("restart"), true}});
     });
     header->addWidget(m_restart);
+
+    m_revoke = new QPushButton(QObject::tr("Revoke access"), this);
+    m_revoke->setObjectName(QStringLiteral("revokeAgent"));
+    m_revoke->setToolTip(QObject::tr("Central will stop accepting data from this agent."));
+    connect(m_revoke, &QPushButton::clicked, this, &AgentControlPanel::revoke);
+    header->addWidget(m_revoke);
     layout->addLayout(header);
 
     auto *rows = new QWidget(this);
@@ -135,7 +133,7 @@ void AgentControlPanel::setupUi()
         auto *label = new QLabel(title, this);
         auto *spin = new QSpinBox(this);
         spin->setRange(minimum, 3600);
-        spin->setSuffix(QStringLiteral(" с"));
+        spin->setSuffix(QObject::tr(" s"));
         spin->setMinimumWidth(90);
         label->setBuddy(spin);
         connect(spin, &QSpinBox::valueChanged, this, [this]() {
@@ -147,12 +145,12 @@ void AgentControlPanel::setupUi()
         return spin;
     };
 
-    m_telemetryInterval = addInterval(QStringLiteral("Телеметрия каждые"), 2);
+    m_telemetryInterval = addInterval(QObject::tr("Telemetry every"), 2);
     intervals->addSpacing(12);
-    m_securityInterval = addInterval(QStringLiteral("Проверки безопасности каждые"), 5);
+    m_securityInterval = addInterval(QObject::tr("Security checks every"), 5);
     intervals->addStretch();
 
-    m_saveIntervals = new QPushButton(QStringLiteral("Сохранить"), this);
+    m_saveIntervals = new QPushButton(QObject::tr("Save"), this);
     m_saveIntervals->setObjectName(QStringLiteral("saveIntervals"));
     connect(m_saveIntervals, &QPushButton::clicked, this, [this]() {
         sendChange({
@@ -171,11 +169,8 @@ void AgentControlPanel::setupUi()
 
     setStyleSheet(QStringLiteral(R"(
         QScrollArea, QWidget#moduleRows { background: transparent; }
-        QFrame#moduleRow { background: #18243A; border: 1px solid #26364B; border-radius: 8px; }
+        QFrame#moduleRow { background: #FFFFFF; border: 1px solid #E2E0D8; border-radius: 8px; }
         QFrame#moduleRow QLabel { background: transparent; border: none; }
-        QSpinBox { background: #18243A; color: #FFFFFF; border: 1px solid #315C88;
-                   border-radius: 6px; padding: 6px; }
-        QSpinBox:disabled { color: #718096; border-color: #2A3A52; }
     )"));
 }
 
@@ -195,17 +190,15 @@ void AgentControlPanel::hideEvent(QHideEvent *event)
 void AgentControlPanel::load()
 {
     // While a change is on its way an older state must not flip the switches.
-    if (m_sending || m_loadReply)
+    if (m_sending || m_loading)
         return;
 
-    QNetworkRequest request{QUrl(m_url)};
-    request.setRawHeader("Authorization", "Bearer " + m_token.toUtf8());
-    request.setTransferTimeout(kRequestTimeoutMs);
-
-    m_loadReply = m_network->get(request);
-    ServerGuardNet::configureCertificatePinning(m_loadReply, m_fingerprint, this);
-    connect(m_loadReply, &QNetworkReply::finished, this,
-            [this, reply = m_loadReply]() { handleReply(reply, false); });
+    m_loading = true;
+    m_api->request("GET", m_path, [this, change = m_change](const ApiClient::Response& response) {
+        m_loading = false;
+        if (change == m_change)   // otherwise the answer is out of date
+            handleResponse(response, false);
+    });
 }
 
 void AgentControlPanel::sendChange(const QJsonObject& change)
@@ -214,45 +207,46 @@ void AgentControlPanel::sendChange(const QJsonObject& change)
         return;
 
     m_sending = true;
-
-    if (m_loadReply)
-        m_loadReply->abort();   // its answer would be out of date
-
+    ++m_change;
     updateControls();
-    showMessage(QStringLiteral("Отправка…"), false);
+    showMessage(QObject::tr("Sending…"), false);
 
-    QNetworkRequest request{QUrl(m_url)};
-    request.setRawHeader("Authorization", "Bearer " + m_token.toUtf8());
-    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
-    request.setTransferTimeout(kRequestTimeoutMs);
-
-    QNetworkReply *reply =
-        m_network->post(request, QJsonDocument(change).toJson(QJsonDocument::Compact));
-    ServerGuardNet::configureCertificatePinning(reply, m_fingerprint, this);
-    connect(reply, &QNetworkReply::finished, this,
-            [this, reply]() { handleReply(reply, true); });
+    m_api->request("POST", m_path, [this](const ApiClient::Response& response) {
+        m_sending = false;
+        handleResponse(response, true);
+    }, change);
 }
 
-void AgentControlPanel::handleReply(QNetworkReply *reply, bool isChange)
+void AgentControlPanel::revoke()
 {
-    reply->deleteLater();
-
-    if (isChange)
-        m_sending = false;
-    else
-        m_loadReply = nullptr;
-
-    if (!isChange && m_sending)
+    if (m_sending
+        || QMessageBox::warning(
+               this, QObject::tr("Revoke agent"),
+               QObject::tr("Central will stop accepting this agent at once and the server will become “not connected”.\n"
+                           "To bring it back, the agent must be installed again.\nYour password will be required.\n\n"
+                           "Revoke access?"),
+               QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
         return;
 
-    const bool trusted = ServerGuardNet::isReplyCertificatePinned(reply, m_fingerprint);
-    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const QJsonObject root = QJsonDocument::fromJson(reply->readAll()).object();
+    m_sending = true;
+    ++m_change;
+    updateControls();
+    showMessage(QObject::tr("Enter your password to revoke access."), false);
+    const QString path = m_path + QStringLiteral("/revoke");
+    SecurityKey::confirm(m_api, path + QStringLiteral("/begin"), path, this,
+                     [this](const ApiClient::Response& response) {
+        m_sending = false;
+        updateControls();
+        showMessage(response.ok ? QObject::tr("The access of the agent was revoked.")
+                                : QObject::tr("Access was not revoked: ") + OperationTexts::error(response), !response.ok);
+    });
+}
 
-    if (trusted && reply->error() == QNetworkReply::NoError
-        && root.value(QStringLiteral("success")).toBool())
+void AgentControlPanel::handleResponse(const ApiClient::Response& response, bool isChange)
+{
+    if (response.ok)
     {
-        const QJsonObject agent = root.value(QStringLiteral("agent")).toObject();
+        const QJsonObject agent = response.object.value(QStringLiteral("agent")).toObject();
 
         if (isChange && agent.contains(QStringLiteral("interval_seconds")))
             m_intervalsEdited = false;
@@ -261,15 +255,15 @@ void AgentControlPanel::handleReply(QNetworkReply *reply, bool isChange)
         return;
     }
 
-    QString reason = root.value(QStringLiteral("message")).toString();
+    if (!isChange)
+    {
+        // Without an answer the last known state is not the present one.
+        m_agentStatus->setText(QObject::tr("● The agent state is unknown"));
+        m_agentStatus->setStyleSheet(QStringLiteral("color: %1; font-size: 14px; font-weight: 600;").arg(kMutedColor));
+    }
 
-    if (status == 404 && reason.isEmpty())
-        reason = QStringLiteral("Central API не поддерживает управление агентом, обновите его.");
-    else if (reason.isEmpty())
-        reason = reply->errorString();
-
-    showMessage((isChange ? QStringLiteral("Изменение не сохранено: ")
-                          : QStringLiteral("Не удалось получить состояние агента: ")) + reason,
+    showMessage((isChange ? QObject::tr("The change was not saved: ")
+                          : QObject::tr("Could not get the agent state: ")) + response.error,
                 true);
     m_canChange = isChange && m_canChange;
     updateControls();
@@ -287,11 +281,11 @@ void AgentControlPanel::applyAgent(const QJsonObject& agent)
     const QDateTime seen = QDateTime::fromString(
         agent.value(QStringLiteral("last_heartbeat_at")).toString(), Qt::ISODateWithMs);
 
-    m_agentStatus->setText(QStringLiteral("● %1 · версия %2 · последний сигнал: %3").arg(
-        online ? QStringLiteral("Агент на связи") : QStringLiteral("Агент не на связи"),
+    m_agentStatus->setText(QObject::tr("● %1 · version %2 · last signal: %3").arg(
+        online ? QObject::tr("Agent connected") : QObject::tr("Agent not connected"),
         agent.value(QStringLiteral("version")).toString(QStringLiteral("—")),
         seen.isValid() ? seen.toLocalTime().toString(QStringLiteral("dd.MM.yyyy HH:mm:ss"))
-                       : QStringLiteral("не было")));
+                       : QObject::tr("never")));
     m_agentStatus->setStyleSheet(QStringLiteral("color: %1; font-size: 14px; font-weight: 600;")
                                      .arg(online ? kOkColor : kErrorColor));
 
@@ -333,15 +327,15 @@ void AgentControlPanel::applyAgent(const QJsonObject& agent)
         const QString error = module.value(QStringLiteral("error")).toString();
 
         if (module.value(QStringLiteral("pending")).toBool())
-            setStatus(row.status, QStringLiteral("Ждёт применения агентом"), kWaitColor);
+            setStatus(row.status, QObject::tr("Waiting for the agent to apply it"), kWaitColor);
         else if (!enabled)
-            setStatus(row.status, QStringLiteral("Выключен"), kMutedColor);
+            setStatus(row.status, QObject::tr("Off"), kMutedColor);
         else if (!parentsEnabled)
-            setStatus(row.status, QStringLiteral("Не работает: выключена группа"), kMutedColor);
+            setStatus(row.status, QObject::tr("Not working: the group is turned off"), kMutedColor);
         else if (!error.isEmpty())
-            setStatus(row.status, QStringLiteral("Ошибка: ") + error, kErrorColor);
+            setStatus(row.status, QObject::tr("Error: ") + error, kErrorColor);
         else
-            setStatus(row.status, QStringLiteral("Включён"), kOkColor);
+            setStatus(row.status, QObject::tr("On"), kOkColor);
     }
 
     if (controllable && !m_intervalsEdited)
@@ -353,21 +347,21 @@ void AgentControlPanel::applyAgent(const QJsonObject& agent)
     }
 
     m_canChange = controllable && canManage;
+    m_canRevoke = agent.value(QStringLiteral("can_revoke")).toBool(canManage);  // not known before 1.7.0
     updateControls();
 
     if (!controllable)
-        showMessage(QStringLiteral("Этот агент не поддерживает управление. Нажмите "
-                                   "«Загрузить и запустить новый агент», чтобы обновить его."), true);
+        showMessage(QObject::tr("This agent does not support control. Press “Upload and start a new agent” to update it."), true);
     else if (!canManage)
-        showMessage(QStringLiteral("Только просмотр: ваша роль не позволяет менять настройки агента."),
+        showMessage(QObject::tr("View only: your role does not allow changing the agent settings."),
                     false);
     else if (pending && !online)
-        showMessage(QStringLiteral("Изменения сохранены и применятся, когда агент выйдет на связь."),
+        showMessage(QObject::tr("The changes are saved and will be applied when the agent connects."),
                     false);
     else if (pending)
-        showMessage(QStringLiteral("Изменения сохранены, агент применит их в течение 30 секунд."), false);
+        showMessage(QObject::tr("The changes are saved, the agent will apply them within 30 seconds."), false);
     else
-        showMessage(QStringLiteral("Все настройки применены."), false);
+        showMessage(QObject::tr("All settings are applied."), false);
 }
 
 void AgentControlPanel::rebuildRows(const QJsonArray& modules)
@@ -385,7 +379,7 @@ void AgentControlPanel::rebuildRows(const QJsonArray& modules)
     {
         const QJsonObject module = value.toObject();
         const QString name = module.value(QStringLiteral("name")).toString();
-        QString title = module.value(QStringLiteral("title")).toString();
+        QString title = centralText(module.value(QStringLiteral("title")).toString());
 
         if (title.isEmpty())
             title = name;
@@ -405,7 +399,7 @@ void AgentControlPanel::rebuildRows(const QJsonArray& modules)
         texts->setSpacing(2);
         auto *titleLabel = new QLabel(title, frame);
         titleLabel->setTextFormat(Qt::PlainText);
-        titleLabel->setStyleSheet(QStringLiteral("color: #FFFFFF; font-size: 14px; font-weight: 600;"));
+        titleLabel->setStyleSheet(QStringLiteral("color: #292A26; font-size: 14px; font-weight: 600;"));
         auto *status = new QLabel(frame);
         status->setTextFormat(Qt::PlainText);
         status->setWordWrap(true);
@@ -430,9 +424,9 @@ void AgentControlPanel::onToggled(const QString& name, const QString& title, boo
     if (!enabled && name == QStringLiteral("security")
         && QMessageBox::question(
                this,
-               QStringLiteral("Отключение безопасности"),
-               QStringLiteral("Выключить «%1» целиком? Входы по SSH, изменения ключей и "
-                              "пользователей на этом сервере не будут отслеживаться.").arg(title))
+               QObject::tr("Turning off security"),
+               QObject::tr("Turn off “%1” completely? SSH sign-ins, open ports and changes of keys and users on "
+                           "this server will not be tracked.").arg(title))
                != QMessageBox::Yes)
     {
         const QSignalBlocker blocker(m_rows.value(name).toggle);
@@ -454,6 +448,7 @@ void AgentControlPanel::updateControls()
     m_securityInterval->setEnabled(enabled);
     m_saveIntervals->setEnabled(enabled && m_intervalsEdited);
     m_restart->setEnabled(enabled);
+    m_revoke->setEnabled(m_canRevoke && !m_sending);
 }
 
 void AgentControlPanel::showMessage(const QString& text, bool isError)

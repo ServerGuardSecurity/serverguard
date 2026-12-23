@@ -4,6 +4,7 @@
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import os
@@ -11,7 +12,6 @@ import platform
 import re
 import secrets
 import shutil
-import ssl
 import time
 import uuid
 from pathlib import Path
@@ -25,40 +25,83 @@ from fastapi import FastAPI, Header, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from audit_logger import audit
+import lifecycle
+import request_guard
+import sessions
+from audit_logger import audit, configure_console_logging, request_id
+from certificate import certificate_pins
 from network_monitor import collect_network_statistics
 from infrastructure_api import register_infrastructure_routes
 from viewer_api import register_viewer_routes
-from admin_management_api import register_admin_management_routes
+from admin_management_api import load_registrations, register_admin_management_routes
+from notifications import record_event, record_login, register_notification_routes
+from protected_operations import block, install_refusal_handler
+from protected_operations_api import register_protected_operation_routes
+from security_keys_api import register_security_key_routes
 
 CONFIG_FILE = Path("/etc/serverguard/database.env")
+# Wrong passwords for one account from one address (or within a signed-in session).
+# Counted per address: whoever knows a login name must not be able to lock its owner out.
 MAX_FAILED_ATTEMPTS = 5
 LOCK_DURATION_MINUTES = 15
-TOKEN_LIFETIME_SECONDS = 3600
+# Failed sign-ins from one address before it has to wait.
+MAX_FAILED_ATTEMPTS_PER_IP = 20
+# Wrong passwords for one account from all addresses together: a brute force
+# from many addresses. Then the account waits as well, whoever signs in.
+MAX_FAILED_ATTEMPTS_PER_ACCOUNT = 50
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s | %(levelname)s | %(message)s",
-)
+configure_console_logging()
 logger = logging.getLogger("serverguard.auth")
+
+# Accepted from clients and agents to follow one operation through the logs.
+REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9._-]{8,64}")
+# Successful routine calls are not journaled: agents make them every few seconds.
+ROUTINE_PATHS = frozenset(
+    {"/health", "/api/v1/agents/heartbeat", "/api/v1/agents/telemetry", "/api/v1/agents/connections"}
+)
 
 app = FastAPI(
     title="ServerGuard Central Authentication API",
-    version="1.4.0",
+    version="1.7.3",
+    # The description of all routes is of no use to clients, only to attackers.
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+    lifespan=lifecycle.lifespan,
 )
 
-password_hasher = PasswordHasher()
-DUMMY_PASSWORD_HASH = password_hasher.hash(
-    "ServerGuard-Dummy-Password-Not-For-Use-2026"
+# Before the audit middleware, so that refused requests are journaled too.
+request_guard.register_request_guard(
+    app,
+    # Both are defined further down in this module.
+    get_database_connection=lambda: get_database_connection(),  # noqa: PLW0108
+    verify_token=lambda header: verify_token(header),  # noqa: PLW0108
 )
+
+install_refusal_handler(app)
+
+password_hasher = PasswordHasher()
+DUMMY_PASSWORD_HASH = password_hasher.hash("ServerGuard-Dummy-Password-Not-For-Use-2026")
 
 
 @app.middleware("http")
 async def audit_http_middleware(request: Request, call_next):
-    """Логирует каждый HTTP-запрос: кто, откуда, куда, какой статус."""
+    """Логирует HTTP-запросы: кто, откуда, куда, какой статус."""
+    incoming = request.headers.get("x-request-id", "")
+    current = incoming if REQUEST_ID_PATTERN.fullmatch(incoming) else uuid.uuid4().hex
+    token = request_id.set(current)
+    try:
+        response = await _journal_request(request, call_next)
+    finally:
+        request_id.reset(token)
+    response.headers["X-Request-ID"] = current
+    return response
+
+
+async def _journal_request(request: Request, call_next):
     started = time.perf_counter()
     ip = audit.client_ip(request)
-    user = audit.user_from_header(request.headers.get("authorization"))
+    user = signed_username(request.headers.get("authorization"))
     try:
         response = await call_next(request)
     except Exception:
@@ -74,6 +117,8 @@ async def audit_http_middleware(request: Request, call_next):
         )
         raise
 
+    if response.status_code < 400 and request.url.path in ROUTINE_PATHS:
+        return response
     audit.event(
         "access",
         "http_request",
@@ -94,6 +139,8 @@ async def audit_http_middleware(request: Request, call_next):
 class LoginRequest(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=256)
+    # Sent by clients that can renew their session.
+    device: sessions.Device | None = None
 
 
 class PasswordChangeRequest(BaseModel):
@@ -148,9 +195,7 @@ def load_database_config():
             raise RuntimeError(f"Missing configuration: {key}")
 
     if len(config["SERVERGUARD_AUTH_SECRET"]) < 32:
-        raise RuntimeError(
-            "SERVERGUARD_AUTH_SECRET must contain at least 32 characters."
-        )
+        raise RuntimeError("SERVERGUARD_AUTH_SECRET must contain at least 32 characters.")
 
     return config
 
@@ -177,58 +222,49 @@ def get_public_api_url(config) -> str:
 
 def get_tls_pin(config) -> str:
     """SHA-256 certificate fingerprint in lowercase hexadecimal."""
-    cert_file = config.get("SERVERGUARD_TLS_CERT_FILE", "").strip()
-    if not cert_file:
-        return ""
-    pem = Path(cert_file).read_text(encoding="ascii")
-    der = ssl.PEM_cert_to_DER_cert(pem)
-    return hashlib.sha256(der).hexdigest()
+    return certificate_pins(config)["current"] or ""
 
 
 def ensure_default_organization() -> None:
     """Ensure the first ServerGuard organization exists and admins belong to it."""
     try:
-        with get_database_connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """INSERT INTO organizations
-                    (name, slug, legal_name, description, timezone, status)
-                    SELECT 'ServerGuard Organization', 'serverguard',
-                           'ServerGuard Organization',
-                           'Primary organization managed by ServerGuard Central.',
-                           'UTC', 'active'
-                    WHERE NOT EXISTS (
-                        SELECT 1 FROM organizations
-                        WHERE LOWER(slug)=LOWER('serverguard')
-                          AND deleted_at IS NULL
-                    )"""
-                )
-                cur.execute(
-                    """INSERT INTO organization_members
-                    (organization_id, user_id, membership_status, is_owner, joined_at)
-                    SELECT o.id, u.id, 'active', TRUE, NOW()
-                    FROM organizations o
-                    CROSS JOIN users u
-                    WHERE LOWER(o.slug)=LOWER('serverguard')
-                      AND o.deleted_at IS NULL
-                      AND o.status='active'
-                      AND u.is_super_admin=TRUE
-                      AND u.is_active=TRUE
-                      AND u.status='active'
-                      AND u.deleted_at IS NULL
-                    ON CONFLICT (organization_id, user_id) DO NOTHING"""
-                )
+        with get_database_connection() as conn, conn.cursor() as cur:
+            cur.execute("SELECT sg_ensure_organization()")
         logger.info("Default ServerGuard organization verified.")
     except (psycopg.Error, RuntimeError, OSError, ValueError):
         logger.exception("Could not ensure the default ServerGuard organization.")
         raise
 
 
-@app.on_event("startup")
+def clean_up_security_records() -> None:
+    """Never raises: signing in must not depend on it."""
+    for clean_up in (sessions.clean_up, request_guard.clean_up):
+        try:
+            with get_database_connection() as conn, conn.cursor() as cur:
+                clean_up(cur)
+        except psycopg.Error:
+            logger.exception("Old security records were not removed")
+
+
 def initialize_serverguard_organization():
     # Создаёт папку логов ГГГГ-ММ-ДД_ЧЧ-ММ-СС автоматически.
     session = audit.start()
-    logger.info("Audit log folder: %s", session)
+    logger.info("ServerGuard Central %s starting; audit log folder: %s", app.version, session)
+    try:
+        config = load_database_config()
+    except RuntimeError:
+        logger.critical("Configuration %s cannot be used", CONFIG_FILE, exc_info=True)
+        raise
+    # Names and addresses only: the file also holds the database password and the token secret.
+    logger.info(
+        "Configuration %s loaded: database %s on %s:%s, ssl %s, public URL %s",
+        CONFIG_FILE,
+        config["SERVERGUARD_DB_NAME"],
+        config["SERVERGUARD_DB_HOST"],
+        config["SERVERGUARD_DB_PORT"],
+        config.get("SERVERGUARD_DB_SSLMODE", "disable"),
+        config.get("SERVERGUARD_PUBLIC_API_URL", "not set"),
+    )
     audit.event(
         "system",
         "server_started",
@@ -237,6 +273,7 @@ def initialize_serverguard_organization():
     )
     try:
         ensure_default_organization()
+        clean_up_security_records()
     except Exception as exc:
         audit.event(
             "errors",
@@ -248,9 +285,13 @@ def initialize_serverguard_organization():
         raise
 
 
-@app.on_event("shutdown")
 def audit_shutdown():
+    logger.info("ServerGuard Central stopping")
     audit.event("system", "server_stopped", success=True)
+
+
+lifecycle.on_startup(app, initialize_serverguard_organization)
+lifecycle.on_shutdown(app, audit_shutdown)
 
 
 def base64url_encode(data: bytes) -> str:
@@ -262,15 +303,18 @@ def base64url_decode(value: str) -> bytes:
     return base64.urlsafe_b64decode((value + padding).encode("ascii"))
 
 
-def generate_token(user_id, username, secret):
+def issue_token(user_id, username, session_id, lifetime):
+    """Access token of a session. Returns (token, expiration time)."""
+    secret = load_database_config()["SERVERGUARD_AUTH_SECRET"]
     issued = int(time.time())
-    expires = issued + TOKEN_LIFETIME_SECONDS
+    expires = issued + lifetime
     payload = {
         "sub": str(user_id),
         "username": username,
         "iat": issued,
         "exp": expires,
         "iss": "ServerGuard Central",
+        "sid": session_id,
     }
     encoded = base64url_encode(
         json.dumps(
@@ -287,65 +331,82 @@ def generate_token(user_id, username, secret):
     return f"{encoded}.{base64url_encode(signature)}", expires
 
 
-def verify_token(authorization: str, allow_password_change: bool = False):
-    """Verify the bearer token and enforce the mandatory password-change gate.
+def read_signed_token(authorization: str | None) -> dict | None:
+    """Contents of an authentic, unexpired token. Does not look at the session."""
+    if not authorization:
+        return None
+    scheme, separator, token = authorization.partition(" ")
+    if not separator or scheme.lower() != "bearer" or not token:
+        return None
+    try:
+        encoded_payload, encoded_signature = token.split(".", 1)
+        expected_signature = hmac.new(
+            load_database_config()["SERVERGUARD_AUTH_SECRET"].encode("utf-8"),
+            encoded_payload.encode("ascii"),
+            hashlib.sha256,
+        ).digest()
+        if not hmac.compare_digest(expected_signature, base64url_decode(encoded_signature)):
+            return None
+        payload = json.loads(base64url_decode(encoded_payload).decode("utf-8"))
+        if payload.get("iss") != "ServerGuard Central" or int(payload.get("exp", 0)) <= int(time.time()):
+            return None
+        uuid.UUID(payload["sid"])  # tokens issued before 1.6.0 have no session
+        if not str(payload["sub"]).isdigit():
+            return None
+        return payload
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return None  # not one of our tokens
+    except (OSError, RuntimeError):
+        logger.exception("Bearer token verification failed")
+        return None
+
+
+def signed_username(authorization: str | None) -> str | None:
+    """Name for the journal. An unsigned token could contain any name."""
+    payload = read_signed_token(authorization)
+    return str(payload.get("username") or "") or None if payload else None
+
+
+def verify_token(authorization: str | None, allow_password_change: bool = False):
+    """Verify the bearer token, its session and the mandatory password-change gate.
+
+    Returns the token contents plus "must_change_password", "renewable" (the
+    session has refresh tokens) and "confirmed" (password entered recently).
 
     Normal API calls are rejected while must_change_password is true.
     The password-change endpoint passes allow_password_change=True so that
     a newly invited administrator can complete the first-login flow.
     """
-    if not authorization:
-        return None
-
-    scheme, separator, token = authorization.partition(" ")
-    if not separator or scheme.lower() != "bearer" or not token:
+    payload = read_signed_token(authorization)
+    if payload is None:
         return None
 
     try:
-        encoded_payload, encoded_signature = token.split(".", 1)
-        config = load_database_config()
-        expected_signature = hmac.new(
-            config["SERVERGUARD_AUTH_SECRET"].encode("utf-8"),
-            encoded_payload.encode("ascii"),
-            hashlib.sha256,
-        ).digest()
-        actual_signature = base64url_decode(encoded_signature)
-
-        if not hmac.compare_digest(expected_signature, actual_signature):
-            return None
-
-        payload = json.loads(base64url_decode(encoded_payload).decode("utf-8"))
-        if payload.get("iss") != "ServerGuard Central":
-            return None
-        if int(payload.get("exp", 0)) <= int(time.time()):
-            return None
-        if not str(payload.get("sub", "")).isdigit():
-            return None
-
-        user_id = int(payload["sub"])
-        with get_database_connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """SELECT is_active, status, must_change_password, deleted_at
-                    FROM users WHERE id=%s LIMIT 1""",
-                    (user_id,),
-                )
-                user_state = cur.fetchone()
-
-        if user_state is None:
-            return None
-
-        is_active, status, must_change, deleted_at = user_state
-        if not is_active or status != "active" or deleted_at is not None:
-            return None
-        if must_change and not allow_password_change:
-            return None
-
-        payload["must_change_password"] = bool(must_change)
-        return payload
-    except (ValueError, TypeError, KeyError, OSError, RuntimeError, psycopg.Error):
+        with get_database_connection() as conn, conn.cursor() as cur:
+            cur.execute(
+                """SELECT u.must_change_password,
+                        EXISTS (SELECT 1 FROM session_refresh_tokens t WHERE t.session_id=s.id),
+                        COALESCE(s.confirmed_at > NOW() - make_interval(mins => %s), FALSE),
+                        s.last_activity_at < NOW() - INTERVAL '1 minute'
+                    FROM sessions s JOIN users u ON u.id=s.user_id
+                    WHERE s.public_id=%s AND u.id=%s
+                      AND s.status='active' AND s.expires_at > NOW()
+                      AND u.is_active AND u.status='active' AND u.deleted_at IS NULL""",
+                (sessions.CONFIRMATION_MINUTES, payload["sid"], int(payload["sub"])),
+            )
+            state = cur.fetchone()
+            if state is None:
+                return None
+            must_change, renewable, confirmed, idle = state
+            if must_change and not allow_password_change:
+                return None
+            if idle:
+                cur.execute("UPDATE sessions SET last_activity_at=NOW() WHERE public_id=%s", (payload["sid"],))
+    except (OSError, RuntimeError, psycopg.Error):
         logger.exception("Bearer token verification failed")
         return None
+
+    return {**payload, "must_change_password": bool(must_change), "renewable": renewable, "confirmed": confirmed}
 
 
 def fetch_primary_role_code(cur, user_id: int, is_super_admin: bool) -> str:
@@ -363,100 +424,191 @@ def fetch_primary_role_code(cur, user_id: int, is_super_admin: bool) -> str:
     return "super_admin" if is_super_admin else ""
 
 
-def authenticate_user(data: LoginRequest):
+def count_failed_password(cur, user_id: int, username: str, failed_count: int) -> None:
+    """Remember a wrong password and lock the account after too many."""
+    cur.execute(
+        """UPDATE users SET
+        failed_login_count=COALESCE(failed_login_count,0)+1,
+        locked_until=CASE
+            WHEN COALESCE(failed_login_count,0)+1 >= %s
+            THEN NOW() + (%s * INTERVAL '1 minute')
+            ELSE NULL END,
+        updated_at=NOW() WHERE id=%s""",
+        (MAX_FAILED_ATTEMPTS, LOCK_DURATION_MINUTES, user_id),
+    )
+    if failed_count + 1 >= MAX_FAILED_ATTEMPTS:
+        record_event(
+            cur,
+            "account_locked",
+            "high",
+            "Учётная запись заблокирована после неудачных входов",
+            user_id=user_id,
+            details={"username": username, "minutes": LOCK_DURATION_MINUTES},
+        )
+
+
+def check_password(cur, user_id: int, password: str) -> bool | None:
+    """Password of a signed-in user. None while the account is locked."""
+    cur.execute(
+        """SELECT username, password_hash, COALESCE(failed_login_count, 0),
+                  COALESCE(locked_until > NOW(), FALSE), locked_until IS NOT NULL
+        FROM users WHERE id=%s FOR UPDATE""",
+        (user_id,),
+    )
+    username, stored_hash, failed_count, locked, was_locked = cur.fetchone()
+    if locked:
+        return None
+    if was_locked:  # the lock is over: start counting again
+        cur.execute("UPDATE users SET failed_login_count=0, locked_until=NULL WHERE id=%s", (user_id,))
+        failed_count = 0
+    try:
+        password_hasher.verify(stored_hash, password)
+    except VerifyMismatchError:
+        count_failed_password(cur, user_id, username, failed_count)
+        return False
+    cur.execute("UPDATE users SET failed_login_count=0, locked_until=NULL WHERE id=%s", (user_id,))
+    return True
+
+
+def too_many_failures(cur, ip: str | None) -> bool:
+    """One address tries many accounts: the lock of a single account does not help."""
+    cur.execute(
+        """SELECT COUNT(*) FROM login_attempts WHERE ip_address=%s AND NOT success
+        AND attempted_at > NOW() - make_interval(mins => %s)""",
+        (ip, LOCK_DURATION_MINUTES),
+    )
+    return cur.fetchone()[0] >= MAX_FAILED_ATTEMPTS_PER_IP
+
+
+def account_failures(cur, username: str, ip: str | None) -> tuple[int, int]:
+    """Wrong passwords for one login name since its last successful sign-in:
+    (from this address, from all addresses). Does not depend on whether the
+    account exists, so the answer tells nothing about it."""
+    cur.execute(
+        """SELECT COUNT(*) FILTER (WHERE a.ip_address = %(ip)s), COUNT(*)
+        FROM login_attempts a
+        WHERE a.username_or_email = %(name)s AND NOT a.success
+          AND a.attempted_at > NOW() - make_interval(mins => %(minutes)s)
+          AND a.attempted_at > COALESCE((SELECT MAX(s.attempted_at) FROM login_attempts s
+                                         WHERE s.username_or_email = %(name)s AND s.success),
+                                        '-infinity'::timestamptz)""",
+        {"ip": ip, "name": attempt_name(username), "minutes": LOCK_DURATION_MINUTES},
+    )
+    from_address, total = cur.fetchone()
+    return int(from_address), int(total)
+
+
+def attempt_name(username: str) -> str:
+    """Login names do not depend on case: attempts are stored in lower case."""
+    return username.replace("\x00", "").strip().lower()[:320]
+
+
+def invitation_is_open(cur, user_id: int, session_id: str | None = None) -> bool:
+    """An administrator who has not registered yet may sign in only while the
+    invitation works: not used, not replaced by a new link, not expired.
+
+    With a session: the invitation must have worked when the session began,
+    so that a password typed slowly at the last minute still counts.
+    """
+    cur.execute(
+        """SELECT EXISTS (
+            SELECT 1 FROM admin_invitations i
+            WHERE i.user_id = %(user)s AND i.used_at IS NULL AND i.revoked_at IS NULL
+              AND (i.expires_at IS NULL OR i.expires_at > COALESCE(
+                  (SELECT s.authenticated_at FROM sessions s WHERE s.public_id = %(session)s::uuid), NOW()))
+        )""",
+        {"user": user_id, "session": session_id},
+    )
+    return bool(cur.fetchone()[0])
+
+
+INVITATION_CLOSED = {
+    "success": False,
+    "code": "invitation_expired",
+    "message": "The invitation has expired or was replaced. Ask the Super Administrator for a new link.",
+}
+
+
+def remember_attempt(username: str, ip: str | None, success: bool, reason: str | None = None) -> None:
+    try:
+        with get_database_connection() as conn, conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO login_attempts (username_or_email, ip_address, success, failure_reason)
+                VALUES (%s,%s,%s,%s)""",
+                (attempt_name(username), ip, success, reason),
+            )
+    except (psycopg.Error, RuntimeError, OSError):
+        logger.exception("Login attempt was not stored")
+
+
+def ip_or_none(value: str) -> str | None:
+    try:
+        return str(ipaddress.ip_address(value))
+    except ValueError:
+        return None
+
+
+def authenticate_user(data: LoginRequest, ip: str | None = None, user_agent: str = ""):
     username = data.username.strip()
     if not username:
         return {"success": False, "message": "Invalid username or password."}, 401
 
     try:
-        config = load_database_config()
-        with get_database_connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """SELECT id, username, password_hash, status, is_active,
+        with get_database_connection() as conn, conn.cursor() as cur:
+            failures_here, failures_total = account_failures(cur, username, ip)
+            if (
+                too_many_failures(cur, ip)
+                or failures_here >= MAX_FAILED_ATTEMPTS
+                or failures_total >= MAX_FAILED_ATTEMPTS_PER_ACCOUNT
+            ):
+                return {
+                    "success": False,
+                    "code": "too_many_attempts",
+                    "message": "Too many failed attempts. Try again later.",
+                }, 429
+            cur.execute(
+                """SELECT id, username, password_hash, status, is_active,
                     is_super_admin, must_change_password, failed_login_count,
                     locked_until, deleted_at, email
                     FROM users
                     WHERE LOWER(username)=LOWER(%s)
                     LIMIT 1 FOR UPDATE""",
-                    (username,),
-                )
-                user = cur.fetchone()
+                (username,),
+            )
+            user = cur.fetchone()
 
-                if not user:
-                    try:
-                        password_hasher.verify(DUMMY_PASSWORD_HASH, data.password)
-                    except (VerifyMismatchError, VerificationError, InvalidHash):
-                        pass
-                    return {
-                        "success": False,
-                        "message": "Invalid username or password.",
-                    }, 401
-
-                (
-                    uid,
-                    stored_username,
-                    stored_hash,
-                    status,
-                    is_active,
-                    is_super_admin,
-                    must_change,
-                    failed_count,
-                    locked_until,
-                    deleted_at,
-                    email,
-                ) = user
-
-                if locked_until is not None:
-                    cur.execute("SELECT NOW()")
-                    db_now = cur.fetchone()[0]
-                    if locked_until > db_now:
-                        try:
-                            password_hasher.verify(DUMMY_PASSWORD_HASH, data.password)
-                        except (VerifyMismatchError, VerificationError, InvalidHash):
-                            pass
-                        return {
-                            "success": False,
-                            "message": "Invalid username or password.",
-                        }, 401
-
-                    cur.execute(
-                        """UPDATE users SET failed_login_count=0,
-                        locked_until=NULL, updated_at=NOW() WHERE id=%s""",
-                        (uid,),
-                    )
-                    failed_count = 0
-
-                if not is_active or status != "active" or deleted_at is not None:
-                    try:
-                        password_hasher.verify(DUMMY_PASSWORD_HASH, data.password)
-                    except (VerifyMismatchError, VerificationError, InvalidHash):
-                        pass
-                    return {
-                        "success": False,
-                        "message": "Invalid username or password.",
-                    }, 401
-
+            if not user:
                 try:
-                    valid = password_hasher.verify(stored_hash, data.password)
-                except (VerificationError, InvalidHash):
-                    logger.exception("Stored hash verification error for user ID %s", uid)
-                    return {
-                        "success": False,
-                        "message": "Authentication service error.",
-                    }, 500
+                    password_hasher.verify(DUMMY_PASSWORD_HASH, data.password)
+                except (VerifyMismatchError, VerificationError, InvalidHash):
+                    pass
+                return {
+                    "success": False,
+                    "message": "Invalid username or password.",
+                }, 401
 
-                if not valid:
-                    cur.execute(
-                        """UPDATE users SET
-                        failed_login_count=COALESCE(failed_login_count,0)+1,
-                        locked_until=CASE
-                            WHEN COALESCE(failed_login_count,0)+1 >= %s
-                            THEN NOW() + (%s * INTERVAL '1 minute')
-                            ELSE NULL END,
-                        updated_at=NOW() WHERE id=%s""",
-                        (MAX_FAILED_ATTEMPTS, LOCK_DURATION_MINUTES, uid),
-                    )
+            (
+                uid,
+                stored_username,
+                stored_hash,
+                status,
+                is_active,
+                is_super_admin,
+                must_change,
+                _failed_count,
+                locked_until,
+                deleted_at,
+                email,
+            ) = user
+
+            if locked_until is not None:
+                cur.execute("SELECT NOW()")
+                db_now = cur.fetchone()[0]
+                if locked_until > db_now:
+                    try:
+                        password_hasher.verify(DUMMY_PASSWORD_HASH, data.password)
+                    except (VerifyMismatchError, VerificationError, InvalidHash):
+                        pass
                     return {
                         "success": False,
                         "message": "Invalid username or password.",
@@ -464,17 +616,68 @@ def authenticate_user(data: LoginRequest):
 
                 cur.execute(
                     """UPDATE users SET failed_login_count=0,
-                    locked_until=NULL, updated_at=NOW() WHERE id=%s""",
+                        locked_until=NULL, updated_at=NOW() WHERE id=%s""",
                     (uid,),
                 )
 
-                role_code = fetch_primary_role_code(cur, uid, is_super_admin)
+            if not is_active or status != "active" or deleted_at is not None:
+                try:
+                    password_hasher.verify(DUMMY_PASSWORD_HASH, data.password)
+                except (VerifyMismatchError, VerificationError, InvalidHash):
+                    pass
+                return {
+                    "success": False,
+                    "message": "Invalid username or password.",
+                }, 401
 
-        token, expires = generate_token(
-            uid,
-            stored_username,
-            config["SERVERGUARD_AUTH_SECRET"],
-        )
+            # VerifyMismatchError is a VerificationError: it has to come first.
+            try:
+                valid = password_hasher.verify(stored_hash, data.password)
+            except VerifyMismatchError:
+                valid = False
+            except (VerificationError, InvalidHash):
+                logger.exception("Stored hash verification error for user ID %s", uid)
+                return {
+                    "success": False,
+                    "message": "Authentication service error.",
+                }, 500
+
+            if not valid:
+                # Counted in login_attempts by api_login, per address. The
+                # account itself is not locked: that would lock out its owner.
+                if failures_total + 1 == MAX_FAILED_ATTEMPTS_PER_ACCOUNT:
+                    record_event(
+                        cur,
+                        "account_locked",
+                        "high",
+                        "Подбор пароля с разных адресов: вход в учётную запись приостановлен",
+                        user_id=uid,
+                        ip=ip,
+                        details={
+                            "username": stored_username,
+                            "minutes": LOCK_DURATION_MINUTES,
+                            "attempts": MAX_FAILED_ATTEMPTS_PER_ACCOUNT,
+                        },
+                    )
+                return {
+                    "success": False,
+                    "message": "Invalid username or password.",
+                }, 401
+
+            # The temporary password of an invitation is worth only as much as the invitation.
+            if must_change and not invitation_is_open(cur, uid):
+                return INVITATION_CLOSED, 403
+
+            cur.execute(
+                """UPDATE users SET failed_login_count=0,
+                    locked_until=NULL, updated_at=NOW() WHERE id=%s""",
+                (uid,),
+            )
+
+            role_code = fetch_primary_role_code(cur, uid, is_super_admin)
+            session = sessions.create_session(cur, uid, data.device, ip, user_agent)
+
+        token, expires = issue_token(uid, stored_username, session["public_id"], session["lifetime"])
         logger.info("Successful authentication for user ID %s", uid)
 
         return {
@@ -483,7 +686,8 @@ def authenticate_user(data: LoginRequest):
             "token": token,
             "token_type": "Bearer",
             "expires_at": expires,
-            "expires_in": TOKEN_LIFETIME_SECONDS,
+            "expires_in": session["lifetime"],
+            **({"refresh_token": session["refresh_token"]} if session["refresh_token"] else {}),
             "administrator": {
                 "id": uid,
                 "username": stored_username,
@@ -534,17 +738,16 @@ def require_super_admin(authorization: str | None):
             content={"success": False, "message": "Invalid authentication token."},
         )
 
-    with get_database_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """SELECT id, username, is_super_admin
+    with get_database_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            """SELECT id, username, is_super_admin
                 FROM users
                 WHERE id=%s AND is_active=true AND status='active'
                 AND deleted_at IS NULL
                 LIMIT 1""",
-                (user_id,),
-            )
-            user = cur.fetchone()
+            (user_id,),
+        )
+        user = cur.fetchone()
 
     if not user or not user[2]:
         return None, JSONResponse(
@@ -713,10 +916,14 @@ def get_server_statistics():
 
 @app.post("/api/v1/auth/login")
 def api_login(data: LoginRequest, request: Request):
-    result, status = authenticate_user(data)
     ip = audit.client_ip(request)
+    address = ip_or_none(ip)
+    result, status = authenticate_user(data, address, request.headers.get("user-agent", ""))
+    if status in (200, 401):
+        remember_attempt(data.username, address, status == 200, None if status == 200 else "invalid_credentials")
 
     if status == 200:
+        clean_up_security_records()
         admin = result["administrator"]
         audit.event(
             "auth",
@@ -730,6 +937,13 @@ def api_login(data: LoginRequest, request: Request):
                 "must_change_password": admin["must_change_password"],
             },
         )
+        record_login(
+            get_database_connection,
+            success=True,
+            username=admin["username"],
+            ip=ip,
+            user_id=admin["id"],
+        )
         return result
 
     audit.event(
@@ -741,6 +955,13 @@ def api_login(data: LoginRequest, request: Request):
         level="WARNING",
         details={"http_status": status, "reason": result["message"]},
     )
+    if status == 401:
+        record_login(
+            get_database_connection,
+            success=False,
+            username=data.username.strip(),
+            ip=ip,
+        )
     return JSONResponse(status_code=status, content=result)
 
 
@@ -770,7 +991,7 @@ def api_change_password(
         audit.event(
             "auth",
             "password_change_rejected",
-            user=audit.user_from_header(authorization),
+            user=signed_username(authorization),
             ip=ip,
             success=False,
             level="WARNING",
@@ -785,68 +1006,55 @@ def api_change_password(
 
     try:
         user_id = int(payload["sub"])
-        with get_database_connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """SELECT password_hash, is_active, status, must_change_password,
+        with get_database_connection() as conn, conn.cursor() as cur:
+            cur.execute(
+                """SELECT password_hash, is_active, status, must_change_password,
                     deleted_at, COALESCE(failed_login_count, 0), locked_until
                     FROM users WHERE id=%s LIMIT 1 FOR UPDATE""",
-                    (user_id,),
+                (user_id,),
+            )
+            user = cur.fetchone()
+
+            if user is None:
+                return JSONResponse(
+                    status_code=401,
+                    content={"success": False, "message": "User account was not found."},
                 )
-                user = cur.fetchone()
 
-                if user is None:
-                    return JSONResponse(
-                        status_code=401,
-                        content={"success": False, "message": "User account was not found."},
-                    )
+            (
+                stored_hash,
+                is_active,
+                status,
+                must_change,
+                deleted_at,
+                failed_count,
+                locked_until,
+            ) = user
+            if not is_active or status != "active" or deleted_at is not None:
+                return JSONResponse(
+                    status_code=401,
+                    content={"success": False, "message": "User account is no longer active."},
+                )
 
-                (
-                    stored_hash,
-                    is_active,
-                    status,
-                    must_change,
-                    deleted_at,
-                    failed_count,
-                    locked_until,
-                ) = user
-                if not is_active or status != "active" or deleted_at is not None:
-                    return JSONResponse(
-                        status_code=401,
-                        content={"success": False, "message": "User account is no longer active."},
-                    )
+            # Registration ends here: the invitation has to be still valid,
+            # or a stolen temporary password would make a new administrator.
+            if must_change and not invitation_is_open(cur, user_id, payload["sid"]):
+                sessions.revoke_sessions(cur, user_id, None, "Invitation expired", only=payload["sid"])
+                audit.event(
+                    "auth",
+                    "password_change_rejected",
+                    user=username,
+                    ip=ip,
+                    success=False,
+                    level="WARNING",
+                    details={"reason": "invitation_expired"},
+                )
+                return JSONResponse(status_code=403, content=INVITATION_CLOSED)
 
-                if locked_until is not None:
-                    cur.execute("SELECT NOW()")
-                    db_now = cur.fetchone()[0]
-                    if locked_until > db_now:
-                        audit.event(
-                            "auth",
-                            "password_change_failed",
-                            user=username,
-                            ip=ip,
-                            success=False,
-                            level="WARNING",
-                            details={"reason": "account_locked"},
-                        )
-                        return JSONResponse(
-                            status_code=429,
-                            content={"success": False, "message": "Too many attempts. Try again later."},
-                        )
-
-                try:
-                    password_hasher.verify(stored_hash, data.current_password)
-                except VerifyMismatchError:
-                    cur.execute(
-                        """UPDATE users SET
-                        failed_login_count=COALESCE(failed_login_count,0)+1,
-                        locked_until=CASE
-                            WHEN COALESCE(failed_login_count,0)+1 >= %s
-                            THEN NOW() + (%s * INTERVAL '1 minute')
-                            ELSE NULL END,
-                        updated_at=NOW() WHERE id=%s""",
-                        (MAX_FAILED_ATTEMPTS, LOCK_DURATION_MINUTES, user_id),
-                    )
+            if locked_until is not None:
+                cur.execute("SELECT NOW()")
+                db_now = cur.fetchone()[0]
+                if locked_until > db_now:
                     audit.event(
                         "auth",
                         "password_change_failed",
@@ -854,44 +1062,82 @@ def api_change_password(
                         ip=ip,
                         success=False,
                         level="WARNING",
-                        details={"reason": "wrong_current_password"},
+                        details={"reason": "account_locked"},
                     )
                     return JSONResponse(
-                        status_code=401,
-                        content={"success": False, "message": "Current password is incorrect."},
-                    )
-                except (VerificationError, InvalidHash):
-                    logger.exception("Stored password hash verification failed for user ID %s", user_id)
-                    return JSONResponse(
-                        status_code=500,
-                        content={"success": False, "message": "Could not verify the current password."},
+                        status_code=429,
+                        content={"success": False, "message": "Too many attempts. Try again later."},
                     )
 
-                try:
-                    if password_hasher.verify(stored_hash, data.new_password):
-                        return JSONResponse(
-                            status_code=400,
-                            content={"success": False, "message": "New password must differ from the current password."},
-                        )
-                except VerifyMismatchError:
-                    pass
-                except (VerificationError, InvalidHash):
-                    logger.exception("Stored password hash verification failed for user ID %s", user_id)
-                    return JSONResponse(
-                        status_code=500,
-                        content={"success": False, "message": "Could not validate the new password."},
-                    )
+            try:
+                password_hasher.verify(stored_hash, data.current_password)
+            except VerifyMismatchError:
+                count_failed_password(cur, user_id, username, failed_count)
+                audit.event(
+                    "auth",
+                    "password_change_failed",
+                    user=username,
+                    ip=ip,
+                    success=False,
+                    level="WARNING",
+                    details={"reason": "wrong_current_password"},
+                )
+                return JSONResponse(
+                    status_code=401,
+                    content={"success": False, "message": "Current password is incorrect."},
+                )
+            except (VerificationError, InvalidHash):
+                logger.exception("Stored password hash verification failed for user ID %s", user_id)
+                return JSONResponse(
+                    status_code=500,
+                    content={"success": False, "message": "Could not verify the current password."},
+                )
 
-                new_hash = password_hasher.hash(data.new_password)
-                cur.execute(
-                    """UPDATE users SET password_hash=%s,
+            try:
+                if password_hasher.verify(stored_hash, data.new_password):
+                    return JSONResponse(
+                        status_code=400,
+                        content={
+                            "success": False,
+                            "message": "New password must differ from the current password.",
+                        },
+                    )
+            except VerifyMismatchError:
+                pass
+            except (VerificationError, InvalidHash):
+                logger.exception("Stored password hash verification failed for user ID %s", user_id)
+                return JSONResponse(
+                    status_code=500,
+                    content={"success": False, "message": "Could not validate the new password."},
+                )
+
+            new_hash = password_hasher.hash(data.new_password)
+            cur.execute(
+                """UPDATE users SET password_hash=%s,
                     must_change_password=FALSE,
                     failed_login_count=0,
                     locked_until=NULL,
                     updated_at=NOW()
                     WHERE id=%s""",
-                    (new_hash, user_id),
+                (new_hash, user_id),
+            )
+            # Whoever knew the old password must not stay signed in.
+            sessions.revoke_sessions(cur, user_id, user_id, "Password changed", keep=payload["sid"])
+            if must_change:  # the last step of the registration
+                cur.execute(
+                    """UPDATE admin_invitations SET used_at=NOW()
+                        WHERE user_id=%s AND used_at IS NULL AND revoked_at IS NULL""",
+                    (user_id,),
                 )
+            record_event(
+                cur,
+                "administrator_registered" if must_change else "password_changed",
+                "info",
+                "Администратор завершил регистрацию" if must_change else "Изменён пароль администратора",
+                user_id=user_id,
+                ip=ip,
+                details={"username": username},
+            )
 
         logger.info("Password changed successfully for user ID %s; forced_change=%s", user_id, bool(must_change))
         audit.event(
@@ -924,34 +1170,33 @@ def admin_access_tree(authorization: str | None = Header(default=None)):
         return error_response
 
     try:
-        with get_database_connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """SELECT id, public_id, name FROM data_centers
+        with get_database_connection() as conn, conn.cursor() as cur:
+            cur.execute(
+                """SELECT id, public_id, name FROM data_centers
                     WHERE deleted_at IS NULL ORDER BY name"""
-                )
-                data_centers = cur.fetchall()
+            )
+            data_centers = cur.fetchall()
 
-                cur.execute(
-                    """SELECT id, public_id, name, data_center_id
+            cur.execute(
+                """SELECT id, public_id, name, data_center_id
                     FROM network_zones
                     WHERE deleted_at IS NULL ORDER BY name"""
-                )
-                zones = cur.fetchall()
+            )
+            zones = cur.fetchall()
 
-                cur.execute(
-                    """SELECT id, public_id, name, network_zone_id
+            cur.execute(
+                """SELECT id, public_id, name, network_zone_id
                     FROM server_groups
                     WHERE deleted_at IS NULL ORDER BY name"""
-                )
-                groups = cur.fetchall()
+            )
+            groups = cur.fetchall()
 
-                cur.execute(
-                    """SELECT id, public_id, name, network_zone_id, server_group_id
+            cur.execute(
+                """SELECT id, public_id, name, network_zone_id, server_group_id
                     FROM servers
                     WHERE deleted_at IS NULL ORDER BY name"""
-                )
-                servers = cur.fetchall()
+            )
+            servers = cur.fetchall()
 
         zone_nodes = {}
         for zid, zpub, zname, _dc in zones:
@@ -1007,6 +1252,16 @@ def admin_access_tree(authorization: str | None = Header(default=None)):
         )
 
 
+def build_invitation_link(api_url: str, tls_pin: str | None, token: str) -> str:
+    link = "serverguard://invite?api=" + quote(api_url, safe="") + "&token=" + quote(token, safe="")
+    return link + "&pin=" + tls_pin if tls_pin else link
+
+
+def create_invitation_link(token: str) -> str:
+    config = load_database_config()
+    return build_invitation_link(get_public_api_url(config), get_tls_pin(config), token)
+
+
 @app.post("/api/v1/admin/invitations")
 def create_admin_invitation(
     data: AdminInvitationCreateRequest,
@@ -1016,10 +1271,7 @@ def create_admin_invitation(
     """Create an administrator account, its access scope and a one-time link."""
     ip = audit.client_ip(request)
 
-    if (
-        data.expires_in_minutes is not None
-        and data.expires_in_minutes not in INVITATION_EXPIRY_OPTIONS
-    ):
+    if data.expires_in_minutes is not None and data.expires_in_minutes not in INVITATION_EXPIRY_OPTIONS:
         return JSONResponse(
             status_code=422,
             content={
@@ -1035,7 +1287,7 @@ def create_admin_invitation(
         audit.event(
             "registration",
             "admin_create_denied",
-            user=audit.user_from_header(authorization),
+            user=signed_username(authorization),
             ip=ip,
             success=False,
             level="WARNING",
@@ -1100,172 +1352,181 @@ def create_admin_invitation(
 
     temporary_password = secrets.token_urlsafe(15)
     raw_invitation_token = secrets.token_urlsafe(32)
-    token_hash = hashlib.sha256(
-        raw_invitation_token.encode("utf-8")
-    ).hexdigest()
+    token_hash = hashlib.sha256(raw_invitation_token.encode("utf-8")).hexdigest()
 
     try:
-        with get_database_connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """SELECT 1 FROM users
+        with get_database_connection() as conn, conn.cursor() as cur:
+            cur.execute(
+                """SELECT 1 FROM users
                     WHERE LOWER(email)=LOWER(%s) AND deleted_at IS NULL
                     LIMIT 1""",
-                    (email,),
+                (email,),
+            )
+            if cur.fetchone() is not None:
+                audit.event(
+                    "registration",
+                    "admin_create_failed",
+                    user=creator_name,
+                    ip=ip,
+                    success=False,
+                    level="WARNING",
+                    details={"reason": "email_taken", "email": email},
                 )
-                if cur.fetchone() is not None:
-                    audit.event(
-                        "registration",
-                        "admin_create_failed",
-                        user=creator_name,
-                        ip=ip,
-                        success=False,
-                        level="WARNING",
-                        details={"reason": "email_taken", "email": email},
-                    )
-                    return JSONResponse(
-                        status_code=409,
-                        content={
-                            "success": False,
-                            "message": "Email is already registered.",
-                        },
-                    )
+                return JSONResponse(
+                    status_code=409,
+                    content={
+                        "success": False,
+                        "message": "Email is already registered.",
+                    },
+                )
 
-                cur.execute(
-                    """SELECT 1 FROM users
+            cur.execute(
+                """SELECT 1 FROM users
                     WHERE LOWER(username)=LOWER(%s) AND deleted_at IS NULL
                     LIMIT 1""",
-                    (username,),
+                (username,),
+            )
+            if cur.fetchone() is not None:
+                audit.event(
+                    "registration",
+                    "admin_create_failed",
+                    user=creator_name,
+                    ip=ip,
+                    success=False,
+                    level="WARNING",
+                    details={"reason": "login_taken", "attempted_username": username},
                 )
-                if cur.fetchone() is not None:
-                    audit.event(
-                        "registration",
-                        "admin_create_failed",
-                        user=creator_name,
-                        ip=ip,
-                        success=False,
-                        level="WARNING",
-                        details={"reason": "login_taken", "attempted_username": username},
-                    )
-                    return JSONResponse(
-                        status_code=409,
-                        content={
-                            "success": False,
-                            "message": "Login is already taken.",
-                        },
-                    )
+                return JSONResponse(
+                    status_code=409,
+                    content={
+                        "success": False,
+                        "message": "Login is already taken.",
+                    },
+                )
 
-                cur.execute(
-                    """SELECT id, name, code FROM roles
+            cur.execute(
+                """SELECT id, name, code FROM roles
                     WHERE LOWER(code)=LOWER(%s) AND organization_id IS NULL
                     LIMIT 1""",
-                    (role_code,),
+                (role_code,),
+            )
+            role = cur.fetchone()
+            if role is None:
+                audit.event(
+                    "registration",
+                    "admin_create_failed",
+                    user=creator_name,
+                    ip=ip,
+                    success=False,
+                    level="WARNING",
+                    details={"reason": "role_not_found", "role": role_code},
                 )
-                role = cur.fetchone()
-                if role is None:
-                    audit.event(
-                        "registration",
-                        "admin_create_failed",
-                        user=creator_name,
-                        ip=ip,
-                        success=False,
-                        level="WARNING",
-                        details={"reason": "role_not_found", "role": role_code},
-                    )
-                    return JSONResponse(
-                        status_code=400,
-                        content={
-                            "success": False,
-                            "message": "Requested role does not exist.",
-                        },
-                    )
-
-                role_is_super_admin = role[2].lower() == "super_admin"
-
-                grant_rows, grant_error = resolve_access_grants(
-                    cur, data.access_grants, role[2].lower()
+                return JSONResponse(
+                    status_code=400,
+                    content={
+                        "success": False,
+                        "message": "Requested role does not exist.",
+                    },
                 )
-                if grant_error:
-                    audit.event(
-                        "registration",
-                        "admin_create_failed",
-                        user=creator_name,
-                        ip=ip,
-                        success=False,
-                        level="WARNING",
-                        details={"reason": "invalid_access_grants", "error": grant_error},
-                    )
-                    return JSONResponse(
-                        status_code=400,
-                        content={"success": False, "message": grant_error},
-                    )
 
-                password_hash = password_hasher.hash(temporary_password)
+            role_is_super_admin = role[2].lower() == "super_admin"
 
-                cur.execute(
-                    """INSERT INTO users (
+            grant_rows, grant_error = resolve_access_grants(cur, data.access_grants, role[2].lower())
+            if grant_error:
+                audit.event(
+                    "registration",
+                    "admin_create_failed",
+                    user=creator_name,
+                    ip=ip,
+                    success=False,
+                    level="WARNING",
+                    details={"reason": "invalid_access_grants", "error": grant_error},
+                )
+                return JSONResponse(
+                    status_code=400,
+                    content={"success": False, "message": grant_error},
+                )
+
+            # Full power only by a protected operation, for somebody who has registered.
+            if role_is_super_admin or ("global", None) in grant_rows:
+                return block(
+                    get_database_connection,
+                    creator["id"],
+                    creator_name,
+                    "administrator.promote_super" if role_is_super_admin else "administrator.grant_global",
+                    "administrator",
+                    username,
+                )
+
+            password_hash = password_hasher.hash(temporary_password)
+
+            cur.execute(
+                """INSERT INTO users (
                         username, email, display_name, first_name, last_name,
-                        password_hash, status, is_active, is_super_admin,
-                        must_change_password
-                    ) VALUES (%s, %s, %s, %s, %s, %s, 'active', true, %s, true)
+                        password_hash, status, is_active, must_change_password
+                    ) VALUES (%s, %s, %s, %s, %s, %s, 'active', true, true)
                     RETURNING id, public_id""",
-                    (
-                        username,
-                        email,
-                        f"{first_name} {last_name}",
-                        first_name,
-                        last_name,
-                        password_hash,
-                        role_is_super_admin,
-                    ),
-                )
-                new_user_id, public_id = cur.fetchone()
+                (
+                    username,
+                    email,
+                    f"{first_name} {last_name}",
+                    first_name,
+                    last_name,
+                    password_hash,
+                ),
+            )
+            new_user_id, public_id = cur.fetchone()
 
-                cur.execute(
-                    """INSERT INTO user_roles (
+            cur.execute(
+                """INSERT INTO user_roles (
                         user_id, role_id, assigned_by
                     ) VALUES (%s, %s, %s)""",
-                    (new_user_id, role[0], creator["id"]),
-                )
+                (new_user_id, role[0], creator["id"]),
+            )
 
-                for scope_type, target_id in grant_rows:
-                    cur.execute(
-                        """INSERT INTO admin_access_grants
+            for scope_type, target_id in grant_rows:
+                cur.execute(
+                    """INSERT INTO admin_access_grants
                         (user_id, scope_type, target_id, created_by)
                         VALUES (%s, %s, %s, %s)
                         ON CONFLICT DO NOTHING""",
-                        (new_user_id, scope_type, target_id, creator["id"]),
-                    )
+                    (new_user_id, scope_type, target_id, creator["id"]),
+                )
 
-                if data.expires_in_minutes is None:
-                    cur.execute(
-                        """INSERT INTO admin_invitations (
+            record_event(
+                cur,
+                "administrator_created",
+                "medium",
+                "Создан администратор",
+                user_id=creator["id"],
+                ip=ip,
+                details={"username": creator_name, "administrator": username, "role": role[2]},
+            )
+
+            if data.expires_in_minutes is None:
+                cur.execute(
+                    """INSERT INTO admin_invitations (
                             user_id, created_by, token_hash, expires_at
                         ) VALUES (%s, %s, %s, NULL)""",
-                        (new_user_id, creator["id"], token_hash),
-                    )
-                else:
-                    cur.execute(
-                        """INSERT INTO admin_invitations (
+                    (new_user_id, creator["id"], token_hash),
+                )
+            else:
+                cur.execute(
+                    """INSERT INTO admin_invitations (
                             user_id, created_by, token_hash, expires_at
                         ) VALUES (
                             %s, %s, %s,
                             NOW() + (%s * INTERVAL '1 minute')
                         )""",
-                        (
-                            new_user_id,
-                            creator["id"],
-                            token_hash,
-                            data.expires_in_minutes,
-                        ),
-                    )
+                    (
+                        new_user_id,
+                        creator["id"],
+                        token_hash,
+                        data.expires_in_minutes,
+                    ),
+                )
 
-        invitation_link = (
-            "serverguard://invite?api=" + quote(api_url, safe="")
-            + "&token=" + quote(raw_invitation_token, safe="")
-        )
-        if tls_pin:
-            invitation_link += "&pin=" + tls_pin
+        invitation_link = build_invitation_link(api_url, tls_pin, raw_invitation_token)
 
         audit.event(
             "registration",
@@ -1349,15 +1610,12 @@ def create_admin_invitation(
 def verify_admin_invitation(data: InvitationVerifyRequest, request: Request):
     """Verify the raw invitation token without consuming the invitation."""
     ip = audit.client_ip(request)
-    token_hash = hashlib.sha256(
-        data.token.strip().encode("utf-8")
-    ).hexdigest()
+    token_hash = hashlib.sha256(data.token.strip().encode("utf-8")).hexdigest()
 
     try:
-        with get_database_connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """SELECT u.public_id, u.username, u.first_name, u.last_name,
+        with get_database_connection() as conn, conn.cursor() as cur:
+            cur.execute(
+                """SELECT u.public_id, u.username, u.first_name, u.last_name,
                               u.email, u.must_change_password,
                               r.code, r.name, i.expires_at
                     FROM admin_invitations i
@@ -1365,15 +1623,18 @@ def verify_admin_invitation(data: InvitationVerifyRequest, request: Request):
                     LEFT JOIN user_roles ur ON ur.user_id = u.id
                     LEFT JOIN roles r ON r.id = ur.role_id
                     WHERE i.token_hash = %s
+                      AND i.used_at IS NULL
+                      AND i.revoked_at IS NULL
+                      AND u.must_change_password = TRUE
                       AND u.deleted_at IS NULL
                       AND u.is_active = TRUE
                       AND u.status = 'active'
                       AND (i.expires_at IS NULL OR i.expires_at > NOW())
                     ORDER BY r.code
                     LIMIT 1""",
-                    (token_hash,),
-                )
-                row = cur.fetchone()
+                (token_hash,),
+            )
+            row = cur.fetchone()
 
         if row is None:
             audit.event(
@@ -1449,10 +1710,9 @@ def list_administrators(authorization: str | None = Header(default=None)):
         return error_response
 
     try:
-        with get_database_connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """SELECT u.public_id, u.first_name, u.last_name,
+        with get_database_connection() as conn, conn.cursor() as cur:
+            cur.execute(
+                """SELECT u.id, u.public_id, u.first_name, u.last_name,
                               u.username, u.email, u.status, u.is_active,
                               u.is_super_admin,
                               (SELECT r.code FROM user_roles ur
@@ -1462,12 +1722,14 @@ def list_administrators(authorization: str | None = Header(default=None)):
                     FROM users u
                     WHERE u.deleted_at IS NULL
                     ORDER BY u.first_name, u.last_name, u.username"""
-                )
-                rows = cur.fetchall()
+            )
+            rows = cur.fetchall()
+            registrations = load_registrations(cur)
 
         administrators = []
         for first_row in rows:
             (
+                uid,
                 pub,
                 first,
                 last,
@@ -1488,6 +1750,7 @@ def list_administrators(authorization: str | None = Header(default=None)):
                     "email": email or "",
                     "role": role or ("super_admin" if is_super else ""),
                     "status": status if active else "disabled",
+                    "registration": registrations.get(uid),
                 }
             )
 
@@ -1523,10 +1786,9 @@ def get_administrator(
         )
 
     try:
-        with get_database_connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """SELECT u.id, u.public_id, u.first_name, u.last_name,
+        with get_database_connection() as conn, conn.cursor() as cur:
+            cur.execute(
+                """SELECT u.id, u.public_id, u.first_name, u.last_name,
                               u.username, u.email, u.status, u.is_active,
                               u.is_super_admin,
                               (SELECT r.code FROM user_roles ur
@@ -1536,61 +1798,60 @@ def get_administrator(
                     FROM users u
                     WHERE u.public_id = %s AND u.deleted_at IS NULL
                     LIMIT 1""",
-                    (admin_uuid,),
+                (admin_uuid,),
+            )
+            user = cur.fetchone()
+
+            if user is None:
+                return JSONResponse(
+                    status_code=404,
+                    content={
+                        "success": False,
+                        "message": "Administrator was not found.",
+                    },
                 )
-                user = cur.fetchone()
 
-                if user is None:
-                    return JSONResponse(
-                        status_code=404,
-                        content={
-                            "success": False,
-                            "message": "Administrator was not found.",
-                        },
-                    )
+            (
+                uid,
+                pub,
+                first,
+                last,
+                username,
+                email,
+                status,
+                active,
+                is_super,
+                role,
+            ) = user
 
-                (
-                    uid,
-                    pub,
-                    first,
-                    last,
-                    username,
-                    email,
-                    status,
-                    active,
-                    is_super,
-                    role,
-                ) = user
+            registration = load_registrations(cur, uid).get(uid)
 
-                grants = []
-                if is_super:
-                    grants.append({"scope": "global"})
+            grants = []
+            if is_super:
+                grants.append({"scope": "global"})
+
+            cur.execute(
+                """SELECT scope_type, target_id
+                    FROM admin_access_grants WHERE user_id = %s""",
+                (uid,),
+            )
+            for scope_type, target_id in cur.fetchall():
+                if scope_type == "global":
+                    if not any(g["scope"] == "global" for g in grants):
+                        grants.append({"scope": "global"})
+                    continue
+
+                table = SCOPE_TABLES.get(scope_type)
+                if table is None or target_id is None:
+                    continue
 
                 cur.execute(
-                    """SELECT scope_type, target_id
-                    FROM admin_access_grants WHERE user_id = %s""",
-                    (uid,),
+                    f"SELECT public_id FROM {table} WHERE id = %s AND deleted_at IS NULL LIMIT 1",
+                    (target_id,),
                 )
-                for scope_type, target_id in cur.fetchall():
-                    if scope_type == "global":
-                        if not any(g["scope"] == "global" for g in grants):
-                            grants.append({"scope": "global"})
-                        continue
-
-                    table = SCOPE_TABLES.get(scope_type)
-                    if table is None or target_id is None:
-                        continue
-
-                    cur.execute(
-                        f"SELECT public_id FROM {table} "
-                        "WHERE id = %s AND deleted_at IS NULL LIMIT 1",
-                        (target_id,),
-                    )
-                    found = cur.fetchone()
-                    if found is not None:
-                        grants.append(
-                            {"scope": scope_type, "target_id": str(found[0])}
-                        )
+                found = cur.fetchone()
+                if found is not None:
+                    grants.append({"scope": scope_type, "target_id": str(found[0])})
 
         return {
             "success": True,
@@ -1602,6 +1863,7 @@ def get_administrator(
                 "email": email or "",
                 "role": role or ("super_admin" if is_super else ""),
                 "status": status if active else "disabled",
+                "registration": registration,
                 "access_grants": grants,
             },
         }
@@ -1631,15 +1893,14 @@ def server_statistics(authorization: str | None = Header(default=None)):
 
     try:
         user_id = int(payload["sub"])
-        with get_database_connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """SELECT username, email, is_super_admin
+        with get_database_connection() as conn, conn.cursor() as cur:
+            cur.execute(
+                """SELECT username, email, is_super_admin
                     FROM users WHERE id=%s AND is_active=true
                     AND status='active' AND deleted_at IS NULL LIMIT 1""",
-                    (user_id,),
-                )
-                user = cur.fetchone()
+                (user_id,),
+            )
+            user = cur.fetchone()
 
         if not user:
             return JSONResponse(
@@ -1711,14 +1972,34 @@ def server_network_statistics(
         )
 
 
+@app.get("/api/v1/server/certificate")
+def server_certificate(authorization: str | None = Header(default=None)):
+    """Fingerprints to trust: the current certificate and an announced next one.
+
+    Only useful over a connection that was verified with a known fingerprint.
+    """
+    if verify_token(authorization) is None:
+        return JSONResponse(
+            status_code=401,
+            content={"success": False, "message": "Authentication token is missing or expired."},
+        )
+    try:
+        return {"success": True, "certificate": certificate_pins(load_database_config())}
+    except (RuntimeError, OSError, ValueError):
+        logger.exception("Certificate request failed")
+        return JSONResponse(
+            status_code=503,
+            content={"success": False, "message": "The certificate could not be read."},
+        )
+
+
 @app.get("/health")
 def health_check():
     try:
         load_database_config()
-        with get_database_connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute("SELECT 1")
-                cur.fetchone()
+        with get_database_connection() as conn, conn.cursor() as cur:
+            cur.execute("SELECT 1")
+            cur.fetchone()
         return {
             "success": True,
             "message": "Authentication API and database are operational.",
@@ -1739,9 +2020,38 @@ register_infrastructure_routes(
     get_database_connection=get_database_connection,
     verify_token=verify_token,
     require_super_admin=require_super_admin,
+    certificate_pins=lambda: certificate_pins(load_database_config()),
+)
+
+sessions.register_session_routes(
+    app,
+    get_database_connection=get_database_connection,
+    verify_token=verify_token,
+    require_super_admin=require_super_admin,
+    issue_token=issue_token,
+    check_password=check_password,
+    client_ip=audit.client_ip,
+)
+
+register_protected_operation_routes(
+    app,
+    get_database_connection=get_database_connection,
+    verify_token=verify_token,
+)
+
+register_security_key_routes(
+    app,
+    get_database_connection=get_database_connection,
+    verify_token=verify_token,
 )
 
 register_viewer_routes(
+    app,
+    get_database_connection=get_database_connection,
+    verify_token=verify_token,
+)
+
+register_notification_routes(
     app,
     get_database_connection=get_database_connection,
     verify_token=verify_token,
@@ -1752,6 +2062,9 @@ register_admin_management_routes(
     get_database_connection=get_database_connection,
     require_super_admin=require_super_admin,
     resolve_access_grants=resolve_access_grants,
+    hash_password=password_hasher.hash,
+    invitation_expiry_options=INVITATION_EXPIRY_OPTIONS,
+    create_invitation_link=create_invitation_link,
 )
 
 

@@ -1,12 +1,15 @@
 #include "secureconfig.h"
 
+#include "certificatepinning.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QJsonParseError>
+#include <QObject>
 #include <QSaveFile>
+#include <QUrl>
 
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
@@ -39,6 +42,7 @@ constexpr int KEY_SIZE = 32;      // AES-256
 constexpr int NONCE_SIZE = 12;    // рекомендуемый размер nonce для GCM
 constexpr int TAG_SIZE = 16;      // полный тег GCM
 constexpr quint32 MAX_WRAPPED_KEY_SIZE = 4096;
+constexpr qint64 MAX_FILE_SIZE = 1024 * 1024;
 
 QByteArray magicBytes()
 {
@@ -102,8 +106,7 @@ bool protectWithDpapi(
             CRYPTPROTECT_UI_FORBIDDEN,
             &out))
     {
-        errorMessage = QStringLiteral(
-                           "DPAPI could not protect the key (error %1).")
+        errorMessage = QObject::tr("DPAPI could not protect the key (error %1).")
                            .arg(static_cast<qulonglong>(GetLastError()));
         return false;
     }
@@ -137,9 +140,7 @@ bool unprotectWithDpapi(
             CRYPTPROTECT_UI_FORBIDDEN,
             &out))
     {
-        errorMessage = QStringLiteral(
-                           "DPAPI could not unprotect the key (error %1). "
-                           "The file may belong to another Windows user.")
+        errorMessage = QObject::tr("DPAPI could not unprotect the key (error %1). The file may belong to another Windows user.")
                            .arg(static_cast<qulonglong>(GetLastError()));
         return false;
     }
@@ -160,7 +161,7 @@ bool protectWithDpapi(
     QByteArray &,
     QString &errorMessage)
 {
-    errorMessage = QStringLiteral("DPAPI is available only on Windows.");
+    errorMessage = QObject::tr("DPAPI is available only on Windows.");
     return false;
 }
 
@@ -169,7 +170,7 @@ bool unprotectWithDpapi(
     QByteArray &,
     QString &errorMessage)
 {
-    errorMessage = QStringLiteral("DPAPI is available only on Windows.");
+    errorMessage = QObject::tr("DPAPI is available only on Windows.");
     return false;
 }
 
@@ -320,7 +321,157 @@ bool aesGcmDecrypt(
     return ok;
 }
 
+bool readSmallFile(const QString &path, QByteArray &data, QString &errorMessage)
+{
+    QFile file(path);
+
+    if (!file.open(QIODevice::ReadOnly))
+    {
+        errorMessage = QObject::tr("The configuration file could not be opened.");
+        return false;
+    }
+
+    if (file.size() > MAX_FILE_SIZE)
+    {
+        errorMessage = QObject::tr("The configuration file is too large.");
+        return false;
+    }
+
+    data = file.readAll();
+    return true;
+}
+
 } // namespace
+
+
+QString SecureConfig::centralConfigPath()
+{
+    const QString appData = qEnvironmentVariable("APPDATA").trimmed();
+    return appData.isEmpty()
+               ? QString()
+               : QDir(appData).filePath(QStringLiteral("ServerGuard/Central/central_config.dat"));
+}
+
+
+bool SecureConfig::parseCentral(
+    const QByteArray &json,
+    CentralConfig &config,
+    QString &errorMessage)
+{
+    config = {};
+
+    // Значения полей в сообщения не попадают: файл мог быть подменён.
+    const QJsonDocument document =
+        QJsonDocument::fromJson(json.startsWith("\xEF\xBB\xBF") ? json.mid(3) : json);
+
+    if (!document.isObject())
+    {
+        errorMessage = QObject::tr("The configuration is not valid JSON.");
+        return false;
+    }
+
+    const QJsonObject object = document.object();
+    const int version = object.value(QStringLiteral("config_version")).toInt(-1);
+
+    if (version != 1 && version != 2)
+    {
+        errorMessage = QObject::tr("The configuration version is not supported. Update the program.");
+        return false;
+    }
+
+    QString address = object.value(QStringLiteral("api_base_url")).toString().trimmed();
+
+    while (address.endsWith(QLatin1Char('/')))
+        address.chop(1);
+
+    const QUrl url(address, QUrl::StrictMode);
+
+    if (!url.isValid() || url.scheme() != QLatin1String("https") || url.host().isEmpty()
+        || !url.userInfo().isEmpty() || url.hasQuery() || url.hasFragment() || url.port(443) < 1)
+    {
+        errorMessage = QObject::tr("The address of Central must look like https://host:8000.");
+        return false;
+    }
+
+    const QString certificate =
+        ServerGuardNet::normalizeFingerprint(object.value(QStringLiteral("certificate_sha256")).toString());
+    const QJsonValue nextValue = object.value(QStringLiteral("certificate_sha256_next"));
+    const QString next = ServerGuardNet::normalizeFingerprint(nextValue.toString());
+
+    if (!ServerGuardNet::isValidFingerprint(certificate)
+        || (!nextValue.isUndefined() && !nextValue.isNull() && !ServerGuardNet::isValidFingerprint(next)))
+    {
+        errorMessage = QObject::tr("The certificate fingerprint in the configuration is invalid.");
+        return false;
+    }
+
+    config.apiBaseUrl = address;
+    config.certificate = certificate;
+    config.nextCertificate = next;
+    return true;
+}
+
+
+SecureConfig::LoadState SecureConfig::loadCentral(CentralConfig &config, QString &errorMessage)
+{
+    config = {};
+    const QString path = centralConfigPath();
+
+    if (path.isEmpty())
+    {
+        errorMessage = QObject::tr("Windows APPDATA directory could not be determined.");
+        return LoadState::Invalid;
+    }
+
+    if (!QFileInfo::exists(path))
+    {
+        errorMessage = QObject::tr("central_config.dat was not found.");
+        return LoadState::Missing;
+    }
+
+    QByteArray data;
+
+    if (!readSmallFile(path, data, errorMessage))
+        return LoadState::Invalid;
+
+    const bool isProtected = data.startsWith(magicBytes());
+
+    if (isProtected && !loadDecrypted(path, data, errorMessage))
+        return LoadState::Invalid;
+
+    if (!parseCentral(data, config, errorMessage))
+        return LoadState::Invalid;
+
+    return isProtected ? LoadState::Loaded : LoadState::Unprotected;
+}
+
+
+bool SecureConfig::saveCentral(const CentralConfig &config, QString &errorMessage)
+{
+    const QString path = centralConfigPath();
+
+    if (path.isEmpty())
+    {
+        errorMessage = QObject::tr("Windows APPDATA directory could not be determined.");
+        return false;
+    }
+
+    // Версия 1, пока нет второго отпечатка: файл поймёт и прежняя программа.
+    QJsonObject object{
+        {QStringLiteral("config_version"), config.nextCertificate.isEmpty() ? 1 : 2},
+        {QStringLiteral("api_base_url"), config.apiBaseUrl},
+        {QStringLiteral("certificate_sha256"), config.certificate}
+    };
+
+    if (!config.nextCertificate.isEmpty())
+        object.insert(QStringLiteral("certificate_sha256_next"), config.nextCertificate);
+
+    const QByteArray json = QJsonDocument(object).toJson(QJsonDocument::Compact);
+    CentralConfig checked;
+
+    return parseCentral(json, checked, errorMessage) && saveEncrypted(path, json, errorMessage);
+}
+
 
 
 bool SecureConfig::saveEncrypted(
@@ -332,7 +483,7 @@ bool SecureConfig::saveEncrypted(
 
     if (!randomBytes(key))
     {
-        errorMessage = QStringLiteral("Could not generate an encryption key.");
+        errorMessage = QObject::tr("Could not generate an encryption key.");
         return false;
     }
 
@@ -349,7 +500,7 @@ bool SecureConfig::saveEncrypted(
     if (!randomBytes(nonce))
     {
         wipe(key);
-        errorMessage = QStringLiteral("Could not generate a nonce.");
+        errorMessage = QObject::tr("Could not generate a nonce.");
         return false;
     }
 
@@ -375,7 +526,7 @@ bool SecureConfig::saveEncrypted(
 
     if (!encrypted)
     {
-        errorMessage = QStringLiteral("Encryption of the configuration failed.");
+        errorMessage = QObject::tr("Encryption of the configuration failed.");
         return false;
     }
 
@@ -383,8 +534,7 @@ bool SecureConfig::saveEncrypted(
 
     if (!QDir().mkpath(QFileInfo(path).absolutePath()))
     {
-        errorMessage = QStringLiteral(
-            "Could not create the configuration directory.");
+        errorMessage = QObject::tr("Could not create the configuration directory.");
         return false;
     }
 
@@ -392,23 +542,20 @@ bool SecureConfig::saveEncrypted(
 
     if (!file.open(QIODevice::WriteOnly))
     {
-        errorMessage = QStringLiteral(
-                           "Could not create the configuration file:\n") + file.errorString();
+        errorMessage = QObject::tr("Could not create the configuration file:\n") + file.errorString();
         return false;
     }
 
     if (file.write(fileData) != fileData.size())
     {
-        errorMessage = QStringLiteral(
-                           "Could not write the configuration file:\n") + file.errorString();
+        errorMessage = QObject::tr("Could not write the configuration file:\n") + file.errorString();
         file.cancelWriting();
         return false;
     }
 
     if (!file.commit())
     {
-        errorMessage = QStringLiteral(
-                           "Could not save the configuration file:\n") + file.errorString();
+        errorMessage = QObject::tr("Could not save the configuration file:\n") + file.errorString();
         return false;
     }
 
@@ -421,47 +568,22 @@ bool SecureConfig::loadDecrypted(
     QByteArray &plaintext,
     QString &errorMessage)
 {
-    QFile file(path);
+    QByteArray fileData;
 
-    if (!file.open(QIODevice::ReadOnly))
-    {
-        errorMessage = QStringLiteral(
-            "The configuration file could not be opened.");
+    if (!readSmallFile(path, fileData, errorMessage))
         return false;
-    }
-
-    const QByteArray fileData = file.readAll();
-    file.close();
 
     if (!fileData.startsWith(magicBytes()))
     {
-        // Старый формат: открытый JSON. Принимаем и сразу шифруем.
-        QJsonParseError parseError;
-        const QJsonDocument document =
-            QJsonDocument::fromJson(fileData, &parseError);
-
-        if (parseError.error != QJsonParseError::NoError
-            || !document.isObject())
-        {
-            errorMessage = QStringLiteral(
-                "The configuration file is neither encrypted nor valid JSON.");
-            return false;
-        }
-
-        plaintext = fileData;
-
-        // Ошибка миграции не мешает работе: файл всё равно читаем.
-        QString migrationError;
-        saveEncrypted(path, plaintext, migrationError);
-
-        return true;
+        errorMessage = QObject::tr("The file is not protected by this program.");
+        return false;
     }
 
     const qsizetype headerFixedSize = MAGIC_SIZE + 4;
 
     if (fileData.size() < headerFixedSize)
     {
-        errorMessage = QStringLiteral("The encrypted configuration is truncated.");
+        errorMessage = QObject::tr("The encrypted configuration is truncated.");
         return false;
     }
 
@@ -469,7 +591,7 @@ bool SecureConfig::loadDecrypted(
 
     if (wrappedKeySize == 0 || wrappedKeySize > MAX_WRAPPED_KEY_SIZE)
     {
-        errorMessage = QStringLiteral("The encrypted configuration is corrupted.");
+        errorMessage = QObject::tr("The encrypted configuration is corrupted.");
         return false;
     }
 
@@ -480,7 +602,7 @@ bool SecureConfig::loadDecrypted(
 
     if (fileData.size() < dataStart)
     {
-        errorMessage = QStringLiteral("The encrypted configuration is truncated.");
+        errorMessage = QObject::tr("The encrypted configuration is truncated.");
         return false;
     }
 
@@ -503,7 +625,7 @@ bool SecureConfig::loadDecrypted(
     if (key.size() != KEY_SIZE)
     {
         wipe(key);
-        errorMessage = QStringLiteral("The unwrapped key has an invalid size.");
+        errorMessage = QObject::tr("The unwrapped key has an invalid size.");
         return false;
     }
 
@@ -519,9 +641,8 @@ bool SecureConfig::loadDecrypted(
 
     if (!decrypted)
     {
-        errorMessage = QStringLiteral(
-            "The configuration could not be decrypted. "
-            "It was modified or belongs to another Windows user.");
+        errorMessage = QObject::tr("The configuration could not be decrypted. It was modified or belongs to another Windows "
+                                   "user.");
         return false;
     }
 

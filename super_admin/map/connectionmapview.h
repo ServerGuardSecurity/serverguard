@@ -9,7 +9,7 @@
 
 #include <functional>
 
-class ConnectionMapCanvas;
+class MapCanvas;
 class MapNodeItem;
 class QFrame;
 class QGraphicsScene;
@@ -64,13 +64,14 @@ private:
     bool loading_ = false;
 
     QGraphicsScene *scene_ = nullptr;
-    ConnectionMapCanvas *canvas_ = nullptr;
+    MapCanvas *canvas_ = nullptr;
     QLabel *statusLabel_ = nullptr;
     QPushButton *settingsButton_ = nullptr;
     QFrame *detailsPanel_ = nullptr;
     QLabel *detailsTitle_ = nullptr;
     QLabel *detailsText_ = nullptr;
     QTimer *timer_ = nullptr;
+    bool stale_ = false;
 };
 
 #endif // CONNECTIONMAPVIEW_H

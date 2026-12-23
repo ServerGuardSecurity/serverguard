@@ -1,7 +1,7 @@
 
 cmake_minimum_required(VERSION 3.21)
 
-project(Server VERSION 1.0 LANGUAGES CXX)
+project(Server VERSION 1.7.3 LANGUAGES CXX)
 
 # ==================================================
 # GENERAL SETTINGS
@@ -10,6 +10,9 @@ project(Server VERSION 1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Private repository whose GitHub Releases contain new versions, see release.ps1.
+set(SERVERGUARD_RELEASES "ServerGuardSecurity/serverguard")
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
@@ -20,7 +23,8 @@ set(CMAKE_AUTORCC ON)
 # ==================================================
 
 set(VCPKG_ROOT
-    "D:/Server/vcpkg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/vcpkg"
+    CACHE PATH "vcpkg clone with the installed packages (see README)"
 )
 
 set(VCPKG_INSTALLED_DIR
@@ -56,6 +60,7 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS
     Gui
     Widgets
     Network
+    LinguistTools
 )
 
 qt_standard_project_setup()
@@ -143,11 +148,16 @@ qt_add_executable(Server WIN32
     super_admin/assets/PickDialog.ui
     super_admin/assets/ServerGroupDialog.ui
     super_admin/assets/SshBusyDialog.ui
-    super_admin/assets/SshPasswordDialog.ui
     super_admin/assets/agentcontrolpanel.cpp
     super_admin/assets/agentcontrolpanel.h
+    super_admin/assets/assetsview.cpp
+    super_admin/assets/assetsview.h
     super_admin/assets/installagent.cpp
     super_admin/assets/installagent.h
+    super_admin/assets/portsview.cpp
+    super_admin/assets/portsview.h
+    super_admin/assets/porttexts.cpp
+    super_admin/assets/porttexts.h
     super_admin/assets/serverdetaildialog.cpp
     super_admin/assets/serverdetaildialog.h
 
@@ -157,6 +167,7 @@ qt_add_executable(Server WIN32
 
     super_admin/map/connectionmapview.cpp
     super_admin/map/connectionmapview.h
+    super_admin/map/mapcanvas.h
 
     # --------------------------------------------------
     # Administrator: Access page
@@ -164,15 +175,31 @@ qt_add_executable(Server WIN32
 
     super_admin/access/administratormanager.cpp
     super_admin/access/administratormanager.h
+    super_admin/access/administratorsview.cpp
+    super_admin/access/administratorsview.h
 
     # --------------------------------------------------
-    # Administrator: messages
+    # Administrator: Operations page (protected operations, security keys)
     # --------------------------------------------------
 
-    super_admin/notifications/notificationcenter.cpp
-    super_admin/notifications/notificationcenter.h
-    super_admin/notifications/notificationsview.cpp
-    super_admin/notifications/notificationsview.h
+    super_admin/operations/operationsview.cpp
+    super_admin/operations/operationsview.h
+    super_admin/operations/operationtexts.h
+    super_admin/operations/protectedoperationdialog.cpp
+    super_admin/operations/protectedoperationdialog.h
+    super_admin/operations/securitykeysview.cpp
+    super_admin/operations/securitykeysview.h
+
+    # --------------------------------------------------
+    # Administrator: updates of the program, Central and agents
+    # --------------------------------------------------
+
+    super_admin/updates/programupdate.cpp
+    super_admin/updates/programupdate.h
+    super_admin/updates/centralaccessdialog.cpp
+    super_admin/updates/centralaccessdialog.h
+    super_admin/updates/updatesdialog.cpp
+    super_admin/updates/updatesdialog.h
 
     # --------------------------------------------------
     # Viewer
@@ -185,6 +212,7 @@ qt_add_executable(Server WIN32
     # Start window
     # --------------------------------------------------
 
+    auth/backbutton.h
     auth/startup/startwindow.cpp
     auth/startup/startwindow.h
     auth/startup/startwindow.ui
@@ -223,13 +251,56 @@ qt_add_executable(Server WIN32
     # Shared by all windows
     # --------------------------------------------------
 
+    common/apiclient.cpp
+    common/apiclient.h
+    common/authsession.cpp
+    common/authsession.h
     common/certificatepinning.h
+    common/connectionstate.h
     common/consolewindow.cpp
     common/consolewindow.h
+    common/installerpath.h
     common/secureconfig.cpp
     common/secureconfig.h
+    common/securitykey.cpp
+    common/securitykey.h
+    common/securitykeydevice.cpp
     common/serverdata.h
+    common/sessionsview.cpp
+    common/sessionsview.h
+    common/sshchannel.cpp
+    common/sshchannel.h
+    common/sshclient.cpp
+    common/sshclient.h
+    common/sshaccess.cpp
+    common/sshaccess.h
+    common/sshidentity.cpp
+    common/sshidentity.h
+    common/sshkeyview.cpp
+    common/sshkeyview.h
+    common/sshhostkey.cpp
+    common/sshhostkey.h
     common/uistrings.h
+
+    # Colours and controls of all windows
+    common/theme/theme.cpp
+    common/theme/theme.h
+    common/theme/theme.qrc
+
+    # Languages, see translations/
+    common/i18n/centraltexts.cpp
+    common/i18n/centraltexts.h
+    common/i18n/language.cpp
+    common/i18n/language.h
+
+    # Notification center
+    common/notifications/notificationcenter.cpp
+    common/notifications/notificationcenter.h
+    common/notifications/notificationsettings.cpp
+    common/notifications/notificationsettings.h
+    common/notifications/notificationsview.cpp
+    common/notifications/notificationsview.h
+    common/notifications/notificationtexts.h
 
 )
 
@@ -270,6 +341,8 @@ target_link_libraries(Server PRIVATE
 
 target_compile_definitions(Server PRIVATE
     QT_DEPRECATED_WARNINGS
+    SERVERGUARD_VERSION="${PROJECT_VERSION}"
+    SERVERGUARD_RELEASES="${SERVERGUARD_RELEASES}"
 )
 
 if(MINGW)
@@ -279,6 +352,96 @@ if(MINGW)
         -Wextra
     )
 
+endif()
+
+# ==================================================
+# TESTS (off by default, see tests/operations_test.cpp)
+# ==================================================
+
+option(SERVERGUARD_TESTS "Build the tests of the windows" OFF)
+
+if(SERVERGUARD_TESTS)
+
+    # The same program with another main() and without a real security key.
+    get_target_property(SERVERGUARD_TEST_SOURCES Server SOURCES)
+    list(FILTER SERVERGUARD_TEST_SOURCES EXCLUDE REGEX "(^|/)(main|securitykeydevice)\\.cpp$")
+
+    qt_add_executable(operations_test tests/operations_test.cpp ${SERVERGUARD_TEST_SOURCES})
+    target_include_directories(operations_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}" "${VCPKG_INSTALLED_DIR}/include")
+    target_link_libraries(operations_test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network ssh OpenSSL::SSL OpenSSL::Crypto Crypt32)
+    target_compile_definitions(operations_test PRIVATE SERVERGUARD_VERSION="${PROJECT_VERSION}"
+        SERVERGUARD_RELEASES="${SERVERGUARD_RELEASES}")
+
+    # The SSH key of this computer; runs on its own (ctest, or sshidentity_test.exe).
+    find_package(Qt6 6.12 REQUIRED COMPONENTS Test)
+    qt_add_executable(sshidentity_test
+        tests/sshidentity_test.cpp
+        common/sshaccess.cpp common/sshaccess.h
+        common/sshidentity.cpp common/sshidentity.h
+        common/secureconfig.cpp common/secureconfig.h)
+    set_target_properties(sshidentity_test PROPERTIES WIN32_EXECUTABLE OFF)
+    target_include_directories(sshidentity_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}" "${VCPKG_INSTALLED_DIR}/include")
+    target_link_libraries(sshidentity_test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Network Qt6::Test ssh OpenSSL::Crypto Crypt32)
+    if(MINGW)
+        target_compile_options(sshidentity_test PRIVATE -Wall -Wextra)
+    endif()
+    enable_testing()
+    add_test(NAME sshidentity COMMAND sshidentity_test)
+    set_tests_properties(sshidentity PROPERTIES ENVIRONMENT
+        "PATH=${VCPKG_BIN_DIR}\\;${Qt6_DIR}/../../../bin\\;$ENV{PATH}")
+
+endif()
+
+# ==================================================
+# LANGUAGES
+# ==================================================
+
+# Every translations/serverguard_<code>.ts becomes a language of the program.
+# New file or new texts in the code: language.cmd, see README.md.
+
+file(GLOB SERVERGUARD_TS_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/translations/serverguard_*.ts")
+
+set(SERVERGUARD_TRANSLATED_TARGETS Server)
+if(SERVERGUARD_TESTS)
+    list(APPEND SERVERGUARD_TRANSLATED_TARGETS operations_test)
+endif()
+
+qt_add_translations(
+    TARGETS ${SERVERGUARD_TRANSLATED_TARGETS}
+    TS_FILES ${SERVERGUARD_TS_FILES}
+    RESOURCE_PREFIX "/i18n"
+    NO_GENERATE_PLURALS_TS_FILE
+)
+
+# Buttons of the standard dialogs (Yes, Cancel) are translated by Qt itself.
+set(SERVERGUARD_QT_TRANSLATIONS)
+foreach(TS_FILE IN LISTS SERVERGUARD_TS_FILES)
+    string(REGEX REPLACE "^.*serverguard_(.+)\\.ts$" "\\1" LANGUAGE_CODE "${TS_FILE}")
+    string(REGEX REPLACE "_.*$" "" LANGUAGE_BASE "${LANGUAGE_CODE}")
+    foreach(QT_CODE IN ITEMS "${LANGUAGE_CODE}" "${LANGUAGE_BASE}")
+        set(QT_QM "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_TRANSLATIONS}/qtbase_${QT_CODE}.qm")
+        if(EXISTS "${QT_QM}")
+            set(QT_QM_COPY "${CMAKE_CURRENT_BINARY_DIR}/qtbase_${LANGUAGE_CODE}.qm")
+            configure_file("${QT_QM}" "${QT_QM_COPY}" COPYONLY)
+            list(APPEND SERVERGUARD_QT_TRANSLATIONS "${QT_QM_COPY}")
+            break()
+        endif()
+    endforeach()
+endforeach()
+
+if(SERVERGUARD_QT_TRANSLATIONS)
+    foreach(TRANSLATED_TARGET IN LISTS SERVERGUARD_TRANSLATED_TARGETS)
+        qt_add_resources(${TRANSLATED_TARGET} "qt_translations"
+            PREFIX "/i18n"
+            BASE "${CMAKE_CURRENT_BINARY_DIR}"
+            FILES ${SERVERGUARD_QT_TRANSLATIONS}
+        )
+    endforeach()
 endif()
 
 # ==================================================
@@ -402,6 +565,21 @@ if(NOT IS_DIRECTORY "${SERVERGUARD_INSTALLER_SOURCE}")
     )
 
 endif()
+
+# The program takes these files from the directory next to it. Copied on every
+# build: an outdated copy would install an outdated Central or agent.
+
+add_custom_target(installer_files ALL
+
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${SERVERGUARD_INSTALLER_SOURCE}"
+        "$<TARGET_FILE_DIR:Server>/installer"
+
+    COMMENT "Copying installer files next to Server.exe..."
+
+    VERBATIM
+
+)
 
 # ==================================================
 # INSTALLATION

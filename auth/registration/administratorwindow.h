@@ -21,6 +21,10 @@ public:
         QWidget *parent = nullptr
         );
 
+signals:
+    // The administrator is registered, the login window replaces this one.
+    void loginOpened(QWidget *loginWindow);
+
 private slots:
     void registerAdministrator();
 
@@ -61,4 +65,7 @@ private:
     unsigned int serverPort;
     QString serverUsername;
     QString serverPassword;
+
+    // The account exists on the server; only the configuration is missing.
+    bool administratorRegistered = false;
 };

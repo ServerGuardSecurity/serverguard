@@ -1,6 +1,10 @@
 #include "registrationwindow.h"
 #include "ui_registrationwindow.h"
+#include "auth/backbutton.h"
 #include "common/consolewindow.h"
+#include "common/installerpath.h"
+#include "common/sshchannel.h"
+#include "common/sshhostkey.h"
 #include "administratorwindow.h"
 
 #include <libssh/libssh.h>
@@ -11,6 +15,7 @@
 #include <algorithm>
 
 #include <QApplication>
+#include <QCloseEvent>
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
@@ -18,10 +23,12 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QMessageBox>
+#include <QObject>
 #include <QPushButton>
 #include <QThread>
 #include <QElapsedTimer>
 #include <QStringList>
+#include <QTcpSocket>
 #include <QList>
 #include <QPair>
 
@@ -60,6 +67,9 @@ const QString REMOTE_SETUP_HTTPS_STAGING_PATH =
 // AdministratorWindow runs server.py from here.
 const QString REMOTE_FASTAPI_DIRECTORY =
     REMOTE_INSTALLER_ROOT + "/fastapi";
+
+// nginx listens here, see HTTPS_PORT in setup_https.py.
+constexpr quint16 CENTRAL_API_PORT = 8000;
 
 const QString REMOTE_FASTAPI_PYTHON =
     REMOTE_FASTAPI_DIRECTORY + "/.venv/bin/python";
@@ -123,71 +133,6 @@ const QString REMOTE_AUTH_API_DEPLOYED_PATH =
 
 const QString REMOTE_SERVER_DEPLOYED_PATH =
     REMOTE_FASTAPI_DIRECTORY + "/server.py";
-
-
-// ============================================================
-// LOCATING THE LOCAL "installer" DIRECTORY
-// ============================================================
-//
-// The installer files are shipped TOGETHER with the program:
-//
-//   ServerGuardCentral/
-//   |-- Server.exe
-//   `-- installer/
-//       |-- modules/
-//       `-- fastapi/
-//
-// Search order:
-//   1. environment variable SERVERGUARD_INSTALLER_DIR (for development)
-//   2. <application directory>/installer          (normal case)
-//   3. "installer" in any parent of the application directory
-//      (e.g. build/Desktop-Debug/ -> project folder)
-//   4. <current working directory>/installer
-//
-// If nothing is found, <application directory>/installer is returned,
-// so the error message shows the folder where the files must be placed.
-
-bool isInstallerRoot(const QString& path)
-{
-    return QFileInfo::exists(path + "/" + REL_SYSTEM_CHECK)
-    && QFileInfo::exists(path + "/" + REL_SERVER);
-}
-
-QString findInstallerRoot()
-{
-    const QString fromEnvironment =
-        qEnvironmentVariable("SERVERGUARD_INSTALLER_DIR").trimmed();
-
-    if (!fromEnvironment.isEmpty()
-        && isInstallerRoot(fromEnvironment))
-    {
-        return QDir::cleanPath(fromEnvironment);
-    }
-
-    QDir directory(QCoreApplication::applicationDirPath());
-
-    for (int level = 0; level < 8; ++level)
-    {
-        const QString candidate =
-            directory.filePath("installer");
-
-        if (isInstallerRoot(candidate))
-            return QDir::cleanPath(candidate);
-
-        if (!directory.cdUp())
-            break;
-    }
-
-    const QString fromWorkingDirectory =
-        QDir::current().filePath("installer");
-
-    if (isInstallerRoot(fromWorkingDirectory))
-        return QDir::cleanPath(fromWorkingDirectory);
-
-    // Nothing found: point to the expected place next to the executable.
-    return QDir::cleanPath(
-        QCoreApplication::applicationDirPath() + "/installer");
-}
 
 
 // ============================================================
@@ -375,7 +320,7 @@ bool uploadFile(
     if (!localFile.open(QIODevice::ReadOnly))
     {
         errorMessage =
-            "Cannot open local file:\n" + localPath;
+            QObject::tr("Cannot open local file:\n") + localPath;
 
         return false;
     }
@@ -398,7 +343,7 @@ bool uploadFile(
         if (!remoteFile)
         {
             errorMessage =
-                "Cannot create remote file:\n" + remotePath;
+                QObject::tr("Cannot create remote file:\n") + remotePath;
 
             return false;
         }
@@ -413,7 +358,7 @@ bool uploadFile(
             if (bytesRead < 0)
             {
                 errorMessage =
-                    "Error reading local file:\n" + localPath;
+                    QObject::tr("Error reading local file:\n") + localPath;
 
                 return false;
             }
@@ -435,7 +380,7 @@ bool uploadFile(
                 if (bytesWritten <= 0)
                 {
                     errorMessage =
-                        "Error writing file to VPS:\n" + remotePath;
+                        QObject::tr("Error writing file to VPS:\n") + remotePath;
 
                     return false;
                 }
@@ -453,7 +398,7 @@ bool uploadFile(
     if (!attributes)
     {
         errorMessage =
-            "Uploaded file could not be verified on the VPS:\n"
+            QObject::tr("Uploaded file could not be verified on the VPS:\n")
             + remotePath;
 
         return false;
@@ -467,11 +412,11 @@ bool uploadFile(
     if (remoteSize != expectedSize)
     {
         errorMessage =
-            "Uploaded file size does not match the local file:\n"
+            QObject::tr("Uploaded file size does not match the local file:\n")
             + remotePath
-            + "\nLocal: " + QString::number(expectedSize)
-            + " bytes, remote: " + QString::number(remoteSize)
-            + " bytes.";
+            + QObject::tr("\nLocal: ") + QString::number(expectedSize)
+            + QObject::tr(" bytes, remote: ") + QString::number(remoteSize)
+            + QObject::tr(" bytes.");
 
         return false;
     }
@@ -548,17 +493,14 @@ bool validateLocalScripts(
     if (!missing.isEmpty())
     {
         errorMessage =
-            "Required installation files were not found.\n\n"
-            "Installer directory used:\n"
+            QObject::tr("Required installation files were not found.\n\nInstaller directory used:\n")
             + installerRoot
-            + "\n\nMissing files:\n"
+            + QObject::tr("\n\nMissing files:\n")
             + missing.join("\n")
-            + "\n\nThe 'installer' folder must be located next to the "
-              "application executable:\n"
+            + QObject::tr("\n\nThe 'installer' folder must be located next to the application executable:\n")
             + QDir::cleanPath(
                 QCoreApplication::applicationDirPath() + "/installer")
-            + "\n\nAlternatively, set the SERVERGUARD_INSTALLER_DIR "
-              "environment variable.";
+            + QObject::tr("\n\nAlternatively, set the SERVERGUARD_INSTALLER_DIR environment variable.");
 
         return false;
     }
@@ -589,7 +531,7 @@ bool collectFastApiPythonFiles(
     if (!QFileInfo(sourceDirectory).isDir())
     {
         errorMessage =
-            "FastAPI source directory was not found:\n"
+            QObject::tr("FastAPI source directory was not found:\n")
             + sourceDirectory;
         return false;
     }
@@ -674,10 +616,9 @@ bool collectFastApiPythonFiles(
     if (!missingRequired.isEmpty())
     {
         errorMessage =
-            "The FastAPI source folder is incomplete.\n\n"
-            "Required Python files are missing:\n"
+            QObject::tr("The FastAPI source folder is incomplete.\n\nRequired Python files are missing:\n")
             + missingRequired.join("\n")
-            + "\n\nExpected directory:\n"
+            + QObject::tr("\n\nExpected directory:\n")
             + sourceDirectory;
         return false;
     }
@@ -685,7 +626,7 @@ bool collectFastApiPythonFiles(
     if (files.isEmpty())
     {
         errorMessage =
-            "No Python files were found in:\n"
+            QObject::tr("No Python files were found in:\n")
             + sourceDirectory;
         return false;
     }
@@ -725,7 +666,7 @@ bool removeRemoteEntry(
         if (sftp_unlink(sftp, encodedPath.constData()) != SSH_OK)
         {
             errorMessage =
-                "Could not remove old staging file:\n"
+                QObject::tr("Could not remove old staging file:\n")
                 + remotePath;
             return false;
         }
@@ -739,7 +680,7 @@ bool removeRemoteEntry(
     if (!directory)
     {
         errorMessage =
-            "Could not open old staging directory:\n"
+            QObject::tr("Could not open old staging directory:\n")
             + remotePath;
         return false;
     }
@@ -781,7 +722,7 @@ bool removeRemoteEntry(
     if (!reachedEnd)
     {
         errorMessage =
-            "Error while reading old staging directory:\n"
+            QObject::tr("Error while reading old staging directory:\n")
             + remotePath;
         return false;
     }
@@ -789,7 +730,7 @@ bool removeRemoteEntry(
     if (sftp_rmdir(sftp, encodedPath.constData()) != SSH_OK)
     {
         errorMessage =
-            "Could not remove old staging directory:\n"
+            QObject::tr("Could not remove old staging directory:\n")
             + remotePath;
         return false;
     }
@@ -807,7 +748,7 @@ bool resetRemoteStagingDirectory(
     if (!sftp || sftp_init(sftp.get()) != SSH_OK)
     {
         errorMessage =
-            "Could not initialize SFTP to prepare the FastAPI staging directory.";
+            QObject::tr("Could not initialize SFTP to prepare the FastAPI staging directory.");
         return false;
     }
 
@@ -817,12 +758,39 @@ bool resetRemoteStagingDirectory(
     if (!createRemoteDirectories(sftp.get(), remotePath))
     {
         errorMessage =
-            "Could not recreate FastAPI staging directory:\n"
+            QObject::tr("Could not recreate FastAPI staging directory:\n")
             + remotePath;
         return false;
     }
 
     return true;
+}
+
+
+// ============================================================
+// REACHABILITY FROM THIS COMPUTER
+// ============================================================
+//
+// setup_https.py can check the API only on the server itself. A firewall
+// of the hosting provider is visible only from outside.
+
+bool isPortReachable(const QString& host, quint16 port)
+{
+    QString address = host;
+
+    if (address.startsWith('[') && address.endsWith(']'))
+        address = address.mid(1, address.size() - 2);
+
+    for (int attempt = 0; attempt < 3; ++attempt)
+    {
+        QTcpSocket socket;
+        socket.connectToHost(address, port);
+
+        if (socket.waitForConnected(5000))
+            return true;
+    }
+
+    return false;
 }
 
 
@@ -853,6 +821,7 @@ RegistrationWindow::RegistrationWindow(QWidget *parent)
     ui(new Ui::RegistrationWindow)
 {
     ui->setupUi(this);
+    addBackButton(this, ui->registrationLayout);
 
     ui->registration_vps_Button->setEnabled(true);
 
@@ -875,6 +844,25 @@ RegistrationWindow::~RegistrationWindow()
 }
 
 
+// The installation keeps running without its window, so the window stays.
+void RegistrationWindow::closeEvent(QCloseEvent *event)
+{
+    if (ui->registration_vps_Button->isEnabled())
+    {
+        QMainWindow::closeEvent(event);
+        return;
+    }
+
+    event->ignore();
+
+    QMessageBox::information(
+        this,
+        QObject::tr("Installation in Progress"),
+        QObject::tr("Wait until the installation is finished.")
+        );
+}
+
+
 // ============================================================
 // UPLOAD PYTHON SCRIPT (any file)
 // ============================================================
@@ -888,7 +876,7 @@ bool RegistrationWindow::uploadPythonScript(
     if (!QFileInfo::exists(localPath))
     {
         errorMessage =
-            "Local file was not found:\n" + localPath;
+            QObject::tr("Local file was not found:\n") + localPath;
 
         return false;
     }
@@ -898,7 +886,7 @@ bool RegistrationWindow::uploadPythonScript(
     if (!sftp)
     {
         errorMessage =
-            "Could not initialize SFTP session.";
+            QObject::tr("Could not initialize SFTP session.");
 
         return false;
     }
@@ -906,7 +894,7 @@ bool RegistrationWindow::uploadPythonScript(
     if (sftp_init(sftp.get()) != SSH_OK)
     {
         errorMessage =
-            "Could not initialize SFTP:\n"
+            QObject::tr("Could not initialize SFTP:\n")
             + QString::fromUtf8(ssh_get_error(session));
 
         return false;
@@ -918,7 +906,7 @@ bool RegistrationWindow::uploadPythonScript(
     if (!createRemoteDirectories(sftp.get(), remoteDirectory))
     {
         errorMessage =
-            "Could not create remote directory:\n"
+            QObject::tr("Could not create remote directory:\n")
             + remoteDirectory;
 
         return false;
@@ -952,7 +940,7 @@ bool RegistrationWindow::executePythonScript(
     if (!channel)
     {
         errorMessage =
-            "Could not create SSH channel.";
+            QObject::tr("Could not create SSH channel.");
 
         return false;
     }
@@ -960,7 +948,7 @@ bool RegistrationWindow::executePythonScript(
     if (ssh_channel_open_session(channel.get()) != SSH_OK)
     {
         errorMessage =
-            "Could not open SSH channel:\n"
+            QObject::tr("Could not open SSH channel:\n")
             + QString::fromUtf8(ssh_get_error(session));
 
         return false;
@@ -980,7 +968,7 @@ bool RegistrationWindow::executePythonScript(
             encodedCommand.constData()) != SSH_OK)
     {
         errorMessage =
-            "Could not execute Python script:\n"
+            QObject::tr("Could not execute Python script:\n")
             + remoteScriptPath
             + "\n\n"
             + QString::fromUtf8(ssh_get_error(session));
@@ -993,6 +981,13 @@ bool RegistrationWindow::executePythonScript(
 
     QElapsedTimer elapsedTimer;
     elapsedTimer.start();
+
+    // A long silent step (system updates) must not look like an idle
+    // connection to routers and firewalls on the way.
+    QElapsedTimer keepaliveTimer;
+    keepaliveTimer.start();
+
+    constexpr qint64 KEEPALIVE_INTERVAL_MS = 30LL * 1000LL;
 
     constexpr qint64 MAX_EXECUTION_TIME_MS =
         40LL * 60LL * 1000LL;
@@ -1058,6 +1053,12 @@ bool RegistrationWindow::executePythonScript(
             break;
         }
 
+        if (keepaliveTimer.elapsed() > KEEPALIVE_INTERVAL_MS)
+        {
+            ssh_send_ignore(session, "");
+            keepaliveTimer.restart();
+        }
+
         QCoreApplication::processEvents();
 
         if (!receivedData)
@@ -1074,7 +1075,7 @@ bool RegistrationWindow::executePythonScript(
     if (timedOut)
     {
         errorMessage =
-            "Python script execution timed out (40 minutes).";
+            QObject::tr("Python script execution timed out (40 minutes).");
 
         return false;
     }
@@ -1082,21 +1083,20 @@ bool RegistrationWindow::executePythonScript(
     if (readError)
     {
         errorMessage =
-            "Error while receiving Python script output:\n"
+            QObject::tr("Error while receiving Python script output:\n")
             + QString::fromUtf8(ssh_get_error(session));
 
         return false;
     }
 
-    exitCode =
-        ssh_channel_get_exit_status(channel.get());
+    exitCode = SshChannel::exitStatus(channel.get());
 
     if (exitCode < 0)
     {
         errorMessage =
-            "The VPS did not report an exit status for:\n"
+            QObject::tr("The VPS did not report an exit status for:\n")
             + remoteScriptPath
-            + "\nThe connection may have been interrupted.";
+            + QObject::tr("\nThe connection may have been interrupted.");
 
         return false;
     }
@@ -1137,8 +1137,8 @@ void RegistrationWindow::connectToServer()
     {
         QMessageBox::warning(
             this,
-            "Invalid Input",
-            "Please enter a valid IP address, username, port and password."
+            QObject::tr("Invalid Input"),
+            QObject::tr("Please enter a valid IP address, username, port and password.")
             );
 
         return;
@@ -1148,8 +1148,8 @@ void RegistrationWindow::connectToServer()
     {
         QMessageBox::warning(
             this,
-            "Root Access Required",
-            "For the current installation stage, please connect using the root account."
+            QObject::tr("Root Access Required"),
+            QObject::tr("For the current installation stage, please connect using the root account.")
             );
 
         return;
@@ -1169,7 +1169,7 @@ void RegistrationWindow::connectToServer()
     {
         QMessageBox::critical(
             this,
-            "File Not Found",
+            QObject::tr("File Not Found"),
             errorMessage
             );
 
@@ -1185,7 +1185,7 @@ void RegistrationWindow::connectToServer()
     {
         QMessageBox::critical(
             this,
-            "FastAPI Source Error",
+            QObject::tr("FastAPI Source Error"),
             errorMessage
             );
 
@@ -1202,8 +1202,8 @@ void RegistrationWindow::connectToServer()
 
         QMessageBox::critical(
             this,
-            "SSH Error",
-            "Could not initialize SSH session."
+            QObject::tr("SSH Error"),
+            QObject::tr("Could not initialize SSH session.")
             );
 
         return;
@@ -1250,23 +1250,22 @@ void RegistrationWindow::connectToServer()
 
         QMessageBox::critical(
             this,
-            "SSH Error",
-            "Could not configure SSH connection."
+            QObject::tr("SSH Error"),
+            QObject::tr("Could not configure SSH connection.")
             );
 
         return;
     }
 
-    if (ssh_connect(session.get()) != SSH_OK)
-    {
-        const QString error =
-            QString::fromUtf8(ssh_get_error(session.get()));
+    QString error;
 
+    if (!SshHostKey::connectVerified(session.get(), host, port, error))
+    {
         ui->registration_vps_Button->setEnabled(true);
 
         QMessageBox::critical(
             this,
-            "Connection Failed",
+            QObject::tr("Connection Failed"),
             error
             );
 
@@ -1288,7 +1287,7 @@ void RegistrationWindow::connectToServer()
 
         QMessageBox::critical(
             this,
-            "Authentication Failed",
+            QObject::tr("Authentication Failed"),
             error
             );
 
@@ -1304,7 +1303,7 @@ void RegistrationWindow::connectToServer()
     QCoreApplication::processEvents();
 
     console->appendOutput(
-        "Installer directory: " + installerRoot + "\n\n"
+        QObject::tr("Installer directory: ") + installerRoot + "\n\n"
         );
 
 
@@ -1343,7 +1342,7 @@ void RegistrationWindow::connectToServer()
             const QString& displayName) -> bool
     {
         console->appendOutput(
-            "Uploading " + displayName + " to VPS...\n"
+            QObject::tr("Uploading ") + displayName + QObject::tr(" to VPS...\n")
             );
 
         errorMessage.clear();
@@ -1355,16 +1354,16 @@ void RegistrationWindow::connectToServer()
                 errorMessage))
         {
             failInstallation(
-                "Upload Failed",
+                QObject::tr("Upload Failed"),
                 errorMessage,
-                "UPLOAD FAILED:\n" + errorMessage
+                QObject::tr("UPLOAD FAILED:\n") + errorMessage
                 );
 
             return false;
         }
 
         console->appendOutput(
-            displayName + " uploaded successfully.\n\n"
+            displayName + QObject::tr(" uploaded successfully.\n\n")
             );
 
         return true;
@@ -1381,7 +1380,7 @@ void RegistrationWindow::connectToServer()
             const QString& displayName) -> bool
     {
         console->appendOutput(
-            "Starting " + displayName + "...\n\n"
+            QObject::tr("Starting ") + displayName + "...\n\n"
             );
 
         int exitCode = -1;
@@ -1402,20 +1401,20 @@ void RegistrationWindow::connectToServer()
         {
             const QString details =
                 executed
-                    ? QString("Exit code: %1").arg(exitCode)
+                    ? QObject::tr("Exit code: %1").arg(exitCode)
                     : errorMessage;
 
             failInstallation(
-                displayName + " Failed",
+                displayName + QObject::tr(" Failed"),
                 details,
-                displayName.toUpper() + " FAILED:\n" + details
+                displayName.toUpper() + QObject::tr(" FAILED:\n") + details
                 );
 
             return false;
         }
 
         console->appendOutput(
-            "\n" + displayName + " completed successfully.\n\n"
+            "\n" + displayName + QObject::tr(" completed successfully.\n\n")
             );
 
         return true;
@@ -1438,7 +1437,7 @@ void RegistrationWindow::connectToServer()
             );
 
         console->appendOutput(
-            "Command: python3 "
+            QObject::tr("Command: python3 ")
             + remoteScriptPath
             + (arguments.isEmpty()
                    ? QString()
@@ -1463,7 +1462,7 @@ void RegistrationWindow::connectToServer()
         if (!executed)
         {
             console->appendError(
-                "\nVERIFICATION EXECUTION FAILED:\n"
+                QObject::tr("\nVERIFICATION EXECUTION FAILED:\n")
                 + errorMessage
                 + "\n"
                 );
@@ -1474,7 +1473,7 @@ void RegistrationWindow::connectToServer()
         if (verificationExitCode != 0)
         {
             console->appendError(
-                "\nVERIFICATION FAILED.\nExit code: "
+                QObject::tr("\nVERIFICATION FAILED.\nExit code: ")
                 + QString::number(verificationExitCode)
                 + "\n"
                 );
@@ -1483,7 +1482,7 @@ void RegistrationWindow::connectToServer()
         }
 
         console->appendOutput(
-            "\nVERIFICATION PASSED. Exit code: 0\n"
+            QObject::tr("\nVERIFICATION PASSED. Exit code: 0\n")
             );
 
         return true;
@@ -1506,8 +1505,8 @@ void RegistrationWindow::connectToServer()
     // 1. SYSTEM CHECK
     // ========================================================
 
-    banner("System Check",
-           "SERVERGUARD CENTRAL - SYSTEM CHECK");
+    banner(QObject::tr("System Check"),
+           QObject::tr("SERVERGUARD CENTRAL - SYSTEM CHECK"));
 
     if (!uploadStep(
             localPath(REL_SYSTEM_CHECK),
@@ -1518,7 +1517,7 @@ void RegistrationWindow::connectToServer()
     if (!executeStep(
             REMOTE_SYSTEM_CHECK_PATH,
             {},
-            "System Diagnostics"))
+            QObject::tr("System Diagnostics")))
         return;
 
 
@@ -1526,8 +1525,8 @@ void RegistrationWindow::connectToServer()
     // 2. UBUNTU UPDATES
     // ========================================================
 
-    banner("Ubuntu System Updates",
-           "SERVERGUARD CENTRAL - UBUNTU SYSTEM UPDATES");
+    banner(QObject::tr("Ubuntu System Updates"),
+           QObject::tr("SERVERGUARD CENTRAL - UBUNTU SYSTEM UPDATES"));
 
     if (!uploadStep(
             localPath(REL_UPDATES_SETUP),
@@ -1536,14 +1535,13 @@ void RegistrationWindow::connectToServer()
         return;
 
     console->appendOutput(
-        "Mode: --apply\n"
-        "The script will create and verify backups before applying updates.\n\n"
+        QObject::tr("Mode: --apply\nThe script will create and verify backups before applying updates.\n\n")
         );
 
     if (!executeStep(
             REMOTE_UPDATES_SETUP_PATH,
             {"--apply"},
-            "Ubuntu System Updates"))
+            QObject::tr("Ubuntu System Updates")))
         return;
 
 
@@ -1551,8 +1549,8 @@ void RegistrationWindow::connectToServer()
     // 3. TIME AND NTP
     // ========================================================
 
-    banner("Time and NTP Setup",
-           "SERVERGUARD CENTRAL - TIMEZONE AND NTP");
+    banner(QObject::tr("Time and NTP Setup"),
+           QObject::tr("SERVERGUARD CENTRAL - TIMEZONE AND NTP"));
 
     if (!uploadStep(
             localPath(REL_TIME_SETUP),
@@ -1563,7 +1561,7 @@ void RegistrationWindow::connectToServer()
     if (!executeStep(
             REMOTE_TIME_SETUP_PATH,
             {},
-            "Timezone and NTP Setup"))
+            QObject::tr("Timezone and NTP Setup")))
         return;
 
 
@@ -1571,8 +1569,8 @@ void RegistrationWindow::connectToServer()
     // 4. SERVERGUARD USER
     // ========================================================
 
-    banner("ServerGuard User Setup",
-           "SERVERGUARD CENTRAL - USER AND DIRECTORY SETUP");
+    banner(QObject::tr("ServerGuard User Setup"),
+           QObject::tr("SERVERGUARD CENTRAL - USER AND DIRECTORY SETUP"));
 
     if (!uploadStep(
             localPath(REL_USER_SETUP),
@@ -1583,7 +1581,7 @@ void RegistrationWindow::connectToServer()
     if (!executeStep(
             REMOTE_USER_SETUP_PATH,
             {},
-            "ServerGuard User and Directory Setup"))
+            QObject::tr("ServerGuard User and Directory Setup")))
         return;
 
 
@@ -1591,8 +1589,8 @@ void RegistrationWindow::connectToServer()
     // 5. POSTGRESQL
     // ========================================================
 
-    banner("PostgreSQL Installation",
-           "SERVERGUARD CENTRAL - POSTGRESQL INSTALLATION");
+    banner(QObject::tr("PostgreSQL Installation"),
+           QObject::tr("SERVERGUARD CENTRAL - POSTGRESQL INSTALLATION"));
 
     // All PostgreSQL files are uploaded before any of them runs.
     // schema.sql must sit next to 04_postgresql_database.py:
@@ -1628,48 +1626,47 @@ void RegistrationWindow::connectToServer()
         return;
 
     console->appendOutput(
-        "\n[1/4] PostgreSQL installation.\n"
+        QObject::tr("\n[1/4] PostgreSQL installation.\n")
         );
 
     if (!executeStep(
             REMOTE_POSTGRESQL_SETUP_PATH,
             {},
-            "PostgreSQL Installation"))
+            QObject::tr("PostgreSQL Installation")))
         return;
 
     console->appendOutput(
-        "\n[2/4] PostgreSQL service configuration.\n"
+        QObject::tr("\n[2/4] PostgreSQL service configuration.\n")
         );
 
     if (!executeStep(
             REMOTE_POSTGRESQL_SERVICE_PATH,
             {},
-            "PostgreSQL Service Setup"))
+            QObject::tr("PostgreSQL Service Setup")))
         return;
 
     console->appendOutput(
-        "\n[3/4] PostgreSQL security configuration.\n"
-        "Mode: --apply\n\n"
+        QObject::tr("\n[3/4] PostgreSQL security configuration.\nMode: --apply\n\n")
         );
 
     if (!executeStep(
             REMOTE_POSTGRESQL_SECURITY_PATH,
             {"--apply"},
-            "PostgreSQL Security Setup"))
+            QObject::tr("PostgreSQL Security Setup")))
         return;
 
     console->appendOutput(
-        "\n[4/4] PostgreSQL database configuration.\n"
+        QObject::tr("\n[4/4] PostgreSQL database configuration.\n")
         );
 
     if (!executeStep(
             REMOTE_POSTGRESQL_DATABASE_PATH,
             {},
-            "PostgreSQL Database Setup"))
+            QObject::tr("PostgreSQL Database Setup")))
         return;
 
     console->appendOutput(
-        "\nPOSTGRESQL INSTALLATION SEQUENCE COMPLETED.\n"
+        QObject::tr("\nPOSTGRESQL INSTALLATION SEQUENCE COMPLETED.\n")
         );
 
 
@@ -1677,85 +1674,85 @@ void RegistrationWindow::connectToServer()
     // 6. FINAL SYSTEM VERIFICATION
     // ========================================================
 
-    banner("ServerGuard Final Verification",
-           "SERVERGUARD CENTRAL - FINAL SYSTEM VERIFICATION");
+    banner(QObject::tr("ServerGuard Final Verification"),
+           QObject::tr("SERVERGUARD CENTRAL - FINAL SYSTEM VERIFICATION"));
 
     console->appendOutput(
-        "Starting read-only verification of installed components.\n\n"
+        QObject::tr("Starting read-only verification of installed components.\n\n")
         );
 
     const QList<VerificationItem> verificationItems = {
         {
-            "Checking Ubuntu, network, firewall and system resources.",
-            "SYSTEM CHECK",
+            QObject::tr("Checking Ubuntu, network, firewall and system resources."),
+            QObject::tr("SYSTEM CHECK"),
             REMOTE_SYSTEM_CHECK_PATH,
             {},
-            "System Verification Failed",
-            "SYSTEM CHECK",
-            "System Check"
+            QObject::tr("System Verification Failed"),
+            QObject::tr("SYSTEM CHECK"),
+            QObject::tr("System Check")
         },
         {
-            "Checking Ubuntu package manager and updates state.",
-            "UBUNTU UPDATES VERIFICATION",
+            QObject::tr("Checking Ubuntu package manager and updates state."),
+            QObject::tr("UBUNTU UPDATES VERIFICATION"),
             REMOTE_UPDATES_SETUP_PATH,
             {"--verify"},
-            "Ubuntu Updates Verification Failed",
-            "UBUNTU UPDATES",
-            "Ubuntu Updates"
+            QObject::tr("Ubuntu Updates Verification Failed"),
+            QObject::tr("UBUNTU UPDATES"),
+            QObject::tr("Ubuntu Updates")
         },
         {
-            "Checking UTC timezone and NTP synchronization.",
-            "TIMEZONE AND NTP VERIFICATION",
+            QObject::tr("Checking UTC timezone and NTP synchronization."),
+            QObject::tr("TIMEZONE AND NTP VERIFICATION"),
             REMOTE_TIME_SETUP_PATH,
             {"--verify"},
-            "Time Verification Failed",
-            "TIMEZONE AND NTP",
-            "Timezone and NTP"
+            QObject::tr("Time Verification Failed"),
+            QObject::tr("TIMEZONE AND NTP"),
+            QObject::tr("Timezone and NTP")
         },
         {
-            "Checking ServerGuard user, group and directory permissions.",
-            "SERVERGUARD USER AND DIRECTORY VERIFICATION",
+            QObject::tr("Checking ServerGuard user, group and directory permissions."),
+            QObject::tr("SERVERGUARD USER AND DIRECTORY VERIFICATION"),
             REMOTE_USER_SETUP_PATH,
             {"--verify"},
-            "User Setup Verification Failed",
-            "SERVERGUARD USER SETUP",
-            "ServerGuard User and Directories"
+            QObject::tr("User Setup Verification Failed"),
+            QObject::tr("SERVERGUARD USER SETUP"),
+            QObject::tr("ServerGuard User and Directories")
         },
         {
-            "Checking PostgreSQL installation.",
-            "POSTGRESQL INSTALLATION VERIFICATION",
+            QObject::tr("Checking PostgreSQL installation."),
+            QObject::tr("POSTGRESQL INSTALLATION VERIFICATION"),
             REMOTE_POSTGRESQL_SETUP_PATH,
             {"--verify"},
-            "PostgreSQL Verification Failed",
-            "POSTGRESQL INSTALLATION",
-            "PostgreSQL Installation"
+            QObject::tr("PostgreSQL Verification Failed"),
+            QObject::tr("POSTGRESQL INSTALLATION"),
+            QObject::tr("PostgreSQL Installation")
         },
         {
-            "Checking PostgreSQL service and autostart.",
-            "POSTGRESQL SERVICE VERIFICATION",
+            QObject::tr("Checking PostgreSQL service and autostart."),
+            QObject::tr("POSTGRESQL SERVICE VERIFICATION"),
             REMOTE_POSTGRESQL_SERVICE_PATH,
             {"--verify"},
-            "PostgreSQL Service Verification Failed",
-            "POSTGRESQL SERVICE",
-            "PostgreSQL Service"
+            QObject::tr("PostgreSQL Service Verification Failed"),
+            QObject::tr("POSTGRESQL SERVICE"),
+            QObject::tr("PostgreSQL Service")
         },
         {
-            "Checking PostgreSQL security configuration.",
-            "POSTGRESQL SECURITY VERIFICATION",
+            QObject::tr("Checking PostgreSQL security configuration."),
+            QObject::tr("POSTGRESQL SECURITY VERIFICATION"),
             REMOTE_POSTGRESQL_SECURITY_PATH,
             {"--verify"},
-            "PostgreSQL Security Verification Failed",
-            "POSTGRESQL SECURITY",
-            "PostgreSQL Security"
+            QObject::tr("PostgreSQL Security Verification Failed"),
+            QObject::tr("POSTGRESQL SECURITY"),
+            QObject::tr("PostgreSQL Security")
         },
         {
-            "Checking PostgreSQL database and schema.",
-            "POSTGRESQL DATABASE VERIFICATION",
+            QObject::tr("Checking PostgreSQL database and schema."),
+            QObject::tr("POSTGRESQL DATABASE VERIFICATION"),
             REMOTE_POSTGRESQL_DATABASE_PATH,
             {"--verify"},
-            "PostgreSQL Database Verification Failed",
-            "POSTGRESQL DATABASE",
-            "PostgreSQL Database"
+            QObject::tr("PostgreSQL Database Verification Failed"),
+            QObject::tr("POSTGRESQL DATABASE"),
+            QObject::tr("PostgreSQL Database")
         }
     };
 
@@ -1776,9 +1773,9 @@ void RegistrationWindow::connectToServer()
         {
             failInstallation(
                 item.failureTitle,
-                "The verification failed:\n" + item.title + "\n\n"
-                                                            "Review the ConsoleWindow output for details.",
-                "FINAL VERIFICATION FAILED AT " + item.failureTag + "."
+                QObject::tr("The verification failed:\n") + item.title + QObject::tr(
+                                        "\n\nReview the ConsoleWindow output for details."),
+                QObject::tr("FINAL VERIFICATION FAILED AT ") + item.failureTag + "."
                 );
 
             return;
@@ -1790,17 +1787,17 @@ void RegistrationWindow::connectToServer()
     // 9. FASTAPI: UPLOAD ALL PYTHON FILES TO STAGING
     // ========================================================
 
-    banner("ServerGuard FastAPI Files",
-           "SERVERGUARD CENTRAL - FASTAPI FILE DEPLOYMENT");
+    banner(QObject::tr("ServerGuard FastAPI Files"),
+           QObject::tr("SERVERGUARD CENTRAL - FASTAPI FILE DEPLOYMENT"));
 
     console->appendOutput(
-        "Local FastAPI source directory:\n"
+        QObject::tr("Local FastAPI source directory:\n")
         + QDir::cleanPath(installerRoot + "/fastapi")
-        + "\nRemote staging directory:\n"
+        + QObject::tr("\nRemote staging directory:\n")
         + REMOTE_FASTAPI_SOURCE_DIRECTORY
-        + "\nFinal deployment directory:\n"
+        + QObject::tr("\nFinal deployment directory:\n")
         + REMOTE_FASTAPI_DIRECTORY
-        + "\n\nPython files discovered: "
+        + QObject::tr("\n\nPython files discovered: ")
         + QString::number(fastApiPythonFiles.size())
         + "\n\n"
         );
@@ -1808,7 +1805,7 @@ void RegistrationWindow::connectToServer()
     // Clear old staging contents first. This avoids stale modules from
     // an earlier deployment being imported accidentally.
     console->appendOutput(
-        "Preparing a clean FastAPI staging directory...\n"
+        QObject::tr("Preparing a clean FastAPI staging directory...\n")
         );
 
     errorMessage.clear();
@@ -1819,9 +1816,9 @@ void RegistrationWindow::connectToServer()
             errorMessage))
     {
         failInstallation(
-            "FastAPI Staging Preparation Failed",
+            QObject::tr("FastAPI Staging Preparation Failed"),
             errorMessage,
-            "FASTAPI STAGING PREPARATION FAILED:\n" + errorMessage
+            QObject::tr("FASTAPI STAGING PREPARATION FAILED:\n") + errorMessage
             );
         return;
     }
@@ -1845,10 +1842,9 @@ void RegistrationWindow::connectToServer()
     }
 
     console->appendOutput(
-        "\nAll "
+        QObject::tr("\nAll ")
         + QString::number(fastApiPythonFiles.size())
-        + " Python files were uploaded to the staging directory.\n"
-          "Directory structure was preserved.\n\n"
+        + QObject::tr(" Python files were uploaded to the staging directory.\nDirectory structure was preserved.\n\n")
         );
 
 
@@ -1861,13 +1857,15 @@ void RegistrationWindow::connectToServer()
     // creates the venv, installs Python packages, creates the systemd
     // service, certificate, nginx configuration and firewall rules.
 
-    banner("HTTPS/SSL Setup",
-           "SERVERGUARD CENTRAL - HTTPS/SSL SETUP");
+    banner(QObject::tr("HTTPS/SSL Setup"),
+           QObject::tr("SERVERGUARD CENTRAL - HTTPS/SSL SETUP"));
 
+    // The address entered here is the one known to work, also in a private
+    // network. Agents and invitations receive it.
     if (!executeStep(
             REMOTE_SETUP_HTTPS_STAGING_PATH,
-            {},
-            "HTTPS/SSL Setup (nginx + certificate + systemd service)"))
+            {"--api-host", host},
+            QObject::tr("HTTPS/SSL Setup (nginx + certificate + systemd service)")))
         return;
 
     // Verify that every Python source file uploaded to staging was copied
@@ -1880,10 +1878,10 @@ void RegistrationWindow::connectToServer()
         if (!remoteFileExists(session.get(), deployedFile))
         {
             failInstallation(
-                "FastAPI Deployment Failed",
-                "A Python source file is missing from the final VPS deployment:\n"
+                QObject::tr("FastAPI Deployment Failed"),
+                QObject::tr("A Python source file is missing from the final VPS deployment:\n")
                     + deployedFile,
-                "FASTAPI DEPLOYMENT CHECK FAILED:\n" + deployedFile
+                QObject::tr("FASTAPI DEPLOYMENT CHECK FAILED:\n") + deployedFile
                 );
 
             return;
@@ -1901,10 +1899,10 @@ void RegistrationWindow::connectToServer()
         if (!remoteFileExists(session.get(), deployedFile))
         {
             failInstallation(
-                "FastAPI Deployment Failed",
-                "A required deployment file is missing on the VPS:\n"
+                QObject::tr("FastAPI Deployment Failed"),
+                QObject::tr("A required deployment file is missing on the VPS:\n")
                     + deployedFile,
-                "FASTAPI DEPLOYMENT CHECK FAILED:\n" + deployedFile
+                QObject::tr("FASTAPI DEPLOYMENT CHECK FAILED:\n") + deployedFile
                 );
 
             return;
@@ -1912,11 +1910,10 @@ void RegistrationWindow::connectToServer()
     }
 
     console->appendOutput(
-        "FastAPI deployment verified on the VPS.\n"
-        "All "
+        QObject::tr("FastAPI deployment verified on the VPS.\nAll ")
         + QString::number(fastApiPythonFiles.size())
-        + " Python source files are present in the deployment directory.\n"
-          "Nginx is listening on port 8000, Auth API on 127.0.0.1:8001.\n\n"
+        + QObject::tr(" Python source files are present in the deployment directory.\nNginx is listening on port "
+                      "8000, Auth API on 127.0.0.1:8001.\n\n")
         );
 
 
@@ -1925,17 +1922,14 @@ void RegistrationWindow::connectToServer()
     // ========================================================
 
     QString summary =
-        "\n\n============================================================\n"
-        "SERVERGUARD CENTRAL - INSTALLATION STAGE 1 FINISHED\n"
-        "============================================================\n\n"
-        "INSTALLATION RESULTS:\n"
-        "1. System diagnostics completed.\n"
-        "2. Ubuntu system updates applied.\n"
-        "3. UTC timezone and NTP setup completed.\n"
-        "4. ServerGuard system user, group, directories and permissions configured.\n"
-        "5. PostgreSQL installed, secured and database schema created.\n"
-        "6. All FastAPI Python files deployed recursively, HTTPS/SSL (nginx + certificate) configured.\n\n"
-        "FINAL VERIFICATION RESULTS:\n";
+        QObject::tr("\n\n============================================================\nSERVERGUARD CENTRAL - "
+                    "INSTALLATION STAGE 1 FINISHED\n"
+                    "============================================================\n\nINSTALLATION RESULTS:\n1. "
+                    "System diagnostics completed.\n2. Ubuntu system updates applied.\n3. UTC timezone and NTP "
+                    "setup completed.\n4. ServerGuard system user, group, directories and permissions "
+                    "configured.\n5. PostgreSQL installed, secured and database schema created.\n6. All FastAPI "
+                    "Python files deployed recursively, HTTPS/SSL (nginx + certificate) configured.\n\nFINAL "
+                    "VERIFICATION RESULTS:\n");
 
     for (int i = 0; i < verificationItems.size(); ++i)
     {
@@ -1943,12 +1937,46 @@ void RegistrationWindow::connectToServer()
             QString::number(i + 1)
             + ". "
             + verificationItems.at(i).resultLabel
-            + ": PASSED\n";
+            + QObject::tr(": PASSED\n");
     }
 
     summary += "\n============================================================\n";
 
     console->appendOutput(summary);
+
+    // The administrator window opens a new connection. A fresh system may have
+    // replaced its SSH keys since this one was opened.
+    bool hostKeyChanged = false;
+    QString hostKeyError;
+
+    if (!SshHostKey::rememberCurrentKey(
+            session.get(), host, port, hostKeyChanged, hostKeyError))
+    {
+        console->appendError(
+            QObject::tr("\nWARNING: the current SSH key of the server could not be checked: ")
+            + hostKeyError + "\n"
+            );
+    }
+    else if (hostKeyChanged)
+    {
+        console->appendOutput(
+            QObject::tr("\nThe server has replaced its SSH key during the setup. The new key was received through "
+                        "the verified connection.\n")
+            );
+    }
+
+    const bool apiReachable = isPortReachable(host, CENTRAL_API_PORT);
+
+    if (!apiReachable)
+    {
+        console->appendError(
+            QObject::tr("\nWARNING: TCP port %1 of %2 is not reachable from this computer. Open it in the firewall "
+                        "of the hosting provider.\n")
+                .arg(CENTRAL_API_PORT)
+                .arg(host)
+            );
+    }
+
     console->finish(0);
 
     ui->registration_vps_Button->setEnabled(true);
@@ -1958,15 +1986,26 @@ void RegistrationWindow::connectToServer()
     // 12. OPEN ADMINISTRATOR REGISTRATION
     // ========================================================
 
+    if (!apiReachable)
+    {
+        QMessageBox::warning(
+            this,
+            QObject::tr("Port Is Closed"),
+            QObject::tr("ServerGuard Central is installed, but TCP port %1 of %2 is not reachable from this "
+                        "computer.\n\nOpen this port in the firewall (security group) of the hosting provider. Until "
+                        "then nobody can sign in and agents cannot connect.\n\nThe administrator can already be "
+                        "registered: this uses SSH.")
+                .arg(CENTRAL_API_PORT)
+                .arg(host)
+            );
+    }
+
     QMessageBox::information(
         this,
-        "Installation Stage 1 Completed",
-        "ServerGuard Central installation stage 1 completed successfully.\n\n"
-        "Ubuntu setup: completed.\n"
-        "PostgreSQL setup: completed.\n"
-        "Final verification: passed.\n"
-        "FastAPI + HTTPS/SSL: deployed and verified.\n\n"
-        "The administrator registration window will now open."
+        QObject::tr("Installation Stage 1 Completed"),
+        QObject::tr("ServerGuard Central installation stage 1 completed successfully.\n\nUbuntu setup: "
+                    "completed.\nPostgreSQL setup: completed.\nFinal verification: passed.\nFastAPI + HTTPS/SSL: "
+                    "deployed and verified.\n\nThe administrator registration window will now open.")
         );
 
     // No parent: the window must be a real top-level window.
@@ -1985,7 +2024,36 @@ void RegistrationWindow::connectToServer()
         Qt::WA_DeleteOnClose
         );
 
+    // Closed without a registration: back to this window.
+    connect(
+        administratorWindow,
+        &QObject::destroyed,
+        this,
+        [this]()
+        {
+            show();
+            raise();
+            activateWindow();
+        }
+        );
+
+    // Registered: this window is not needed any more. It goes together with
+    // the login window, and then StartWindow returns.
+    connect(
+        administratorWindow,
+        &AdministratorWindow::loginOpened,
+        this,
+        [this, administratorWindow](QWidget *loginWindow)
+        {
+            disconnect(administratorWindow, nullptr, this, nullptr);
+            connect(loginWindow, &QObject::destroyed, this, &QObject::deleteLater);
+        }
+        );
+
     administratorWindow->show();
     administratorWindow->raise();
     administratorWindow->activateWindow();
+
+    console->close();
+    hide();
 }

@@ -1,4 +1,8 @@
 #include "installagent.h"
+#include "common/sshaccess.h"
+
+#include "common/installerpath.h"
+#include "common/sshclient.h"
 
 #include <libssh/libssh.h>
 #include <libssh/sftp.h>
@@ -13,6 +17,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QObject>
 #include <QThread>
 
 namespace InstallAgent
@@ -20,171 +25,6 @@ namespace InstallAgent
 
 namespace
 {
-
-class SshConnection
-{
-public:
-    SshConnection()
-        : session_(ssh_new())
-    {
-    }
-
-    ~SshConnection()
-    {
-        if (!session_)
-            return;
-
-        if (connected_)
-            ssh_disconnect(session_);
-
-        ssh_free(session_);
-    }
-
-    SshConnection(const SshConnection&) = delete;
-    SshConnection& operator=(const SshConnection&) = delete;
-
-    bool open(
-        const QString& host,
-        unsigned int port,
-        const QString& user,
-        const QString& password,
-        QString& error)
-    {
-        if (!session_)
-        {
-            error = "Could not initialize SSH.";
-            return false;
-        }
-
-        const QByteArray hostBytes = host.toUtf8();
-        const QByteArray userBytes = user.toUtf8();
-
-        ssh_options_set(session_, SSH_OPTIONS_HOST, hostBytes.constData());
-        ssh_options_set(session_, SSH_OPTIONS_USER, userBytes.constData());
-        ssh_options_set(session_, SSH_OPTIONS_PORT, &port);
-
-        if (ssh_connect(session_) != SSH_OK)
-        {
-            error = lastError();
-            return false;
-        }
-
-        connected_ = true;
-
-        const QByteArray passwordBytes = password.toUtf8();
-
-        if (ssh_userauth_password(
-                session_, nullptr, passwordBytes.constData()) != SSH_AUTH_SUCCESS)
-        {
-            error = lastError();
-            return false;
-        }
-
-        return true;
-    }
-
-    ssh_session get() const
-    {
-        return session_;
-    }
-
-    QString lastError() const
-    {
-        return session_ ? QString::fromUtf8(ssh_get_error(session_))
-                        : QStringLiteral("SSH session unavailable.");
-    }
-
-    bool exec(
-        const QByteArray& command,
-        QString& output,
-        int timeoutMs,
-        int* exitCode,
-        QString& error,
-        const QByteArray& input = QByteArray())
-    {
-        ssh_channel channel = ssh_channel_new(session_);
-
-        if (!channel || ssh_channel_open_session(channel) != SSH_OK)
-        {
-            error = "Could not open SSH command channel.";
-
-            if (channel)
-                ssh_channel_free(channel);
-
-            return false;
-        }
-
-        if (ssh_channel_request_exec(channel, command.constData()) != SSH_OK)
-        {
-            error = lastError();
-            ssh_channel_close(channel);
-            ssh_channel_free(channel);
-            return false;
-        }
-
-        if (!input.isEmpty())
-            ssh_channel_write(
-                channel, input.constData(), static_cast<uint32_t>(input.size()));
-
-        // Without the end of input sudo would wait for another password.
-        ssh_channel_send_eof(channel);
-
-        char buffer[4096];
-
-        QElapsedTimer timer;
-        timer.start();
-
-        bool timedOut = false;
-
-        while (!ssh_channel_is_eof(channel))
-        {
-            if (timer.elapsed() > timeoutMs)
-            {
-                timedOut = true;
-                break;
-            }
-
-            const int out = ssh_channel_read_nonblocking(
-                channel, buffer, sizeof(buffer), 0);
-
-            if (out > 0)
-                output += QString::fromUtf8(buffer, out);
-
-            const int err = ssh_channel_read_nonblocking(
-                channel, buffer, sizeof(buffer), 1);
-
-            if (err > 0)
-                output += QString::fromUtf8(buffer, err);
-
-            if (out == SSH_ERROR || err == SSH_ERROR)
-                break;
-
-            if (out <= 0 && err <= 0)
-                QThread::msleep(25);
-
-            QCoreApplication::processEvents();
-        }
-
-        if (exitCode)
-            *exitCode = timedOut ? -1 : ssh_channel_get_exit_status(channel);
-
-        ssh_channel_close(channel);
-        ssh_channel_free(channel);
-
-        if (timedOut)
-        {
-            error = "Command timeout";
-            return false;
-        }
-
-        return true;
-    }
-
-private:
-    ssh_session session_ = nullptr;
-    bool connected_ = false;
-};
-
 
 struct SftpHandle
 {
@@ -227,7 +67,7 @@ bool sftpEnsureDir(
 
         if (!isDir)
         {
-            error = "Remote path is not a directory: " + path;
+            error = QObject::tr("Remote path is not a directory: ") + path;
             return false;
         }
 
@@ -236,7 +76,7 @@ bool sftpEnsureDir(
 
     if (sftp_mkdir(sftp, bytes.constData(), static_cast<mode_t>(mode)) != SSH_OK)
     {
-        error = "Could not create remote directory: " + path;
+        error = QObject::tr("Could not create remote directory: ") + path;
         return false;
     }
 
@@ -261,7 +101,7 @@ bool sftpWrite(
 
     if (!file)
     {
-        error = "Could not open remote file: " + remotePath;
+        error = QObject::tr("Could not open remote file: ") + remotePath;
         return false;
     }
 
@@ -277,7 +117,7 @@ bool sftpWrite(
         if (written <= 0)
         {
             sftp_close(file);
-            error = "Could not upload remote file: " + remotePath;
+            error = QObject::tr("Could not upload remote file: ") + remotePath;
             return false;
         }
 
@@ -335,22 +175,10 @@ struct RemoteStep
 
 QString findLocalAgent()
 {
-    const QStringList candidates = {
-        "D:/Server/installer/serverguard_agent.py",
-        "D:/Server/serverguard_agent.py",
-        QCoreApplication::applicationDirPath() + "/installer/serverguard_agent.py",
-        QCoreApplication::applicationDirPath() + "/serverguard_agent.py",
-        QDir::current().filePath("serverguard_agent.py"),
-        QCoreApplication::applicationDirPath() + "/../../serverguard_agent.py"
-    };
-
-    for (const QString& candidate : candidates)
-    {
-        if (QFileInfo(candidate).isFile())
-            return candidate;
-    }
-
-    return {};
+    // This code will run as root on the server, so it is taken only from the
+    // installer directory of the program.
+    const QString path = findInstallerRoot() + "/serverguard_agent.py";
+    return QFileInfo(path).isFile() ? path : QString();
 }
 
 const char *kRemoteAgentPath  = "/usr/local/lib/serverguard_agent.py";
@@ -391,7 +219,7 @@ bool collectAgentPackage(
 
     if (!package.exists("__init__.py"))
     {
-        error = "Agent package was not found: " + package.path();
+        error = QObject::tr("Agent package was not found: ") + package.path();
         return false;
     }
 
@@ -414,7 +242,7 @@ bool collectAgentPackage(
 
         if (!file.open(QIODevice::ReadOnly))
         {
-            error = "Could not read agent source: " + localPath;
+            error = QObject::tr("Could not read agent source: ") + localPath;
             return false;
         }
 
@@ -435,19 +263,396 @@ bool collectAgentPackage(
     return true;
 }
 
+// Runs commands as root, whoever has signed in. They must not contain single quotes.
+class RootShell
+{
+public:
+    explicit RootShell(SshClient& ssh) : ssh_(ssh) {}
+
+    ~RootShell()
+    {
+        password_.fill('\0');
+    }
+
+    RootShell(const RootShell&) = delete;
+    RootShell& operator=(const RootShell&) = delete;
+
+    bool init(QString& error)
+    {
+        QString id;
+
+        if (!ssh_.exec("id -u", id, 15000, nullptr, error))
+            return false;
+
+        if (id.trimmed() == "0")
+        {
+            mode_ = Mode::Root;
+            return true;
+        }
+
+        // Signed in with the key: the password is asked only if sudo needs one.
+        QString output;
+        int exitCode = 0;
+
+        if (!ssh_.exec("sudo -n true", output, 30000, &exitCode, error))
+            return false;
+
+        if (exitCode == 0)
+        {
+            mode_ = Mode::SudoWithoutPassword;
+            return true;
+        }
+
+        mode_ = Mode::SudoWithPassword;
+
+        if (!ssh_.sudoPassword(password_, error))
+            return false;
+
+        output.clear();
+
+        if (!exec("true", output, 30000, &exitCode, error))
+            return false;
+
+        if (exitCode != 0)
+        {
+            error =
+                QObject::tr("The user %1 cannot run commands through sudo, and the installation needs root rights.\nAdd "
+                            "the user to the sudo group (usermod -aG sudo %1) or use another user.\n\n%2")
+                    .arg(ssh_.user(), output.trimmed());
+
+            return false;
+        }
+
+        return true;
+    }
+
+    bool usesPassword() const { return mode_ == Mode::SudoWithPassword; }
+
+    // From now on the user of this connection runs sudo without a password.
+    bool allowWithoutPassword(QString& error)
+    {
+        const QByteArray command = SshAccess::allowSudoCommand(ssh_.user());
+
+        if (command.isEmpty())
+        {
+            error = QObject::tr("The user name %1 has unusual characters.").arg(ssh_.user());
+            return false;
+        }
+
+        QString output;
+        int exitCode = 0;
+
+        if (!exec(command + " 2>&1", output, 30000, &exitCode, error))
+            return false;
+
+        if (exitCode != 0)
+        {
+            error = output.trimmed();
+            return false;
+        }
+
+        // -k: without what sudo remembers from the password just given.
+        output.clear();
+
+        if (!ssh_.exec("sudo -k -n true", output, 30000, &exitCode, error))
+            return false;
+
+        if (exitCode != 0)
+        {
+            // Another rule of the server is stronger: leave nothing behind.
+            QString ignored;
+            exec(SshAccess::forbidSudoCommand(ssh_.user()), ignored, 30000, nullptr, error);
+            error = QObject::tr("The sudo rules of the server still ask for a password.");
+            return false;
+        }
+
+        mode_ = Mode::SudoWithoutPassword;
+        return true;
+    }
+
+    bool exec(const QByteArray& command, QString& output, int timeoutMs, int* exitCode, QString& error,
+              const std::function<void(const QString&)>& live = nullptr)
+    {
+        switch (mode_)
+        {
+        case Mode::Root:
+            return ssh_.exec(command, output, timeoutMs, exitCode, error, QByteArray(), live);
+        case Mode::SudoWithoutPassword:
+            return ssh_.exec("sudo -n sh -c '" + command + "'", output, timeoutMs, exitCode, error, QByteArray(), live);
+        case Mode::SudoWithPassword:
+            break;
+        }
+
+        // sudo reads the password from its input, so it is not visible in the
+        // process list.
+        return ssh_.exec("sudo -S -p '' sh -c '" + command + "'", output, timeoutMs,
+                         exitCode, error, password_ + '\n', live);
+    }
+
+private:
+    enum class Mode
+    {
+        Root,
+        SudoWithoutPassword,
+        SudoWithPassword
+    };
+
+    SshClient& ssh_;
+    QByteArray password_;
+    Mode mode_ = Mode::SudoWithPassword;
+};
+
+
+// A directory readable only by the SSH user, removed at the end.
+class Stage
+{
+public:
+    explicit Stage(SshClient& ssh) : ssh_(ssh) {}
+
+    ~Stage()
+    {
+        QString output;
+        QString error;
+
+        if (!path.isEmpty())
+            ssh_.exec("rm -rf " + path.toUtf8(), output, 15000, nullptr, error);
+    }
+
+    Stage(const Stage&) = delete;
+    Stage& operator=(const Stage&) = delete;
+
+    bool create(QString& error)
+    {
+        QString output;
+        int exitCode = 0;
+
+        if (!ssh_.exec("mktemp -d /tmp/serverguard-install.XXXXXXXX", output, 15000, &exitCode, error))
+            return false;
+
+        output = output.trimmed();
+
+        if (exitCode != 0 || !output.startsWith("/tmp/serverguard-install.") || output.contains('\n'))
+        {
+            error = QObject::tr("Could not create a temporary directory: ") + output;
+            return false;
+        }
+
+        path = output;
+        return true;
+    }
+
+    // Directories are listed parents first. Every file is read back and compared.
+    bool upload(const QStringList& directories, const QList<RemoteFile>& files, QString& error)
+    {
+        SftpHandle sftp(ssh_.get());
+
+        if (!sftp.init())
+        {
+            error = QObject::tr("Could not initialize SFTP.");
+            return false;
+        }
+
+        for (const QString& directory : directories)
+            if (!sftpEnsureDir(sftp.session, path + '/' + directory, 0755, error))
+                return false;
+
+        for (const RemoteFile& file : files)
+        {
+            const QString target = path + '/' + file.path;
+
+            if (!sftpWrite(sftp.session, target, file.data, file.mode, error))
+                return false;
+
+            if (!sftpContentEquals(sftp.session, target, file.data))
+            {
+                error = QObject::tr("Verify failed: content mismatch for ") + target;
+                return false;
+            }
+
+            QCoreApplication::processEvents();
+        }
+
+        return true;
+    }
+
+    QString path;
+
+private:
+    SshClient& ssh_;
+};
+
+
+// The same steps as by hand, see "Обновление до 1.6.0" in README.md. Everything before
+// the migration leaves the running Central alone.
+const char *kUpdateCentralScript = R"sh(set -e
+umask 022
+stage=$(dirname "$0")
+base=/opt/serverguard/installer
+live=$base/fastapi
+source=$base/fastapi_src
+previous=$base/fastapi.previous
+python=$live/.venv/bin/python
+if [ ! -x "$python" ] || [ ! -f "$live/auth_api.py" ]; then
+    echo @0@
+    exit 1
+fi
+
+echo @1@
+rm -rf "$source.new"
+cp -R "$stage/fastapi" "$source.new"
+chown -R root:root "$source.new"
+chmod -R u=rwX,go=rX "$source.new"
+rm -rf "$source"
+mv "$source.new" "$source"
+cd "$source"
+
+echo @2@
+"$python" -B -c "import setup_https; print(*setup_https.PYTHON_PACKAGES, sep=chr(10))" > "$stage/packages"
+"$python" -m pip install -q --disable-pip-version-check -r "$stage/packages"
+
+echo @3@
+"$python" -B migrate.py --check
+
+echo @4@
+rm -rf "$previous"
+mkdir -m 0700 "$previous"
+tar -C "$live" --exclude=./.venv -cf - . | tar -C "$previous" -xf -
+"$python" -B migrate.py > "$stage/migration" 2>&1 || { cat "$stage/migration"; exit 1; }
+cat "$stage/migration"
+
+echo @5@
+if python3 -B setup_https.py; then
+    echo @6@
+    exit 0
+fi
+if grep -q "already up to date" "$stage/migration"; then
+    echo @7@
+    cp -R "$previous/." "$live/"
+    systemctl restart serverguard-auth-api
+else
+    echo @8@
+    echo @9@ "$previous"
+fi
+exit 1
+)sh";
+
+// The script with its messages (@0@, @1@...) in the language of the program.
+QByteArray updateCentralScript()
+{
+    const QStringList messages = {
+        QObject::tr("ServerGuard Central is not installed on this server."),
+        QObject::tr("[1/5] Files"),
+        QObject::tr("[2/5] Python libraries"),
+        QObject::tr("[3/5] Trial run on the real database, nothing is saved"),
+        QObject::tr("[4/5] Database copy and migration"),
+        QObject::tr("[5/5] New version of Central"),
+        QObject::tr("Central is updated."),
+        QObject::tr("The new version did not work. Restoring the previous one."),
+        QObject::tr("The new version did not work, and the database has already been changed, so the previous one was not restored."),
+        QObject::tr("The database copy is shown above (Backup), the previous program:")};
+
+    QByteArray script(kUpdateCentralScript);
+    for (qsizetype i = 0; i < messages.size(); ++i)
+    {
+        // Runs as root: a translation must stay plain text for the shell.
+        const QString quoted = '\'' + QString(messages.at(i)).replace('\'', QStringLiteral("'\\''")) + '\'';
+        script.replace('@' + QByteArray::number(i) + '@', quoted.toUtf8());
+    }
+    return script;
+}
+
 } // namespace
+
+
+bool updateCentral(
+    const QString& host,
+    unsigned int port,
+    const QString& user,
+    const SshPrompts& prompts,
+    QString& errorMessage,
+    std::function<void(const QString&)> live,
+    const SshAccess::Choice& access)
+{
+    const QDir root(findInstallerRoot() + "/fastapi");
+
+    if (!root.exists("auth_api.py"))
+    {
+        errorMessage = QObject::tr("auth_api.py was not found in ") + QDir::toNativeSeparators(root.path());
+        return false;
+    }
+
+    QStringList directories{"fastapi"};
+    QList<RemoteFile> files{{"update.sh", updateCentralScript(), 0600}};
+    QDirIterator iterator(root.path(), QDir::Files, QDirIterator::Subdirectories);
+
+    while (iterator.hasNext())
+    {
+        const QString path = iterator.next(), relative = root.relativeFilePath(path);
+        const QStringList parts = relative.split('/');
+
+        if (parts.contains("__pycache__") || parts.contains(".venv"))
+            continue;
+
+        QString directory = "fastapi";
+
+        for (qsizetype i = 0; i + 1 < parts.size(); ++i)
+        {
+            directory += '/' + parts.at(i);
+
+            if (!directories.contains(directory))
+                directories.append(directory);
+        }
+
+        QFile file(path);
+
+        if (!file.open(QIODevice::ReadOnly))
+        {
+            errorMessage = QObject::tr("Could not read ") + path;
+            return false;
+        }
+
+        files.append({"fastapi/" + relative, file.readAll(), 0644});
+    }
+
+    SshClient ssh;
+
+    if (!ssh.open(host, port, user, prompts, errorMessage, access))
+        return false;
+
+    RootShell root_(ssh);
+    Stage stage(ssh);
+
+    if (!root_.init(errorMessage) || !stage.create(errorMessage) || !stage.upload(directories, files, errorMessage))
+        return false;
+
+    QString output;
+    int exitCode = 0;
+
+    if (!root_.exec("sh " + stage.path.toUtf8() + "/update.sh 2>&1", output, 60 * 60 * 1000, &exitCode, errorMessage, live))
+        return false;
+
+    if (exitCode != 0)
+    {
+        errorMessage = QObject::tr("Central was not updated (code %1). The reason is shown above.").arg(exitCode);
+        return false;
+    }
+
+    return true;
+}
 
 
 bool install(
     const QString& host,
     unsigned int port,
     const QString& user,
-    const QString& password,
+    const SshPrompts& prompts,
     const QString& enrollmentToken,
     const QString& apiBaseUrl,
+    const QStringList& certificateFingerprints,
     QString& output,
     QString& errorMessage,
-    std::function<void(const QString&)> progressCallback)
+    std::function<void(const QString&)> progressCallback,
+    const SshAccess::Choice& access)
 {
     auto report = [&](const QString& message)
     {
@@ -460,7 +665,7 @@ bool install(
     if (localAgentPath.isEmpty())
     {
         errorMessage =
-            "serverguard_agent.py was not found in the configured locations.";
+            QObject::tr("serverguard_agent.py was not found in ") + QDir::toNativeSeparators(findInstallerRoot());
 
         return false;
     }
@@ -471,7 +676,7 @@ bool install(
 
     if (!source.open(QIODevice::ReadOnly))
     {
-        errorMessage = "Could not read agent source: " + localAgentPath;
+        errorMessage = QObject::tr("Could not read agent source: ") + localAgentPath;
         return false;
     }
 
@@ -486,12 +691,23 @@ bool install(
     // remote config instead of overwriting it with an empty/stale one.
     const bool writeConfig = !enrollmentToken.isEmpty();
 
-    const QJsonObject config{
+    if (certificateFingerprints.isEmpty())
+    {
+        errorMessage = QObject::tr("The certificate of Central is unknown: the agent could not verify it.");
+        return false;
+    }
+
+    // The agent runs as root, so it talks only to the Central whose
+    // certificate this program trusts.
+    QJsonObject config{
         {"central_api_url", apiBaseUrl},
         {"enrollment_token", enrollmentToken},
         {"interval_seconds", 5},
-        {"tls_verify", false}
+        {"certificate_sha256", certificateFingerprints.first().toLower()}
     };
+
+    if (certificateFingerprints.size() > 1)
+        config.insert("certificate_sha256_next", certificateFingerprints.at(1).toLower());
 
     QList<RemoteFile> files = {
         {
@@ -537,47 +753,24 @@ bool install(
         });
     }
 
-    SshConnection ssh;
+    SshClient ssh;
 
-    if (!ssh.open(host, port, user, password, errorMessage))
+    if (!ssh.open(host, port, user, prompts, errorMessage, access))
         return false;
 
-    QString idOutput;
+    RootShell root(ssh);
 
-    if (!ssh.exec("id -u", idOutput, 15000, nullptr, errorMessage))
+    if (!root.init(errorMessage))
         return false;
 
-    const bool isRoot = idOutput.trimmed() == "0";
-
-    // Commands must not contain single quotes.
-    auto execAsRoot = [&](const QByteArray& command, QString& commandOutput,
-                          int timeoutMs, int* exitCode)
+    if (root.usesPassword() && ssh.signedInWithKey() && prompts.sudoWithoutPassword
+        && prompts.sudoWithoutPassword(ssh.user(), ssh.target()))
     {
-        if (isRoot)
-            return ssh.exec(command, commandOutput, timeoutMs, exitCode, errorMessage);
+        QString sudoError;
 
-        // sudo reads the password from its input, so it is not visible in the
-        // process list. It is ignored when sudo does not need a password.
-        return ssh.exec("sudo -S sh -c '" + command + "'", commandOutput, timeoutMs,
-                        exitCode, errorMessage, password.toUtf8() + '\n');
-    };
-
-    QString checkOutput;
-    int checkCode = 0;
-
-    if (!execAsRoot("true", checkOutput, 30000, &checkCode))
-        return false;
-
-    if (checkCode != 0)
-    {
-        errorMessage =
-            QString("Пользователь %1 не может выполнять команды через sudo, а "
-                    "для установки агента нужны права root.\n"
-                    "Добавьте его в группу sudo (usermod -aG sudo %1) или "
-                    "укажите другого пользователя.\n\n%2")
-                .arg(user, checkOutput.trimmed());
-
-        return false;
+        // The password is known, so the installation goes on either way.
+        if (!root.allowWithoutPassword(sudoError) && prompts.warning)
+            prompts.warning(QObject::tr("sudo on %1 will ask for the password again:\n%2").arg(ssh.target(), sudoError));
     }
 
     if (!writeConfig)
@@ -585,14 +778,14 @@ bool install(
         QString ignored;
         int exitCode = 0;
 
-        if (!execAsRoot(QByteArray("test -f ") + kRemoteConfigPath, ignored, 30000, &exitCode))
+        if (!root.exec(QByteArray("test -f ") + kRemoteConfigPath, ignored, 30000, &exitCode, errorMessage))
             return false;
 
         if (exitCode != 0)
         {
             errorMessage =
-                "No enrollment token was provided and the server has no existing "
-                "agent config. Create a new enrollment token and try again.";
+                QObject::tr("No enrollment token was provided and the server has no existing agent config. Create a new "
+                            "enrollment token and try again.");
 
             return false;
         }
@@ -600,78 +793,24 @@ bool install(
 
     report("[4/5] Uploading agent and configuration via SFTP...");
 
-    QString stage;
-    int stageCode = 0;
-
     // Readable only by the SSH user: the upload contains the enrollment token.
-    if (!ssh.exec("mktemp -d /tmp/serverguard-agent.XXXXXXXX", stage, 15000,
-                  &stageCode, errorMessage))
-    {
-        return false;
-    }
-
-    stage = stage.trimmed();
-
-    if (stageCode != 0 || !stage.startsWith("/tmp/serverguard-agent.")
-        || stage.contains('\n'))
-    {
-        errorMessage = "Could not create a temporary directory: " + stage;
-        return false;
-    }
-
-    auto upload = [&]()
-    {
-        SftpHandle sftp(ssh.get());
-
-        if (!sftp.init())
-        {
-            errorMessage = "Could not initialize SFTP.";
-            return false;
-        }
-
-        for (const QString& directory : std::as_const(packageDirs))
-        {
-            if (!sftpEnsureDir(sftp.session, stage + '/' + directory, 0755, errorMessage))
-                return false;
-        }
-
-        for (const RemoteFile& file : std::as_const(files))
-        {
-            const QString path = stage + '/' + file.path;
-
-            if (!sftpWrite(sftp.session, path, file.data, file.mode, errorMessage))
-                return false;
-
-            if (!sftpContentEquals(sftp.session, path, file.data))
-            {
-                errorMessage = "Verify failed: content mismatch for " + path;
-                return false;
-            }
-        }
-
-        return true;
-    };
+    Stage stage(ssh);
 
     QString installOutput;
     int installCode = 0;
 
     const bool placed =
-        upload()
-        && execAsRoot("sh " + stage.toUtf8() + "/install.sh 2>&1",
-                      installOutput, 60000, &installCode);
-
-    {
-        QString ignoredOutput;
-        QString ignoredError;
-        ssh.exec("rm -rf " + stage.toUtf8(), ignoredOutput, 15000, nullptr, ignoredError);
-    }
+        stage.create(errorMessage)
+        && stage.upload(packageDirs, files, errorMessage)
+        && root.exec("sh " + stage.path.toUtf8() + "/install.sh 2>&1",
+                     installOutput, 60000, &installCode, errorMessage);
 
     if (!placed)
         return false;
 
     if (installCode != 0)
     {
-        errorMessage = QString("Could not install the agent files (exit code %1):\n%2")
+        errorMessage = QObject::tr("Could not install the agent files (exit code %1):\n%2")
                            .arg(installCode)
                            .arg(installOutput.trimmed());
 
@@ -701,24 +840,24 @@ bool install(
 
         // Give the agent a few seconds to enroll and send the first
         // telemetry, then show what it logged.
-        {"agent log",
+        {QObject::tr("agent log"),
          "sleep 6; journalctl -u serverguard-agent -n 15 --no-pager 2>&1",
          true}
     };
 
     QString log =
-        QString("Source: %1\nRemote: %2\n")
+        QObject::tr("Source: %1\nRemote: %2\n")
             .arg(localAgentPath, QString::fromLatin1(kRemoteAgentPath));
 
     if (!writeConfig)
-        log += "Config: existing remote config kept (no new enrollment token).\n";
+        log += QObject::tr("Config: existing remote config kept (no new enrollment token).\n");
 
     for (const RemoteStep& step : steps)
     {
         QString stepOutput;
         int exitCode = 0;
 
-        if (!execAsRoot(step.command, stepOutput, 60000, &exitCode))
+        if (!root.exec(step.command, stepOutput, 60000, &exitCode, errorMessage))
         {
             errorMessage =
                 QString("systemctl %1 failed: %2")

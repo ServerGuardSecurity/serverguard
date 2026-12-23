@@ -7,143 +7,81 @@
   </property>
   <property name="minimumSize">
    <size>
-    <width>680</width>
+    <width>760</width>
     <height>0</height>
    </size>
   </property>
   <property name="styleSheet">
    <string notr="true">
-QDialog {
-    background-color: #F2F1EC;
-    color: #252421;
-    font-family: "Segoe UI";
-    font-size: 10pt;
-}
-QLabel {
-    color: #514E48;
-    background: transparent;
-}
-QLabel#nameLabel, QLabel#hostnameLabel,
-QLabel#categoryLabel, QLabel#typeLabel,
-QLabel#profileLabel, QLabel#apiUrlLabel,
-QLabel#sshUserLabel, QLabel#publicIpLabel,
-QLabel#portLabel, QLabel#centerTitleLabel,
-QLabel#networkTitleLabel, QLabel#groupTitleLabel,
+QLabel#nameLabel,
+QLabel#hostnameLabel,
+QLabel#categoryLabel,
+QLabel#typeLabel,
+QLabel#profileLabel,
+QLabel#apiUrlLabel,
+QLabel#sshUserLabel,
+QLabel#publicIpLabel,
+QLabel#portLabel,
+QLabel#accessLabel,
+QLabel#keyFileLabel,
+QLabel#centerTitleLabel,
 QLabel#descriptionLabel {
     color: #514E48;
     font-weight: 600;
 }
+
 QLineEdit, QComboBox, QSpinBox {
-    background-color: #FFFFFF;
-    color: #252421;
-    border: 1px solid #DEDAD1;
-    border-radius: 7px;
-    padding: 8px 11px;
-    min-height: 22px;
-    selection-background-color: #D66C35;
-    selection-color: #FFFFFF;
+    padding: 5px 10px;
 }
-QLineEdit:hover, QComboBox:hover, QSpinBox:hover {
-    border-color: #BDB6AA;
+
+QPushButton#keyFileButton {
+    padding: 5px 14px;
 }
-QLineEdit:focus, QComboBox:focus, QSpinBox:focus {
-    border: 1px solid #D66C35;
-}
-QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled {
-    background-color: #F0EEE9;
-    color: #99948B;
-}
-QComboBox::drop-down {
-    border: none;
-    width: 28px;
-}
-QComboBox QAbstractItemView {
-    background-color: #FFFFFF;
-    color: #252421;
-    border: 1px solid #DEDAD1;
-    selection-background-color: #F6E6DC;
-    selection-color: #252421;
-    padding: 4px;
-}
-QSpinBox::up-button, QSpinBox::down-button {
-    width: 20px;
-    border: none;
-    background: #F7F5F1;
-}
+
 QLabel#profileInfo {
     background-color: #F8F5EF;
     color: #716B61;
     border: 1px solid #E8E1D6;
     border-radius: 7px;
-    padding: 10px 12px;
+    padding: 5px 10px;
 }
-QLabel#centerLabel, QLabel#networkLabel, QLabel#groupLabel {
+
+QLabel#centerLabel,
+QLabel#networkLabel,
+QLabel#groupLabel {
     background-color: #F8F7F3;
     color: #252421;
     border: 1px solid #E5E1D8;
     border-radius: 6px;
-    padding: 8px 10px;
+    padding: 5px 10px;
     min-height: 20px;
     font-weight: 600;
 }
+
 QLabel#noteLabel {
     background-color: #F8F5EF;
     color: #77736C;
     border-left: 3px solid #D66C35;
     border-radius: 5px;
-    padding: 10px 12px;
-}
-QDialogButtonBox {
-    background: transparent;
-}
-QPushButton {
-    background-color: #FFFFFF;
-    color: #514E48;
-    border: 1px solid #DEDAD1;
-    border-radius: 7px;
-    padding: 9px 22px;
-    min-width: 90px;
-    min-height: 20px;
-    font-weight: 600;
-}
-QPushButton:hover {
-    background-color: #F8F6F1;
-    border-color: #BDB6AA;
-}
-QPushButton:pressed {
-    background-color: #ECE9E2;
-}
-QPushButton:default, QPushButton:focus {
-    background-color: #D66C35;
-    color: #FFFFFF;
-    border: 1px solid #D66C35;
-}
-QPushButton:default:hover, QPushButton:focus:hover {
-    background-color: #BE5B2A;
-    border-color: #BE5B2A;
-}
-QPushButton:disabled {
-    background-color: #E9E6DF;
-    color: #A6A198;
-    border-color: #E9E6DF;
+    padding: 5px 10px;
 }
    </string>
   </property>
   <layout class="QVBoxLayout" name="mainLayout">
    <property name="leftMargin">
-    <number>26</number>
+    <number>20</number>
    </property>
    <property name="topMargin">
-    <number>24</number>
+    <number>14</number>
    </property>
    <property name="rightMargin">
-    <number>26</number>
+    <number>20</number>
    </property>
    <property name="bottomMargin">
-    <number>22</number>
+    <number>14</number>
    </property>
    <property name="spacing">
-    <number>20</number>
+    <number>12</number>
    </property>
    <item>
     <layout class="QFormLayout" name="formLayout">
@@ -154,10 +92,10 @@ QPushButton:disabled {
       <set>Qt::AlignLeft|Qt::AlignVCenter</set>
      </property>
      <property name="horizontalSpacing">
-      <number>22</number>
+      <number>14</number>
      </property>
      <property name="verticalSpacing">
-      <number>13</number>
+      <number>7</number>
      </property>
      <item row="0" column="0">
       <widget class="QLabel" name="nameLabel">
@@ -165,43 +103,53 @@ QPushButton:disabled {
       </widget>
      </item>
      <item row="0" column="1">
+      <layout class="QHBoxLayout" name="nameLayout" stretch="1,0,1">
+       <property name="spacing"><number>10</number></property>
+       <item>
       <widget class="QLineEdit" name="nameEdit">
        <property name="placeholderText"><string>Ubuntu application server</string></property>
       </widget>
-     </item>
-     <item row="1" column="0">
+       </item>
+       <item>
       <widget class="QLabel" name="hostnameLabel">
        <property name="text"><string>Hostname:</string></property>
       </widget>
-     </item>
-     <item row="1" column="1">
+       </item>
+       <item>
       <widget class="QLineEdit" name="hostnameEdit"/>
+       </item>
+      </layout>
      </item>
-     <item row="2" column="0">
+     <item row="1" column="0">
       <widget class="QLabel" name="categoryLabel">
        <property name="text"><string>Asset category:</string></property>
       </widget>
      </item>
-     <item row="2" column="1">
+     <item row="1" column="1">
+      <layout class="QHBoxLayout" name="typeLayout" stretch="1,0,1">
+       <property name="spacing"><number>10</number></property>
+       <item>
       <widget class="QComboBox" name="categoryBox"/>
-     </item>
-     <item row="3" column="0">
+       </item>
+       <item>
       <widget class="QLabel" name="typeLabel">
        <property name="text"><string>Asset type:</string></property>
       </widget>
-     </item>
-     <item row="3" column="1">
+       </item>
+       <item>
       <widget class="QComboBox" name="typeBox"/>
+       </item>
+      </layout>
      </item>
-     <item row="4" column="0">
+     <item row="2" column="0">
       <widget class="QLabel" name="profileLabel">
        <property name="text"><string>Agent profile:</string></property>
       </widget>
      </item>
-     <item row="4" column="1">
+     <item row="2" column="1">
       <widget class="QComboBox" name="profileBox"/>
      </item>
-     <item row="5" column="0" colspan="2">
+     <item row="3" column="0" colspan="2">
       <widget class="QLabel" name="profileInfo">
        <property name="wordWrap"><bool>true</bool></property>
        <property name="text">
@@ -209,84 +157,113 @@ QPushButton:disabled {
        </property>
       </widget>
      </item>
-     <item row="6" column="0">
-      <widget class="QLabel" name="apiUrlLabel">
-       <property name="text"><string>API URL:</string></property>
-      </widget>
-     </item>
-     <item row="6" column="1">
-      <widget class="QLineEdit" name="apiUrlEdit">
-       <property name="placeholderText"><string>https://server.example.com:8443</string></property>
-      </widget>
-     </item>
-     <item row="7" column="0">
-      <widget class="QLabel" name="sshUserLabel">
-       <property name="text"><string>SSH username:</string></property>
-      </widget>
-     </item>
-     <item row="7" column="1">
-      <widget class="QLineEdit" name="sshUserEdit">
-       <property name="placeholderText"><string>serverguard</string></property>
-      </widget>
-     </item>
-     <item row="8" column="0">
+     <item row="4" column="0">
       <widget class="QLabel" name="publicIpLabel">
        <property name="text"><string>Public IP:</string></property>
       </widget>
      </item>
-     <item row="8" column="1">
+     <item row="4" column="1">
+      <layout class="QHBoxLayout" name="addressLayout" stretch="1,0,0">
+       <property name="spacing"><number>10</number></property>
+       <item>
       <widget class="QLineEdit" name="publicIpEdit">
        <property name="placeholderText"><string>185.181.165.134</string></property>
       </widget>
-     </item>
-     <item row="9" column="0">
+       </item>
+       <item>
       <widget class="QLabel" name="portLabel">
        <property name="text"><string>SSH port:</string></property>
       </widget>
-     </item>
-     <item row="9" column="1">
+       </item>
+       <item>
       <widget class="QSpinBox" name="portSpin">
        <property name="minimum"><number>1</number></property>
        <property name="maximum"><number>65535</number></property>
        <property name="value"><number>22</number></property>
       </widget>
+       </item>
+      </layout>
+     </item>
+     <item row="5" column="0">
+      <widget class="QLabel" name="sshUserLabel">
+       <property name="text"><string>SSH username:</string></property>
+      </widget>
+     </item>
+     <item row="5" column="1">
+      <widget class="QLineEdit" name="sshUserEdit">
+       <property name="placeholderText"><string>serverguard</string></property>
+      </widget>
+     </item>
+     <item row="6" column="0">
+      <widget class="QLabel" name="accessLabel">
+       <property name="text"><string>Sign in with:</string></property>
+      </widget>
+     </item>
+     <item row="6" column="1">
+      <widget class="QComboBox" name="accessBox"/>
+     </item>
+     <item row="7" column="0">
+      <widget class="QLabel" name="keyFileLabel">
+       <property name="text"><string>SSH key file:</string></property>
+      </widget>
+     </item>
+     <item row="7" column="1">
+      <layout class="QHBoxLayout" name="keyFileLayout" stretch="1,0">
+       <property name="spacing"><number>10</number></property>
+       <item>
+      <widget class="QLineEdit" name="keyFileEdit">
+         <property name="placeholderText"><string>Private key, for example id_ed25519</string></property>
+        </widget>
+       </item>
+       <item>
+      <widget class="QPushButton" name="keyFileButton">
+         <property name="text"><string>Browse...</string></property>
+         <property name="autoDefault"><bool>false</bool></property>
+        </widget>
+       </item>
+      </layout>
+     </item>
+     <item row="8" column="0">
+      <widget class="QLabel" name="apiUrlLabel">
+       <property name="text"><string>API URL:</string></property>
+      </widget>
+     </item>
+     <item row="8" column="1">
+      <widget class="QLineEdit" name="apiUrlEdit">
+       <property name="placeholderText"><string>Optional, for example https://server.example.com:8443</string></property>
+      </widget>
+     </item>
+     <item row="9" column="0">
+      <widget class="QLabel" name="centerTitleLabel">
+       <property name="text"><string>Data center, network, group:</string></property>
+      </widget>
+     </item>
+     <item row="9" column="1">
+      <layout class="QHBoxLayout" name="placeLayout" stretch="1,1,1">
+       <property name="spacing"><number>10</number></property>
+       <item>
+      <widget class="QLabel" name="centerLabel"/>
+       </item>
+       <item>
+      <widget class="QLabel" name="networkLabel"/>
+       </item>
+       <item>
+      <widget class="QLabel" name="groupLabel"/>
+       </item>
+      </layout>
      </item>
      <item row="10" column="0">
-      <widget class="QLabel" name="centerTitleLabel">
-       <property name="text"><string>Data center:</string></property>
-      </widget>
-     </item>
-     <item row="10" column="1">
-      <widget class="QLabel" name="centerLabel"/>
-     </item>
-     <item row="11" column="0">
-      <widget class="QLabel" name="networkTitleLabel">
-       <property name="text"><string>Network:</string></property>
-      </widget>
-     </item>
-     <item row="11" column="1">
-      <widget class="QLabel" name="networkLabel"/>
-     </item>
-     <item row="12" column="0">
-      <widget class="QLabel" name="groupTitleLabel">
-       <property name="text"><string>Server group:</string></property>
-      </widget>
-     </item>
-     <item row="12" column="1">
-      <widget class="QLabel" name="groupLabel"/>
-     </item>
-     <item row="13" column="0">
       <widget class="QLabel" name="descriptionLabel">
        <property name="text"><string>Description:</string></property>
       </widget>
      </item>
-     <item row="13" column="1">
+     <item row="10" column="1">
       <widget class="QLineEdit" name="descriptionEdit"/>
      </item>
-     <item row="14" column="0" colspan="2">
+     <item row="11" column="0" colspan="2">
       <widget class="QLabel" name="noteLabel">
        <property name="text">
-        <string>Required fields. SSH connectivity is tested before creation. The SSH password is requested only for the test and is not stored in Central.</string>
+        <string>The name, the SSH user and the IP are required. SSH is checked before the server is created. Passwords and key passphrases are not stored; the path of the key file is remembered on this computer only.</string>
        </property>
        <property name="wordWrap"><bool>true</bool></property>
       </widget>

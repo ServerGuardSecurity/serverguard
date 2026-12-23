@@ -1,11 +1,13 @@
 #include "eventsview.h"
 
+#include "super_admin/assets/porttexts.h"
+#include "common/i18n/centraltexts.h"
+#include "common/apiclient.h"
+
 #include <QAbstractItemView>
 #include <QBrush>
-#include <QByteArray>
 #include <QColor>
 #include <QComboBox>
-#include <QCryptographicHash>
 #include <QDateTime>
 #include <QFile>
 #include <QFileDialog>
@@ -13,31 +15,22 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QHash>
+#include <QObject>
 #include <QSet>
 #include <QStringList>
 #include <QDebug>
 #include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonParseError>
 #include <QJsonValue>
 #include <QLabel>
 #include <QLineEdit>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QNetworkRequest>
 #include <QPlainTextEdit>
 #include <QPushButton>
-#include <QRegularExpression>
 #include <QSplitter>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
-#include <QUrl>
 #include <QUrlQuery>
 #include <QVBoxLayout>
-#include <QSslCertificate>
-#include <QSslConfiguration>
-#include <QSslError>
 
 #include <algorithm>
 #include <initializer_list>
@@ -45,7 +38,6 @@
 namespace
 {
 
-constexpr int kRequestTimeoutMs = 15000;
 constexpr int kAutoRefreshIntervalMs = 60000;
 
 const QColor kTextColor(QStringLiteral("#252421"));
@@ -57,78 +49,6 @@ const QColor kFailureColor(QStringLiteral("#B64236"));
 const QColor kFailureBackground(QStringLiteral("#F9ECE9"));
 const QColor kWarningColor(QStringLiteral("#9A6A22"));
 const QColor kWarningBackground(QStringLiteral("#F8F1E3"));
-
-QString normalizedFingerprint(QString fingerprint)
-{
-    fingerprint.remove(':');
-    fingerprint.remove(' ');
-    fingerprint.remove('\n');
-    fingerprint.remove('\r');
-    fingerprint.remove('\t');
-    return fingerprint.toUpper();
-}
-
-QString certificateFingerprint(const QSslCertificate& certificate)
-{
-    return QString::fromLatin1(
-               certificate.digest(QCryptographicHash::Sha256).toHex())
-        .toUpper();
-}
-
-bool replyCertificateMatches(
-    QNetworkReply* reply,
-    const QString& expectedFingerprint)
-{
-    if (!reply || expectedFingerprint.isEmpty())
-        return false;
-
-    const QSslConfiguration ssl = reply->sslConfiguration();
-    const QList<QSslCertificate> chain = ssl.peerCertificateChain();
-
-    QSslCertificate leaf;
-    if (!chain.isEmpty())
-        leaf = chain.first();
-    else
-        leaf = ssl.peerCertificate();
-
-    return !leaf.isNull() &&
-           certificateFingerprint(leaf) == expectedFingerprint;
-}
-
-void configureCertificatePinning(
-    QNetworkReply* reply,
-    const QString& expectedFingerprint,
-    QObject* context)
-{
-    if (!reply)
-        return;
-
-    QObject::connect(
-        reply,
-        &QNetworkReply::encrypted,
-        context,
-        [reply, expectedFingerprint]()
-        {
-            if (!replyCertificateMatches(reply, expectedFingerprint))
-            {
-                qCritical()
-                << "[EventsView] Server certificate fingerprint mismatch.";
-                reply->abort();
-            }
-        });
-
-    QObject::connect(
-        reply,
-        &QNetworkReply::sslErrors,
-        context,
-        [reply, expectedFingerprint](const QList<QSslError>& errors)
-        {
-            if (replyCertificateMatches(reply, expectedFingerprint))
-                reply->ignoreSslErrors(errors);
-            else
-                reply->abort();
-        });
-}
 
 QString firstString(
     const QJsonObject& object,
@@ -162,15 +82,15 @@ QString firstString(
 QString jsonValueToText(const QJsonValue& value)
 {
     if (value.isUndefined() || value.isNull())
-        return QStringLiteral("Не указано");
+        return QObject::tr("Not specified");
 
     if (value.isString())
         return value.toString();
 
     if (value.isBool())
         return value.toBool()
-                   ? QStringLiteral("Да")
-                   : QStringLiteral("Нет");
+                   ? QObject::tr("Yes")
+                   : QObject::tr("No");
 
     if (value.isDouble())
         return QString::number(value.toDouble(), 'g', 12);
@@ -184,70 +104,86 @@ QString jsonValueToText(const QJsonValue& value)
     }
 
     if (value.isObject())
-        return QStringLiteral("Дополнительные данные");
+        return QObject::tr("Additional data");
 
-    return QStringLiteral("Не указано");
+    return QObject::tr("Not specified");
 }
 
 QString detailKeyTitle(const QString& key)
 {
     static const QHash<QString, QString> titles = {
-        {QStringLiteral("method"), QStringLiteral("Метод запроса")},
-        {QStringLiteral("path"), QStringLiteral("Путь запроса")},
-        {QStringLiteral("status"), QStringLiteral("HTTP-код ответа")},
-        {QStringLiteral("duration_ms"), QStringLiteral("Время обработки")},
-        {QStringLiteral("reason"), QStringLiteral("Причина")},
-        {QStringLiteral("description"), QStringLiteral("Описание")},
-        {QStringLiteral("message"), QStringLiteral("Сообщение")},
-        {QStringLiteral("username"), QStringLiteral("Пользователь")},
-        {QStringLiteral("username_attempted"), QStringLiteral("Введённый логин")},
-        {QStringLiteral("attempted_username"), QStringLiteral("Введённый логин")},
-        {QStringLiteral("email"), QStringLiteral("Электронная почта")},
-        {QStringLiteral("login"), QStringLiteral("Логин")},
-        {QStringLiteral("role"), QStringLiteral("Роль")},
-        {QStringLiteral("ip"), QStringLiteral("IP-адрес")},
-        {QStringLiteral("ip_address"), QStringLiteral("IP-адрес")},
-        {QStringLiteral("user_agent"), QStringLiteral("Браузер / клиент")},
-        {QStringLiteral("attempt"), QStringLiteral("Попытка")},
-        {QStringLiteral("attempts"), QStringLiteral("Количество попыток")},
-        {QStringLiteral("locked"), QStringLiteral("Учётная запись заблокирована")},
-        {QStringLiteral("expires_at"), QStringLiteral("Срок действия до")},
-        {QStringLiteral("created_at"), QStringLiteral("Дата создания")},
-        {QStringLiteral("server"), QStringLiteral("Сервер")},
-        {QStringLiteral("hostname"), QStringLiteral("Имя узла")},
-        {QStringLiteral("port"), QStringLiteral("Порт")},
-        {QStringLiteral("operation"), QStringLiteral("Операция")},
-        {QStringLiteral("resource"), QStringLiteral("Ресурс")},
-        {QStringLiteral("success"), QStringLiteral("Успешно")},
-        {QStringLiteral("event_type"), QStringLiteral("Тип события")},
-        {QStringLiteral("category"), QStringLiteral("Категория")},
-        {QStringLiteral("level"), QStringLiteral("Уровень")},
-        {QStringLiteral("result"), QStringLiteral("Результат")},
-        {QStringLiteral("status_code"), QStringLiteral("HTTP-код ответа")},
-        {QStringLiteral("organization"), QStringLiteral("Организация")},
-        {QStringLiteral("organization_id"), QStringLiteral("Идентификатор организации")},
-        {QStringLiteral("user_id"), QStringLiteral("Идентификатор пользователя")},
-        {QStringLiteral("source_ip"), QStringLiteral("IP-адрес источника")},
-        {QStringLiteral("usernames"), QStringLiteral("Имена пользователей")},
-        {QStringLiteral("methods"), QStringLiteral("Способы входа")},
-        {QStringLiteral("first_at"), QStringLiteral("Первая попытка")},
-        {QStringLiteral("last_at"), QStringLiteral("Последняя попытка")},
-        {QStringLiteral("occurred_at"), QStringLiteral("Время входа")},
-        {QStringLiteral("key"), QStringLiteral("Ключ")},
-        {QStringLiteral("key_type"), QStringLiteral("Тип ключа")},
-        {QStringLiteral("fingerprint"), QStringLiteral("Отпечаток ключа")},
-        {QStringLiteral("file"), QStringLiteral("Файл")},
-        {QStringLiteral("line"), QStringLiteral("Строка")},
-        {QStringLiteral("home"), QStringLiteral("Домашняя папка")},
-        {QStringLiteral("shell"), QStringLiteral("Оболочка")},
-        {QStringLiteral("changes"), QStringLiteral("Изменения")},
-        {QStringLiteral("old"), QStringLiteral("Было")},
-        {QStringLiteral("modules"), QStringLiteral("Модули")},
-        {QStringLiteral("restart"), QStringLiteral("Перезапуск агента")},
-        {QStringLiteral("interval_seconds"), QStringLiteral("Интервал телеметрии, с")},
-        {QStringLiteral("security_scan_interval"), QStringLiteral("Интервал проверок безопасности, с")},
-        {QStringLiteral("new"), QStringLiteral("Стало")},
-        {QStringLiteral("public_id"), QStringLiteral("Публичный идентификатор")}
+        {QStringLiteral("method"), QObject::tr("Request method")},
+        {QStringLiteral("path"), QObject::tr("Request path")},
+        {QStringLiteral("status"), QObject::tr("HTTP response code")},
+        {QStringLiteral("duration_ms"), QObject::tr("Processing time")},
+        {QStringLiteral("reason"), QObject::tr("Reason")},
+        {QStringLiteral("description"), QObject::tr("Description")},
+        {QStringLiteral("message"), QObject::tr("Message")},
+        {QStringLiteral("username"), QObject::tr("User")},
+        {QStringLiteral("username_attempted"), QObject::tr("Entered login")},
+        {QStringLiteral("attempted_username"), QObject::tr("Entered login")},
+        {QStringLiteral("email"), QObject::tr("Email")},
+        {QStringLiteral("login"), QObject::tr("Login")},
+        {QStringLiteral("role"), QObject::tr("Role")},
+        {QStringLiteral("ip"), QObject::tr("IP address")},
+        {QStringLiteral("ip_address"), QObject::tr("IP address")},
+        {QStringLiteral("user_agent"), QObject::tr("Browser / client")},
+        {QStringLiteral("attempt"), QObject::tr("Attempt")},
+        {QStringLiteral("attempts"), QObject::tr("Number of attempts")},
+        {QStringLiteral("locked"), QObject::tr("Account locked")},
+        {QStringLiteral("expires_at"), QObject::tr("Valid until", "expiry")},
+        {QStringLiteral("created_at"), QObject::tr("Creation date")},
+        {QStringLiteral("server"), QObject::tr("Server")},
+        {QStringLiteral("hostname"), QObject::tr("Node name")},
+        {QStringLiteral("port"), QObject::tr("Port")},
+        {QStringLiteral("operation"), QObject::tr("Operation")},
+        {QStringLiteral("resource"), QObject::tr("Resource")},
+        {QStringLiteral("success"), QObject::tr("Success")},
+        {QStringLiteral("event_type"), QObject::tr("Event type")},
+        {QStringLiteral("category"), QObject::tr("Category")},
+        {QStringLiteral("level"), QObject::tr("Level")},
+        {QStringLiteral("result"), QObject::tr("Result")},
+        {QStringLiteral("status_code"), QObject::tr("HTTP response code")},
+        {QStringLiteral("organization"), QObject::tr("Organization")},
+        {QStringLiteral("organization_id"), QObject::tr("Organization ID")},
+        {QStringLiteral("user_id"), QObject::tr("User ID")},
+        {QStringLiteral("source_ip"), QObject::tr("Source IP address")},
+        {QStringLiteral("usernames"), QObject::tr("User names")},
+        {QStringLiteral("methods"), QObject::tr("Sign-in methods")},
+        {QStringLiteral("first_at"), QObject::tr("First attempt")},
+        {QStringLiteral("last_at"), QObject::tr("Last attempt")},
+        {QStringLiteral("occurred_at"), QObject::tr("Sign-in time")},
+        {QStringLiteral("key"), QObject::tr("Key")},
+        {QStringLiteral("key_type"), QObject::tr("Key type")},
+        {QStringLiteral("fingerprint"), QObject::tr("Key fingerprint")},
+        {QStringLiteral("file"), QObject::tr("File")},
+        {QStringLiteral("line"), QObject::tr("Line")},
+        {QStringLiteral("home"), QObject::tr("Home directory")},
+        {QStringLiteral("shell"), QObject::tr("Shell")},
+        {QStringLiteral("changes"), QObject::tr("Changes")},
+        {QStringLiteral("old"), QObject::tr("Before")},
+        {QStringLiteral("modules"), QObject::tr("Modules")},
+        {QStringLiteral("restart"), QObject::tr("Agent restart")},
+        {QStringLiteral("interval_seconds"), QObject::tr("Telemetry interval, s")},
+        {QStringLiteral("security_scan_interval"), QObject::tr("Security check interval, s")},
+        {QStringLiteral("new"), QObject::tr("After")},
+        {QStringLiteral("protocol"), QObject::tr("Protocol")},
+        {QStringLiteral("addresses"), QObject::tr("Addresses")},
+        {QStringLiteral("exposure"), QObject::tr("Who can reach it")},
+        {QStringLiteral("program"), QObject::tr("Program")},
+        {QStringLiteral("path"), QObject::tr("Program file")},
+        {QStringLiteral("previous_path"), QObject::tr("Previous program file")},
+        {QStringLiteral("unit"), QObject::tr("Service of the system")},
+        {QStringLiteral("service"), QObject::tr("Service")},
+        {QStringLiteral("reasons"), QObject::tr("Reasons")},
+        {QStringLiteral("kind"), QObject::tr("Kind")},
+        {QStringLiteral("connections"), QObject::tr("Number of connections")},
+        {QStringLiteral("pid"), QObject::tr("Process number (PID)")},
+        {QStringLiteral("local_port"), QObject::tr("Port on the server")},
+        {QStringLiteral("remote_port"), QObject::tr("Port of the other side")},
+        {QStringLiteral("count"), QObject::tr("Count")},
+        {QStringLiteral("ports"), QObject::tr("Ports")},
+        {QStringLiteral("public_id"), QObject::tr("Public ID")}
     };
 
     const auto it = titles.constFind(key.toLower());
@@ -259,7 +195,7 @@ QString detailKeyTitle(const QString& key)
     readable = readable.trimmed();
 
     if (readable.isEmpty())
-        return QStringLiteral("Поле");
+        return QObject::tr("Field");
 
     readable[0] = readable.at(0).toUpper();
     return readable;
@@ -268,46 +204,50 @@ QString detailKeyTitle(const QString& key)
 QString detailValueText(const QString& key, const QJsonValue& value)
 {
     if (value.isNull() || value.isUndefined())
-        return QStringLiteral("Не указано");
+        return QObject::tr("Not specified");
 
     if (value.isBool())
     {
         const bool enabled = value.toBool();
         if (key == QStringLiteral("success"))
-            return enabled ? QStringLiteral("Успешно")
-                           : QStringLiteral("Не удалось");
+            return enabled ? QObject::tr("Success")
+                           : QObject::tr("Failed");
         if (key == QStringLiteral("locked"))
-            return enabled ? QStringLiteral("Да") : QStringLiteral("Нет");
-        return enabled ? QStringLiteral("Да") : QStringLiteral("Нет");
+            return enabled ? QObject::tr("Yes") : QObject::tr("No");
+        return enabled ? QObject::tr("Yes") : QObject::tr("No");
     }
 
     if (value.isDouble())
     {
         const double number = value.toDouble();
         if (key == QStringLiteral("duration_ms"))
-            return QStringLiteral("%1 мс").arg(QString::number(number, 'g', 8));
+            return QObject::tr("%1 ms").arg(QString::number(number, 'g', 8));
         return QString::number(number, 'g', 12);
     }
 
     if (value.isString())
     {
         QString text = value.toString();
+        if (key == QStringLiteral("exposure"))
+            return PortTexts::exposure(text);
+        if (key == QStringLiteral("kind"))
+            return PortTexts::flood(text);
         if (key == QStringLiteral("success"))
         {
             const QString normalized = text.trimmed().toLower();
             if (normalized == QStringLiteral("true") ||
                 normalized == QStringLiteral("success") ||
                 normalized == QStringLiteral("ok"))
-                return QStringLiteral("Успешно");
+                return QObject::tr("Success");
             if (normalized == QStringLiteral("false") ||
                 normalized == QStringLiteral("failed") ||
                 normalized == QStringLiteral("error"))
-                return QStringLiteral("Не удалось");
+                return QObject::tr("Failed");
         }
-        return text.isEmpty() ? QStringLiteral("Не указано") : text;
+        return text.isEmpty() ? QObject::tr("Not specified") : text;
     }
 
-    return QStringLiteral("Дополнительные данные");
+    return QObject::tr("Additional data");
 }
 
 void appendReadableObject(
@@ -333,7 +273,7 @@ void appendReadableObject(
             if (array.isEmpty())
             {
                 lines.append(indent + detailKeyTitle(key) +
-                             QStringLiteral(": Нет данных"));
+                             QObject::tr(": No data"));
             }
             else
             {
@@ -343,13 +283,15 @@ void appendReadableObject(
                     const QJsonValue child = array.at(i);
                     if (child.isObject())
                     {
-                        lines.append(indent + QStringLiteral("  Запись %1:").arg(i + 1));
+                        lines.append(indent + QObject::tr("  Entry %1:").arg(i + 1));
                         appendReadableObject(lines, child.toObject(), depth + 2);
                     }
                     else
                     {
                         lines.append(indent + QStringLiteral("  • ") +
-                                     jsonValueToText(child));
+                                     (key == QStringLiteral("reasons")
+                                          ? PortTexts::risk(child.toString()).title
+                                          : jsonValueToText(child)));
                     }
                 }
             }
@@ -368,24 +310,24 @@ QString categoryTitle(const QString& category)
     const QString value = category.trimmed().toLower();
 
     if (value == QStringLiteral("access"))
-        return QStringLiteral("Доступ");
+        return QObject::tr("Access");
     if (value == QStringLiteral("auth") || value == QStringLiteral("authentication"))
-        return QStringLiteral("Аутентификация");
+        return QObject::tr("Authentication");
     if (value == QStringLiteral("system"))
-        return QStringLiteral("Система");
+        return QObject::tr("System");
     if (value == QStringLiteral("errors") || value == QStringLiteral("error"))
-        return QStringLiteral("Ошибки");
+        return QObject::tr("Errors");
     if (value == QStringLiteral("security"))
-        return QStringLiteral("Безопасность");
+        return QObject::tr("Security");
     if (value == QStringLiteral("admin") || value == QStringLiteral("administration"))
-        return QStringLiteral("Администрирование");
+        return QObject::tr("Administration");
     if (value == QStringLiteral("infrastructure"))
-        return QStringLiteral("Инфраструктура");
+        return QObject::tr("Infrastructure");
     if (value == QStringLiteral("users") || value == QStringLiteral("user"))
-        return QStringLiteral("Пользователи");
+        return QObject::tr("Users");
 
     if (category.trimmed().isEmpty())
-        return QStringLiteral("Без категории");
+        return QObject::tr("No category");
 
     QString result = category;
     result.replace('_', ' ');
@@ -398,60 +340,104 @@ QString actionTitle(const QString& action)
     const QString value = action.trimmed().toLower();
 
     if (value == QStringLiteral("login_success"))
-        return QStringLiteral("Успешный вход");
+        return QObject::tr("Successful sign-in");
     if (value == QStringLiteral("login_failed"))
-        return QStringLiteral("Неудачная попытка входа");
+        return QObject::tr("Failed sign-in attempt");
     if (value == QStringLiteral("http_request"))
-        return QStringLiteral("HTTP-запрос");
+        return QObject::tr("HTTP request");
     if (value == QStringLiteral("unhandled_exception"))
-        return QStringLiteral("Необработанная ошибка");
+        return QObject::tr("Unhandled error");
     if (value == QStringLiteral("server_started"))
-        return QStringLiteral("Запуск сервера");
+        return QObject::tr("Server started");
     if (value == QStringLiteral("server_stopped"))
-        return QStringLiteral("Остановка сервера");
+        return QObject::tr("Server stopped");
     if (value == QStringLiteral("invitation_created"))
-        return QStringLiteral("Создание приглашения");
+        return QObject::tr("Invitation created");
     if (value == QStringLiteral("invitation_accepted"))
-        return QStringLiteral("Принятие приглашения");
+        return QObject::tr("Invitation accepted");
     if (value == QStringLiteral("password_changed"))
-        return QStringLiteral("Изменение пароля");
+        return QObject::tr("Password changed");
     if (value == QStringLiteral("password_change_required"))
-        return QStringLiteral("Требуется смена пароля");
+        return QObject::tr("Password change required");
     if (value == QStringLiteral("ssh_login_success"))
-        return QStringLiteral("Вход по SSH");
+        return QObject::tr("SSH sign-in");
     if (value == QStringLiteral("ssh_login_failed"))
-        return QStringLiteral("Неудачный вход по SSH");
+        return QObject::tr("Failed SSH sign-in");
     if (value == QStringLiteral("ssh_key_added"))
-        return QStringLiteral("Добавлен SSH-ключ");
+        return QObject::tr("SSH key added");
     if (value == QStringLiteral("ssh_key_removed"))
-        return QStringLiteral("Удалён SSH-ключ");
+        return QObject::tr("SSH key removed");
     if (value == QStringLiteral("agent_settings_changed"))
-        return QStringLiteral("Изменены настройки агента");
+        return QObject::tr("Agent settings changed");
     if (value == QStringLiteral("server_lost"))
-        return QStringLiteral("Сервер недоступен");
+        return QObject::tr("Server unavailable");
     if (value == QStringLiteral("controller_lost"))
-        return QStringLiteral("Контроллер недоступен");
+        return QObject::tr("Controller unavailable");
     if (value == QStringLiteral("server_back"))
-        return QStringLiteral("Связь с сервером восстановлена");
+        return QObject::tr("Connection to the server restored");
     if (value == QStringLiteral("controller_replaced"))
-        return QStringLiteral("Включён резервный контроллер");
+        return QObject::tr("Backup controller activated");
     if (value == QStringLiteral("controller_restored"))
-        return QStringLiteral("Контроллер снова работает");
+        return QObject::tr("Controller is working again");
     if (value == QStringLiteral("connection_warning"))
-        return QStringLiteral("Контроллер не видит сервер");
+        return QObject::tr("Controller cannot see the server");
     if (value == QStringLiteral("connection_restored"))
-        return QStringLiteral("Контроллер снова видит сервер");
+        return QObject::tr("Controller sees the server again");
     if (value == QStringLiteral("map_settings_changed"))
-        return QStringLiteral("Изменены настройки карты");
+        return QObject::tr("Map settings changed");
+    if (value == QStringLiteral("notification_policy_changed"))
+        return QObject::tr("Notification rules changed");
+    if (value == QStringLiteral("account_locked"))
+        return QObject::tr("Account locked");
+    if (value == QStringLiteral("administrator_created"))
+        return QObject::tr("Administrator created", "event");
+    if (value == QStringLiteral("administrator_registered"))
+        return QObject::tr("Administrator completed registration");
+    if (value == QStringLiteral("invitation_recreated"))
+        return QObject::tr("New invitation link created");
+    if (value == QStringLiteral("administrator_deleted"))
+        return QObject::tr("Administrator deleted");
+    if (value == QStringLiteral("administrator_access_changed"))
+        return QObject::tr("Administrator permissions changed");
+    if (value == QStringLiteral("central_started"))
+        return QObject::tr("Central started");
+    if (value == QStringLiteral("disk_high"))
+        return QObject::tr("Disk space is running low");
+    if (value == QStringLiteral("disk_critical"))
+        return QObject::tr("Disk is almost full");
+    if (value == QStringLiteral("disk_ok"))
+        return QObject::tr("Enough disk space again");
+    if (value == QStringLiteral("memory_high"))
+        return QObject::tr("Memory is almost full");
+    if (value == QStringLiteral("memory_ok"))
+        return QObject::tr("Memory is free again");
+    if (value == QStringLiteral("agent_module_failed"))
+        return QObject::tr("Agent module failure");
+    if (value == QStringLiteral("agent_module_ok"))
+        return QObject::tr("Agent modules are working again");
+    if (value == QStringLiteral("port_opened"))
+        return QObject::tr("New open port");
+    if (value == QStringLiteral("port_closed"))
+        return QObject::tr("Port closed");
+    if (value == QStringLiteral("port_owner_changed"))
+        return QObject::tr("Port taken by another program");
+    if (value == QStringLiteral("port_exposed"))
+        return QObject::tr("Risky port is reachable from the network");
+    if (value == QStringLiteral("port_suspicious"))
+        return QObject::tr("Suspicious program on a port");
+    if (value == QStringLiteral("reverse_shell"))
+        return QObject::tr("Command shell controlled over the network");
+    if (value == QStringLiteral("connection_flood"))
+        return QObject::tr("Too many connections");
     if (value == QStringLiteral("user_created"))
-        return QStringLiteral("Создан пользователь Linux");
+        return QObject::tr("Linux user created");
     if (value == QStringLiteral("user_deleted"))
-        return QStringLiteral("Удалён пользователь Linux");
+        return QObject::tr("Linux user deleted");
     if (value == QStringLiteral("user_modified"))
-        return QStringLiteral("Изменён пользователь Linux");
+        return QObject::tr("Linux user modified");
 
     if (action.trimmed().isEmpty())
-        return QStringLiteral("Событие");
+        return QObject::tr("Event");
 
     QString result = action;
     result.replace('_', ' ');
@@ -464,15 +450,15 @@ QString levelTitle(const QString& level)
     const QString value = level.trimmed().toUpper();
 
     if (value == QStringLiteral("ERROR") || value == QStringLiteral("FATAL"))
-        return QStringLiteral("Ошибка");
+        return QObject::tr("Error");
     if (value == QStringLiteral("CRITICAL"))
-        return QStringLiteral("Критический");
+        return QObject::tr("Critical");
     if (value == QStringLiteral("WARNING") || value == QStringLiteral("WARN"))
-        return QStringLiteral("Предупреждение");
+        return QObject::tr("Warning");
     if (value == QStringLiteral("DEBUG"))
-        return QStringLiteral("Отладка");
+        return QObject::tr("Debug");
     if (value == QStringLiteral("INFO") || value.isEmpty())
-        return QStringLiteral("Информация");
+        return QObject::tr("Information");
 
     return level;
 }
@@ -597,12 +583,12 @@ QString outcomeTitle(EventOutcome outcome)
     switch (outcome)
     {
     case EventOutcome::Success:
-        return QStringLiteral("Успешно");
+        return QObject::tr("Success");
     case EventOutcome::Failure:
-        return QStringLiteral("Неудачно");
+        return QObject::tr("Failed", "result");
     case EventOutcome::Unknown:
     default:
-        return QStringLiteral("Зафиксировано");
+        return QObject::tr("Recorded");
     }
 }
 
@@ -615,6 +601,7 @@ QString descriptionText(const QJsonObject& event)
     const QJsonObject details = event.value(QStringLiteral("details")).toObject();
     if (description.isEmpty())
         description = firstString(details, {"description", "message", "reason"});
+    description = centralText(description);
 
     const QString method = firstString(details, {"method", "http_method"});
     const QString path = firstString(details, {"path", "url", "endpoint"});
@@ -633,7 +620,7 @@ QString descriptionText(const QJsonObject& event)
         if (!status.isEmpty())
             httpSummary += QStringLiteral(" → %1").arg(status);
         if (!duration.isEmpty())
-            httpSummary += QStringLiteral(" (%1 мс)").arg(duration);
+            httpSummary += QObject::tr(" (%1 ms)").arg(duration);
         return httpSummary;
     }
 
@@ -673,27 +660,27 @@ QString readableEventDetails(const QJsonObject& event)
 
     lines << action.toUpper();
     lines << QString();
-    lines << QStringLiteral("СВЕДЕНИЯ О СОБЫТИИ");
-    lines << QStringLiteral("Результат: %1").arg(outcomeTitle(outcome));
-    lines << QStringLiteral("Уровень: %1").arg(level);
-    lines << QStringLiteral("Категория: %1").arg(category);
-    lines << QStringLiteral("Действие: %1").arg(action);
-    lines << QStringLiteral("Описание: %1").arg(descriptionText(event));
+    lines << QObject::tr("EVENT DETAILS");
+    lines << QObject::tr("Result: %1").arg(outcomeTitle(outcome));
+    lines << QObject::tr("Level: %1").arg(level);
+    lines << QObject::tr("Category: %1").arg(category);
+    lines << QObject::tr("Action: %1").arg(action);
+    lines << QObject::tr("Description: %1").arg(descriptionText(event));
     lines << QString();
-    lines << QStringLiteral("ВРЕМЯ И ИСТОЧНИК");
-    lines << QStringLiteral("Время: %1").arg(timestampText(event));
-    lines << QStringLiteral("Пользователь: %1").arg(usernameText(event));
-    lines << QStringLiteral("IP-адрес: %1").arg(ipText(event));
+    lines << QObject::tr("TIME AND SOURCE");
+    lines << QObject::tr("Time: %1").arg(timestampText(event));
+    lines << QObject::tr("User: %1").arg(usernameText(event));
+    lines << QObject::tr("IP address: %1").arg(ipText(event));
 
     const QString publicId = firstString(event, {"public_id", "id", "event_id"});
     if (!publicId.isEmpty())
-        lines << QStringLiteral("Идентификатор: %1").arg(publicId);
+        lines << QObject::tr("ID: %1").arg(publicId);
 
     const QJsonObject details = event.value(QStringLiteral("details")).toObject();
     if (!details.isEmpty())
     {
         lines << QString();
-        lines << QStringLiteral("ДОПОЛНИТЕЛЬНАЯ ИНФОРМАЦИЯ");
+        lines << QObject::tr("ADDITIONAL INFORMATION");
         appendReadableObject(lines, details);
     }
 
@@ -701,7 +688,7 @@ QString readableEventDetails(const QJsonObject& event)
     if (!actor.isEmpty())
     {
         lines << QString();
-        lines << QStringLiteral("УЧЁТНАЯ ЗАПИСЬ");
+        lines << QObject::tr("ACCOUNT");
         appendReadableObject(lines, actor);
     }
 
@@ -787,19 +774,11 @@ QJsonObject unwrapEvent(const QJsonObject& source)
 
 EventsView::EventsView(
     const QString& apiBaseUrl,
-    const QString& token,
-    const QString& trustedCertificateFingerprint,
+    const QString& trustedFingerprints,
     QWidget* parent)
     : QWidget(parent),
-    apiBaseUrl_(apiBaseUrl.trimmed()),
-    token_(token.trimmed()),
-    trustedCertificateFingerprint_(
-        normalizedFingerprint(trustedCertificateFingerprint))
+    api_(new ApiClient(apiBaseUrl, trustedFingerprints, this))
 {
-    while (apiBaseUrl_.endsWith(QLatin1Char('/')))
-        apiBaseUrl_.chop(1);
-
-    network_ = new QNetworkAccessManager(this);
     autoRefreshTimer_ = new QTimer(this);
     autoRefreshTimer_->setInterval(kAutoRefreshIntervalMs);
 
@@ -842,11 +821,11 @@ void EventsView::buildUi()
     auto* titleLayout = new QVBoxLayout;
     titleLayout->setSpacing(3);
 
-    auto* titleLabel = new QLabel(QStringLiteral("Журнал событий"), headerCard);
+    auto* titleLabel = new QLabel(QObject::tr("Event log"), headerCard);
     titleLabel->setObjectName(QStringLiteral("eventsTitle"));
 
     auto* subtitleLabel = new QLabel(
-        QStringLiteral("История действий, подключений и системных запросов"),
+        QObject::tr("History of actions, connections and system requests"),
         headerCard);
     subtitleLabel->setObjectName(QStringLiteral("eventsSubtitle"));
 
@@ -854,12 +833,12 @@ void EventsView::buildUi()
     titleLayout->addWidget(subtitleLabel);
     headerLayout->addLayout(titleLayout, 1);
 
-    refreshButton_ = new QPushButton(QStringLiteral("Обновить"), headerCard);
+    refreshButton_ = new QPushButton(QObject::tr("Refresh"), headerCard);
     refreshButton_->setObjectName(QStringLiteral("primaryButton"));
     refreshButton_->setCursor(Qt::PointingHandCursor);
     refreshButton_->setMinimumWidth(112);
 
-    exportButton_ = new QPushButton(QStringLiteral("Экспорт CSV"), headerCard);
+    exportButton_ = new QPushButton(QObject::tr("Export CSV"), headerCard);
     exportButton_->setObjectName(QStringLiteral("secondaryButton"));
     exportButton_->setCursor(Qt::PointingHandCursor);
     exportButton_->setMinimumWidth(118);
@@ -879,31 +858,31 @@ void EventsView::buildUi()
     searchEdit_ = new QLineEdit(filterCard);
     searchEdit_->setObjectName(QStringLiteral("eventsSearch"));
     searchEdit_->setPlaceholderText(
-        QStringLiteral("Поиск по действию, пользователю, IP или описанию…"));
+        QObject::tr("Search by action, user, IP or description…"));
     searchEdit_->setClearButtonEnabled(true);
     searchEdit_->setMinimumWidth(240);
 
     categoryFilter_ = new QComboBox(filterCard);
     categoryFilter_->setObjectName(QStringLiteral("eventsCategoryFilter"));
-    categoryFilter_->addItem(QStringLiteral("Все категории"), QString());
+    categoryFilter_->addItem(QObject::tr("All categories"), QString());
     categoryFilter_->setMinimumWidth(150);
 
     levelFilter_ = new QComboBox(filterCard);
     levelFilter_->setObjectName(QStringLiteral("eventsLevelFilter"));
-    levelFilter_->addItem(QStringLiteral("Все уровни"), QString());
-    levelFilter_->addItem(QStringLiteral("Информация"), QStringLiteral("INFO"));
-    levelFilter_->addItem(QStringLiteral("Предупреждение"), QStringLiteral("WARNING"));
-    levelFilter_->addItem(QStringLiteral("Ошибка"), QStringLiteral("ERROR"));
-    levelFilter_->addItem(QStringLiteral("Критический"), QStringLiteral("CRITICAL"));
-    levelFilter_->addItem(QStringLiteral("Отладка"), QStringLiteral("DEBUG"));
+    levelFilter_->addItem(QObject::tr("All levels"), QString());
+    levelFilter_->addItem(QObject::tr("Information"), QStringLiteral("INFO"));
+    levelFilter_->addItem(QObject::tr("Warning"), QStringLiteral("WARNING"));
+    levelFilter_->addItem(QObject::tr("Error"), QStringLiteral("ERROR"));
+    levelFilter_->addItem(QObject::tr("Critical"), QStringLiteral("CRITICAL"));
+    levelFilter_->addItem(QObject::tr("Debug"), QStringLiteral("DEBUG"));
     levelFilter_->setMinimumWidth(150);
 
     resultFilter_ = new QComboBox(filterCard);
     resultFilter_->setObjectName(QStringLiteral("eventsResultFilter"));
-    resultFilter_->addItem(QStringLiteral("Любой результат"), QString());
-    resultFilter_->addItem(QStringLiteral("Успешные"), QStringLiteral("success"));
-    resultFilter_->addItem(QStringLiteral("Неудачные"), QStringLiteral("failure"));
-    resultFilter_->addItem(QStringLiteral("Без статуса"), QStringLiteral("unknown"));
+    resultFilter_->addItem(QObject::tr("Any result"), QString());
+    resultFilter_->addItem(QObject::tr("Successful"), QStringLiteral("success"));
+    resultFilter_->addItem(QObject::tr("Failed", "filter"), QStringLiteral("failure"));
+    resultFilter_->addItem(QObject::tr("No status"), QStringLiteral("unknown"));
     resultFilter_->setMinimumWidth(145);
 
     filterLayout->addWidget(searchEdit_, 1);
@@ -924,9 +903,9 @@ void EventsView::buildUi()
     tableLayout->setSpacing(8);
 
     auto* tableCaption = new QHBoxLayout;
-    auto* tableTitle = new QLabel(QStringLiteral("Записи журнала"), tableCard);
+    auto* tableTitle = new QLabel(QObject::tr("Log entries"), tableCard);
     tableTitle->setObjectName(QStringLiteral("sectionTitle"));
-    countLabel_ = new QLabel(QStringLiteral("0 записей"), tableCard);
+    countLabel_ = new QLabel(QObject::tr("0 entries"), tableCard);
     countLabel_->setObjectName(QStringLiteral("mutedLabel"));
     tableCaption->addWidget(tableTitle);
     tableCaption->addStretch(1);
@@ -937,14 +916,14 @@ void EventsView::buildUi()
     eventsTree_->setObjectName(QStringLiteral("eventsTree"));
     eventsTree_->setColumnCount(8);
     eventsTree_->setHeaderLabels({
-        QStringLiteral("Время"),
-        QStringLiteral("Уровень"),
-        QStringLiteral("Категория"),
-        QStringLiteral("Действие"),
-        QStringLiteral("Пользователь"),
-        QStringLiteral("IP-адрес"),
-        QStringLiteral("Результат"),
-        QStringLiteral("Описание")
+        QObject::tr("Time"),
+        QObject::tr("Level"),
+        QObject::tr("Category"),
+        QObject::tr("Action"),
+        QObject::tr("User"),
+        QObject::tr("IP address"),
+        QObject::tr("Result"),
+        QObject::tr("Description")
     });
     eventsTree_->setRootIsDecorated(false);
     eventsTree_->setItemsExpandable(false);
@@ -972,7 +951,7 @@ void EventsView::buildUi()
     detailsLayout->setSpacing(8);
 
     auto* detailsCaption = new QHBoxLayout;
-    auto* detailsTitle = new QLabel(QStringLiteral("Подробности события"), detailsCard);
+    auto* detailsTitle = new QLabel(QObject::tr("Event details"), detailsCard);
     detailsTitle->setObjectName(QStringLiteral("sectionTitle"));
     detailsCaption->addWidget(detailsTitle);
     detailsCaption->addStretch(1);
@@ -982,7 +961,7 @@ void EventsView::buildUi()
     detailsText_->setObjectName(QStringLiteral("eventsDetailsText"));
     detailsText_->setReadOnly(true);
     detailsText_->setPlaceholderText(
-        QStringLiteral("Выберите событие в таблице, чтобы увидеть подробную информацию."));
+        QObject::tr("Select an event in the table to see its details."));
     detailsText_->setMinimumHeight(120);
     detailsLayout->addWidget(detailsText_, 1);
 
@@ -1000,19 +979,19 @@ void EventsView::buildUi()
     footerLayout->setContentsMargins(12, 8, 12, 8);
     footerLayout->setSpacing(10);
 
-    statusLabel_ = new QLabel(QStringLiteral("Подключение к журналу событий…"), footerCard);
+    statusLabel_ = new QLabel(QObject::tr("Connecting to the event log…"), footerCard);
     statusLabel_->setObjectName(QStringLiteral("eventsStatus"));
 
-    previousButton_ = new QPushButton(QStringLiteral("Назад"), footerCard);
+    previousButton_ = new QPushButton(QObject::tr("Back"), footerCard);
     previousButton_->setObjectName(QStringLiteral("secondaryButton"));
     previousButton_->setCursor(Qt::PointingHandCursor);
 
-    pageLabel_ = new QLabel(QStringLiteral("Страница 1 из 1"), footerCard);
+    pageLabel_ = new QLabel(QObject::tr("Page 1 of 1"), footerCard);
     pageLabel_->setObjectName(QStringLiteral("mutedLabel"));
     pageLabel_->setAlignment(Qt::AlignCenter);
     pageLabel_->setMinimumWidth(150);
 
-    nextButton_ = new QPushButton(QStringLiteral("Далее"), footerCard);
+    nextButton_ = new QPushButton(QObject::tr("Next"), footerCard);
     nextButton_->setObjectName(QStringLiteral("secondaryButton"));
     nextButton_->setCursor(Qt::PointingHandCursor);
 
@@ -1039,16 +1018,15 @@ void EventsView::buildUi()
             this, [this](int) { applyFilters(); });
 
     detailsText_->setPlainText(
-        QStringLiteral("Выберите событие в таблице, чтобы увидеть подробную информацию."));
+        QObject::tr("Select an event in the table to see its details."));
 }
 
 void EventsView::applyStyle()
 {
     setStyleSheet(QStringLiteral(R"QSS(
-        QWidget {
-            background: #F2F1EC;
-            color: #252421;
-            font-family: "Segoe UI";
+        QPlainTextEdit {
+            background: #FCFBF8;
+            font-family: "Consolas", "Segoe UI";
             font-size: 9pt;
         }
 
@@ -1082,119 +1060,6 @@ void EventsView::applyStyle()
             font-weight: 700;
             background: transparent;
         }
-
-        QLineEdit,
-        QComboBox,
-        QPlainTextEdit,
-        QTreeWidget {
-            background: #FFFFFF;
-            color: #252421;
-            border: 1px solid #DEDAD1;
-            border-radius: 6px;
-            padding: 7px 9px;
-            selection-background-color: #FBEDE3;
-            selection-color: #252421;
-        }
-
-        QLineEdit:focus,
-        QComboBox:focus,
-        QPlainTextEdit:focus,
-        QTreeWidget:focus {
-            border: 1px solid #D66C35;
-        }
-
-        QComboBox::drop-down {
-            border: none;
-            width: 22px;
-        }
-
-        QComboBox QAbstractItemView {
-            background: #FFFFFF;
-            color: #252421;
-            selection-background-color: #FBEDE3;
-            selection-color: #252421;
-            border: 1px solid #DEDAD1;
-        }
-
-        QTreeWidget {
-            padding: 3px;
-            alternate-background-color: #FAF9F6;
-            outline: 0;
-        }
-
-        QTreeWidget::item {
-            min-height: 29px;
-            padding: 4px 5px;
-            border-bottom: 1px solid #F0EDE7;
-        }
-
-        QTreeWidget::item:selected {
-            background: #FBEDE3;
-            color: #252421;
-        }
-
-        QHeaderView::section {
-            background: #F7F6F2;
-            color: #514E48;
-            border: none;
-            border-bottom: 1px solid #E5E1D8;
-            padding: 8px 7px;
-            font-weight: 700;
-        }
-
-        QPlainTextEdit {
-            background: #FCFBF8;
-            border: 1px solid #E5E1D8;
-            padding: 10px;
-            font-family: "Consolas", "Segoe UI";
-            font-size: 9pt;
-        }
-
-        QPushButton {
-            border-radius: 6px;
-            padding: 8px 13px;
-            min-height: 18px;
-            font-weight: 600;
-        }
-
-        QPushButton#primaryButton {
-            background: #D66C35;
-            color: #FFFFFF;
-            border: 1px solid #D66C35;
-        }
-
-        QPushButton#primaryButton:hover {
-            background: #BE5B2A;
-            border-color: #BE5B2A;
-        }
-
-        QPushButton#primaryButton:disabled {
-            background: #D8B29D;
-            border-color: #D8B29D;
-            color: #F8F4F0;
-        }
-
-        QPushButton#secondaryButton {
-            background: #FFFFFF;
-            color: #34312C;
-            border: 1px solid #DEDAD1;
-        }
-
-        QPushButton#secondaryButton:hover {
-            background: #F7F5F0;
-            border-color: #C9C2B7;
-        }
-
-        QPushButton#secondaryButton:disabled {
-            background: #F5F3EF;
-            color: #A6A198;
-            border-color: #EAE7E0;
-        }
-
-        QSplitter::handle {
-            background: #E5E1D8;
-            height: 5px;
-        }
     )QSS"));
 }
 
@@ -1209,42 +1074,14 @@ void EventsView::stop()
     if (autoRefreshTimer_)
         autoRefreshTimer_->stop();
 
-    if (activeReply_)
-    {
-        disconnect(activeReply_, nullptr, this, nullptr);
-        activeReply_->abort();
-        activeReply_->deleteLater();
-        activeReply_.clear();
-    }
-
-    isLoading_ = false;
+    stopped_ = true;
 }
 
 void EventsView::loadPage()
 {
-    if (isLoading_)
+    if (isLoading_ || stopped_)
         return;
 
-    if (apiBaseUrl_.isEmpty())
-    {
-        setStatus(QStringLiteral("Не задан адрес Central API."), true);
-        return;
-    }
-
-    if (token_.isEmpty())
-    {
-        setStatus(QStringLiteral("Отсутствует токен авторизации."), true);
-        return;
-    }
-
-    static const QRegularExpression fingerprintPattern(QStringLiteral("^[0-9A-F]{64}$"));
-    if (!fingerprintPattern.match(trustedCertificateFingerprint_).hasMatch())
-    {
-        setStatus(QStringLiteral("Некорректный SHA-256 отпечаток сертификата. Запрос отменён."), true);
-        return;
-    }
-
-    QUrl url(apiBaseUrl_ + QStringLiteral("/api/v1/admin/events"));
     QUrlQuery query;
     // Support both common pagination conventions used by FastAPI endpoints.
     // FastAPI ignores query parameters that the selected route does not declare.
@@ -1252,115 +1089,33 @@ void EventsView::loadPage()
     query.addQueryItem(QStringLiteral("page_size"), QString::number(pageSize_));
     query.addQueryItem(QStringLiteral("limit"), QString::number(pageSize_));
     query.addQueryItem(QStringLiteral("offset"), QString::number((currentPage_ - 1) * pageSize_));
-    url.setQuery(query);
-
-    QNetworkRequest request(url);
-    request.setRawHeader("Authorization", "Bearer " + token_.toUtf8());
-    request.setRawHeader("Accept", "application/json");
-    request.setHeader(
-        QNetworkRequest::ContentTypeHeader,
-        QStringLiteral("application/json"));
-    request.setTransferTimeout(kRequestTimeoutMs);
 
     isLoading_ = true;
     refreshButton_->setEnabled(false);
-    refreshButton_->setText(QStringLiteral("Загрузка…"));
-    setStatus(QStringLiteral("Загрузка событий…"));
+    refreshButton_->setText(QObject::tr("Loading…"));
+    setStatus(QObject::tr("Loading events…"));
 
-    QNetworkReply* reply = network_->get(request);
-    activeReply_ = reply;
-
-    configureCertificatePinning(
-        reply,
-        trustedCertificateFingerprint_,
-        this);
-
-    connect(
-        reply,
-        &QNetworkReply::finished,
-        this,
-        [this, reply]() { handleReply(reply); });
+    api_->request("GET", QStringLiteral("/api/v1/admin/events?") + query.toString(),
+                  [this](const ApiClient::Response& response) { handleResponse(response); });
 }
 
-void EventsView::handleReply(QNetworkReply* reply)
+void EventsView::handleResponse(const ApiClient::Response& response)
 {
-    if (!reply)
+    if (stopped_)
         return;
 
-    const QByteArray body = reply->readAll();
-    const QNetworkReply::NetworkError networkError = reply->error();
-    const QString networkErrorText = reply->errorString();
-    const int httpStatus = reply->attribute(
-                                    QNetworkRequest::HttpStatusCodeAttribute).toInt();
-
-    if (activeReply_ == reply)
-        activeReply_.clear();
-
-    reply->deleteLater();
     isLoading_ = false;
     refreshButton_->setEnabled(true);
-    refreshButton_->setText(QStringLiteral("Обновить"));
+    refreshButton_->setText(QObject::tr("Refresh"));
 
-    if (networkError != QNetworkReply::NoError)
+    if (!response.ok)
     {
-        QString message = QStringLiteral("Не удалось загрузить журнал: %1")
-                              .arg(networkErrorText);
-        if (httpStatus > 0)
-            message += QStringLiteral(" (HTTP %1)").arg(httpStatus);
-        setStatus(message, true);
+        setStatus(QObject::tr("Could not load the log: %1").arg(response.error), true);
         return;
     }
 
-    parseReply(body, httpStatus);
-}
-
-void EventsView::parseReply(const QByteArray& body, int httpStatus)
-{
-    QJsonParseError parseError;
-    const QJsonDocument document = QJsonDocument::fromJson(body, &parseError);
-
-    if (parseError.error != QJsonParseError::NoError)
-    {
-        setStatus(
-            QStringLiteral("Central API вернул некорректный JSON: %1")
-                .arg(parseError.errorString()),
-            true);
-        return;
-    }
-
-    if (httpStatus >= 400)
-    {
-        QString reason = QStringLiteral("HTTP %1").arg(httpStatus);
-        if (document.isObject())
-        {
-            const QJsonObject object = document.object();
-            const QString detail = firstString(object, {"detail", "message", "error"});
-            if (!detail.isEmpty())
-                reason += QStringLiteral(" — ") + detail;
-        }
-        setStatus(QStringLiteral("Ошибка получения журнала: %1").arg(reason), true);
-        return;
-    }
-
-    QJsonObject root;
-    if (document.isObject())
-        root = document.object();
-
-    QJsonArray items;
-    if (document.isArray())
-        items = document.array();
-    else
-        items = extractEventsArray(root);
-
-    if (!document.isArray() && items.isEmpty() && !root.isEmpty())
-    {
-        const QString detail = firstString(root, {"detail", "message", "error"});
-        if (!detail.isEmpty())
-        {
-            setStatus(QStringLiteral("Central API: %1").arg(detail), true);
-            return;
-        }
-    }
+    const QJsonObject& root = response.object;
+    const QJsonArray items = extractEventsArray(root);
 
     pageEvents_.clear();
     pageEvents_.reserve(items.size());
@@ -1404,8 +1159,8 @@ void EventsView::parseReply(const QByteArray& body, int httpStatus)
     updatePagination();
 
     const QString message = pageEvents_.isEmpty()
-                                ? QStringLiteral("Журнал событий пуст.")
-                                : QStringLiteral("Загружено записей: %1. Автообновление включено.")
+                                ? QObject::tr("The event log is empty.")
+                                : QObject::tr("Entries loaded: %1. Auto-refresh is on.")
                                       .arg(pageEvents_.size());
     setStatus(message);
 }
@@ -1428,7 +1183,7 @@ void EventsView::renderEvents()
 
     categoryFilter_->blockSignals(true);
     categoryFilter_->clear();
-    categoryFilter_->addItem(QStringLiteral("Все категории"), QString());
+    categoryFilter_->addItem(QObject::tr("All categories"), QString());
     QStringList sortedCategories = categories.values();
     std::sort(sortedCategories.begin(), sortedCategories.end(),
               [](const QString& left, const QString& right)
@@ -1525,7 +1280,7 @@ void EventsView::applyFilters()
     eventsTree_->sortItems(0, Qt::DescendingOrder);
 
     countLabel_->setText(
-        QStringLiteral("Показано %1 из %2 на этой странице")
+        QObject::tr("Shown %1 of %2 on this page")
             .arg(displayedEvents_.size())
             .arg(pageEvents_.size()));
 
@@ -1533,8 +1288,8 @@ void EventsView::applyFilters()
     {
         detailsText_->setPlainText(
             pageEvents_.isEmpty()
-                ? QStringLiteral("Для выбранного периода записей пока нет.")
-                : QStringLiteral("По заданным фильтрам события не найдены."));
+                ? QObject::tr("There are no entries for the selected period yet.")
+                : QObject::tr("No events match the filters."));
     }
     else
     {
@@ -1549,7 +1304,7 @@ void EventsView::onSelectionChanged()
     if (selected.isEmpty())
     {
         detailsText_->setPlainText(
-            QStringLiteral("Выберите событие в таблице, чтобы увидеть подробную информацию."));
+            QObject::tr("Select an event in the table to see its details."));
         return;
     }
 
@@ -1579,15 +1334,15 @@ void EventsView::exportCsv()
 {
     if (displayedEvents_.isEmpty())
     {
-        setStatus(QStringLiteral("Нет записей для экспорта."), true);
+        setStatus(QObject::tr("There are no entries to export."), true);
         return;
     }
 
     const QString path = QFileDialog::getSaveFileName(
         this,
-        QStringLiteral("Экспорт журнала событий"),
+        QObject::tr("Export the event log"),
         QStringLiteral("serverguard-events.csv"),
-        QStringLiteral("CSV-файлы (*.csv)") );
+        QObject::tr("CSV files (*.csv)") );
 
     if (path.isEmpty())
         return;
@@ -1595,7 +1350,7 @@ void EventsView::exportCsv()
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
     {
-        setStatus(QStringLiteral("Не удалось создать CSV-файл: %1").arg(file.errorString()), true);
+        setStatus(QObject::tr("Could not create the CSV file: %1").arg(file.errorString()), true);
         return;
     }
 
@@ -1603,15 +1358,15 @@ void EventsView::exportCsv()
     csv.append("\xEF\xBB\xBF");
 
     const QStringList headers = {
-        QStringLiteral("Время"),
-        QStringLiteral("Уровень"),
-        QStringLiteral("Категория"),
-        QStringLiteral("Действие"),
-        QStringLiteral("Пользователь"),
-        QStringLiteral("IP-адрес"),
-        QStringLiteral("Результат"),
-        QStringLiteral("Описание"),
-        QStringLiteral("Дополнительные данные")
+        QObject::tr("Time"),
+        QObject::tr("Level"),
+        QObject::tr("Category"),
+        QObject::tr("Action"),
+        QObject::tr("User"),
+        QObject::tr("IP address"),
+        QObject::tr("Result"),
+        QObject::tr("Description"),
+        QObject::tr("Additional data")
     };
 
     QStringList headerCells;
@@ -1650,11 +1405,11 @@ void EventsView::exportCsv()
 
     if (written != csv.size())
     {
-        setStatus(QStringLiteral("CSV-файл записан не полностью."), true);
+        setStatus(QObject::tr("The CSV file was not written completely."), true);
         return;
     }
 
-    setStatus(QStringLiteral("Экспортировано записей: %1.").arg(displayedEvents_.size()));
+    setStatus(QObject::tr("Entries exported: %1.").arg(displayedEvents_.size()));
 }
 
 void EventsView::previousPage()
@@ -1678,7 +1433,7 @@ void EventsView::nextPage()
 void EventsView::updatePagination()
 {
     pageLabel_->setText(
-        QStringLiteral("Страница %1 из %2").arg(currentPage_).arg(totalPages_));
+        QObject::tr("Page %1 of %2").arg(currentPage_).arg(totalPages_));
     previousButton_->setEnabled(currentPage_ > 1 && !isLoading_);
     nextButton_->setEnabled(currentPage_ < totalPages_ && !isLoading_);
 }

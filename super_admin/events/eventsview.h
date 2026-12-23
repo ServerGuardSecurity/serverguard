@@ -1,10 +1,9 @@
 #ifndef EVENTSVIEW_H
 #define EVENTSVIEW_H
 
-#include <QByteArray>
+#include "common/apiclient.h"
+
 #include <QJsonObject>
-#include <QNetworkAccessManager>
-#include <QPointer>
 #include <QString>
 #include <QVector>
 #include <QWidget>
@@ -15,7 +14,6 @@ class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
 class QTreeWidget;
-class QNetworkReply;
 class QTimer;
 
 class EventsView : public QWidget
@@ -25,8 +23,7 @@ class EventsView : public QWidget
 public:
     explicit EventsView(
         const QString& apiBaseUrl,
-        const QString& token,
-        const QString& trustedCertificateFingerprint,
+        const QString& trustedFingerprints,
         QWidget* parent = nullptr);
 
     ~EventsView() override;
@@ -38,8 +35,7 @@ private:
     void buildUi();
     void applyStyle();
     void loadPage();
-    void handleReply(QNetworkReply* reply);
-    void parseReply(const QByteArray& body, int httpStatus);
+    void handleResponse(const ApiClient::Response& response);
     void renderEvents();
     void applyFilters();
     void onSelectionChanged();
@@ -49,12 +45,7 @@ private:
     void updatePagination();
     void setStatus(const QString& message, bool isError = false);
 
-    QString apiBaseUrl_;
-    QString token_;
-    QString trustedCertificateFingerprint_;
-
-    QNetworkAccessManager* network_ = nullptr;
-    QPointer<QNetworkReply> activeReply_;
+    ApiClient* api_ = nullptr;
     QTimer* autoRefreshTimer_ = nullptr;
 
     QLineEdit* searchEdit_ = nullptr;
@@ -83,6 +74,7 @@ private:
     int totalPages_ = 1;
 
     bool isLoading_ = false;
+    bool stopped_ = false;
 };
 
 #endif // EVENTSVIEW_H

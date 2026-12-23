@@ -3,6 +3,7 @@
 #include <QMouseEvent>
 #include <QEnterEvent>
 #include <QLabel>
+#include <QObject>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QColor>
@@ -42,25 +43,25 @@ ServerCardWidget::ServerCardWidget(const QJsonObject& serverData,
     if (m_style == CardStyle::Central) {
         setStyleSheet(R"(
             ServerCardWidget {
-                background: #182334;
-                border: 2px solid #35D0BA;
+                background: #FFFFFF;
+                border: 2px solid #D66C35;
                 border-radius: 10px;
             }
             ServerCardWidget:hover {
-                background: #1D2D44;
-                border-color: #49D2B5;
+                background: #FAF9F5;
+                border-color: #B95728;
             }
         )");
     } else {
         setStyleSheet(R"(
             ServerCardWidget {
-                background: #182334;
-                border: 1px solid #2B3B52;
+                background: #FFFFFF;
+                border: 1px solid #E2E0D8;
                 border-radius: 10px;
             }
             ServerCardWidget:hover {
-                background: #1D2D44;
-                border-color: #3A5B7A;
+                background: #FAF9F5;
+                border-color: #BDB9AC;
             }
         )");
     }
@@ -77,7 +78,7 @@ void ServerCardWidget::setupUi()
     topLayout->setSpacing(8);
 
     m_nameLabel = new QLabel(m_serverName, this);
-    m_nameLabel->setStyleSheet("color: #FFFFFF; font-size: 15px; font-weight: 600;");
+    m_nameLabel->setStyleSheet("color: #20211E; font-size: 15px; font-weight: 600;");
     topLayout->addWidget(m_nameLabel, 1);
 
     m_statusLabel = new QLabel(formatStatus(m_status), this);
@@ -87,7 +88,7 @@ void ServerCardWidget::setupUi()
         QString("color: %1; font-size: 12px; font-weight: 500; padding: 2px 8px; "
                 "border-radius: 10px; background: %2;")
             .arg(statusColor(m_status).name())
-            .arg(statusColor(m_status).lighter(150).name())
+            .arg(QStringLiteral("#F1F0EA"))
         );
     topLayout->addWidget(m_statusLabel);
 
@@ -96,8 +97,8 @@ void ServerCardWidget::setupUi()
         m_centralBadge->setAlignment(Qt::AlignCenter);
         m_centralBadge->setMinimumWidth(70);
         m_centralBadge->setStyleSheet(
-            "color: #111827; font-size: 10px; font-weight: 700; "
-            "padding: 2px 6px; border-radius: 8px; background: #35D0BA;"
+            "color: #FFFFFF; font-size: 10px; font-weight: 700; "
+            "padding: 2px 6px; border-radius: 8px; background: #D66C35;"
             );
         topLayout->addWidget(m_centralBadge);
     }
@@ -106,14 +107,14 @@ void ServerCardWidget::setupUi()
 
     // Hostname
     m_hostnameLabel = new QLabel(m_hostname, this);
-    m_hostnameLabel->setStyleSheet("color: #9FB0C5; font-size: 12px;");
+    m_hostnameLabel->setStyleSheet("color: #69675F; font-size: 12px;");
     mainLayout->addWidget(m_hostnameLabel);
 
     // IP address
     QString displayIp = !m_managementIp.isEmpty() ? m_managementIp : m_publicIp;
     if (displayIp.isEmpty()) displayIp = "—";
     m_ipLabel = new QLabel(displayIp, this);
-    m_ipLabel->setStyleSheet("color: #718096; font-size: 12px; font-family: monospace;");
+    m_ipLabel->setStyleSheet("color: #69675F; font-size: 12px; font-family: monospace;");
     mainLayout->addWidget(m_ipLabel);
 
     // Location hierarchy: Data Center > Network > Group
@@ -122,35 +123,35 @@ void ServerCardWidget::setupUi()
                                .arg(m_networkName.isEmpty() ? "—" : m_networkName)
                                .arg(m_groupName.isEmpty() ? "—" : m_groupName);
     m_locationLabel = new QLabel(locationText, this);
-    m_locationLabel->setStyleSheet("color: #7DB7FF; font-size: 11px;");
+    m_locationLabel->setStyleSheet("color: #B95728; font-size: 11px;");
     m_locationLabel->setWordWrap(true);
     mainLayout->addWidget(m_locationLabel);
 
     // Agent version (bottom right)
-    m_agentLabel = new QLabel(QString("Agent %1").arg(m_agentVersion), this);
+    m_agentLabel = new QLabel(QObject::tr("Agent %1").arg(m_agentVersion), this);
     m_agentLabel->setAlignment(Qt::AlignRight | Qt::AlignBottom);
-    m_agentLabel->setStyleSheet("color: #5A6B7D; font-size: 10px;");
+    m_agentLabel->setStyleSheet("color: #77766E; font-size: 10px;");
     mainLayout->addWidget(m_agentLabel);
 }
 
 QString ServerCardWidget::formatStatus(const QString& status) const
 {
     QString s = status.trimmed().toLower();
-    if (s == "online") return "● ONLINE";
-    if (s == "pending") return "○ PENDING";
-    if (s == "offline") return "○ OFFLINE";
-    if (s == "decommissioned") return "✕ DECOM";
+    if (s == "online") return QObject::tr("● ONLINE");
+    if (s == "pending") return QObject::tr("○ PENDING");
+    if (s == "offline") return QObject::tr("○ OFFLINE");
+    if (s == "decommissioned") return QObject::tr("✕ DECOM");
     return "? " + status.toUpper();
 }
 
 QColor ServerCardWidget::statusColor(const QString& status) const
 {
     QString s = status.trimmed().toLower();
-    if (s == "online") return QColor("#49D2B5");
-    if (s == "pending") return QColor("#F0B35A");
-    if (s == "offline") return QColor("#E06C75");
-    if (s == "decommissioned") return QColor("#718096");
-    return QColor("#A9B8CC");
+    if (s == "online") return QColor("#237A4A");
+    if (s == "pending") return QColor("#9A6A22");
+    if (s == "offline") return QColor("#B64236");
+    if (s == "decommissioned") return QColor("#69675F");
+    return QColor("#69675F");
 }
 
 void ServerCardWidget::mousePressEvent(QMouseEvent *event)

@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
 """
 ServerGuard Central - PostgreSQL Database Setup
 
 Installer module version: 1.0.1
-Database schema baseline: 1.4.0
+Database schema baseline: 1.7.0
 Target: Ubuntu 22.04+ / PostgreSQL 14+
 
 This is a fresh-install installer, not a database migration runner.
@@ -14,11 +13,10 @@ Responsibilities:
     1. Verify PostgreSQL installation, service and version.
     2. Create the ServerGuard application role when absent.
     3. Create the database when absent.
-    4. Ensure the application role owns the database and public schema.
-    5. Execute schema.sql as serverguard_app, so created objects have
-       the application role as their owner.
-    6. Configure default privileges for future objects created by
-       serverguard_app.
+    4. Execute schema.sql as postgres. It creates the roles that own the
+       schema (serverguard_owner) and the audit log (serverguard_audit).
+    5. Check that the application role owns nothing.
+    6. Give the application role no rights beyond those in schema.sql.
     7. Verify the complete baseline schema and application connection.
     8. Save database connection settings securely after success.
 
@@ -27,8 +25,9 @@ Safety:
     - Never drops a database, table, schema or PostgreSQL role.
     - Never silently changes an existing role password.
     - An explicit SERVERGUARD_DB_PASSWORD intentionally changes it.
-    - Refuses to apply the baseline to a non-empty existing database.
-    - Use --verify for an existing installation.
+    - Never applies the baseline to a non-empty existing database.
+    - Can be repeated: a complete database is only verified, and an
+      installation interrupted before the schema existed is continued.
     - Existing installations must be upgraded with separate migrations.
     - SQL execution stops on the first error.
 
@@ -58,10 +57,11 @@ from pathlib import Path
 
 MODULE_NAME = "SERVERGUARD POSTGRESQL DATABASE SETUP"
 MODULE_VERSION = "1.0.1"
-EXPECTED_SCHEMA_VERSION = "1.4.0"
+EXPECTED_SCHEMA_VERSION = "1.7.0"
 
 DATABASE_NAME = "serverguard_central"
 DATABASE_USER = "serverguard_app"
+DATABASE_OWNER = "serverguard_owner"
 
 DATABASE_HOST = "127.0.0.1"
 DATABASE_PORT = 5432
@@ -111,6 +111,23 @@ REQUIRED_TABLES = {
     "system_settings",
     "admin_invitations",
     "admin_access_grants",
+    "notifications",
+    "notification_events",
+    "notification_servers",
+    "notification_recipients",
+    "notification_deliveries",
+    "notification_preferences",
+    "idempotency_keys",
+    "operation_policies",
+    "protected_settings",
+    "retention_policies",
+    "security_keys",
+    "security_key_models",
+    "security_assertions",
+    "security_challenges",
+    "protected_operations",
+    "operation_approvals",
+    "operation_history",
 }
 
 
@@ -128,6 +145,7 @@ logger = logging.getLogger("serverguard.postgresql.database")
 # ============================================================================
 # GENERAL HELPERS
 # ============================================================================
+
 
 def log_header():
     logger.info("=" * 72)
@@ -165,9 +183,7 @@ def run_command(
 
     if check and result.returncode != 0:
         error = result.stderr.strip() if result.stderr else ""
-        raise RuntimeError(
-            "Command failed: {}\n{}".format(" ".join(command), error)
-        )
+        raise RuntimeError("Command failed: {}\n{}".format(" ".join(command), error))
 
     return result
 
@@ -186,6 +202,7 @@ def sql_literal(value):
 # POSTGRESQL COMMAND EXECUTION
 # ============================================================================
 
+
 def run_as_postgres(arguments, input_text=None, check=True):
     command = [
         "runuser",
@@ -202,11 +219,15 @@ def run_as_postgres(arguments, input_text=None, check=True):
 
 
 def postgres_query(sql, database="postgres"):
-    result = run_as_postgres([
-        "-d", database,
-        "-At",
-        "-c", sql,
-    ])
+    result = run_as_postgres(
+        [
+            "-d",
+            database,
+            "-At",
+            "-c",
+            sql,
+        ]
+    )
     return result.stdout.strip()
 
 
@@ -222,11 +243,16 @@ def run_as_application(arguments, password, check=True):
     command = [
         "psql",
         "-X",
-        "-h", DATABASE_HOST,
-        "-p", str(DATABASE_PORT),
-        "-U", DATABASE_USER,
-        "-d", DATABASE_NAME,
-        "-v", "ON_ERROR_STOP=1",
+        "-h",
+        DATABASE_HOST,
+        "-p",
+        str(DATABASE_PORT),
+        "-U",
+        DATABASE_USER,
+        "-d",
+        DATABASE_NAME,
+        "-v",
+        "ON_ERROR_STOP=1",
     ]
     command.extend(arguments)
 
@@ -235,19 +261,14 @@ def run_as_application(arguments, password, check=True):
             command,
             env=environment,
             text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             check=False,
         )
     finally:
         environment.pop("PGPASSWORD", None)
 
     if check and result.returncode != 0:
-        raise RuntimeError(
-            "Application-role PostgreSQL command failed:\n{}".format(
-                result.stderr.strip()
-            )
-        )
+        raise RuntimeError(f"Application-role PostgreSQL command failed:\n{result.stderr.strip()}")
     return result
 
 
@@ -255,11 +276,12 @@ def run_as_application(arguments, password, check=True):
 # POSTGRESQL VALIDATION
 # ============================================================================
 
+
 def check_dependencies():
     logger.info("Checking required system utilities...")
     for command in ("psql", "runuser", "runuser", "systemctl"):
         if not command_exists(command):
-            raise RuntimeError("Required command not found: {}".format(command))
+            raise RuntimeError(f"Required command not found: {command}")
     logger.info("[OK] Required utilities are available.")
 
 
@@ -285,23 +307,23 @@ def check_postgresql_service():
 
 def check_postgresql_version():
     logger.info("Checking PostgreSQL version...")
-    result = run_as_postgres([
-        "-d", "postgres",
-        "-Atc", "SHOW server_version_num;",
-    ])
+    result = run_as_postgres(
+        [
+            "-d",
+            "postgres",
+            "-Atc",
+            "SHOW server_version_num;",
+        ]
+    )
 
     try:
         version_number = int(result.stdout.strip())
     except (ValueError, AttributeError):
-        raise RuntimeError("Unable to determine PostgreSQL server version.")
+        raise RuntimeError("Unable to determine PostgreSQL server version.") from None
 
     major_version = version_number // 10000
     if major_version < 14:
-        raise RuntimeError(
-            "PostgreSQL 14 or newer is required. Detected: {}".format(
-                major_version
-            )
-        )
+        raise RuntimeError(f"PostgreSQL 14 or newer is required. Detected: {major_version}")
 
     logger.info("[OK] PostgreSQL major version: %s", major_version)
 
@@ -310,10 +332,10 @@ def check_postgresql_version():
 # ROLE AND PASSWORD
 # ============================================================================
 
+
 def role_exists():
     result = postgres_query(
-        "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = "
-        + sql_literal(DATABASE_USER) + ");"
+        "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = " + sql_literal(DATABASE_USER) + ");"
     )
     return result == "t"
 
@@ -325,19 +347,16 @@ def generate_database_password():
 
 def create_database_role(password):
     logger.info("Creating PostgreSQL application role...")
-    role_sql = """
-    CREATE ROLE {role}
+    role_sql = f"""
+    CREATE ROLE {sql_identifier(DATABASE_USER)}
         LOGIN
-        PASSWORD {password}
+        PASSWORD {sql_literal(password)}
         NOSUPERUSER
         NOCREATEDB
         NOCREATEROLE
         NOREPLICATION
         NOBYPASSRLS;
-    """.format(
-        role=sql_identifier(DATABASE_USER),
-        password=sql_literal(password),
-    )
+    """
     run_as_postgres(["-d", "postgres"], input_text=role_sql)
     logger.info("[OK] PostgreSQL application role created.")
 
@@ -348,9 +367,7 @@ def read_existing_password():
     Supports both SERVERGUARD_DB_PASSWORD and legacy DB_PASSWORD.
     """
     if not CONFIG_FILE.is_file():
-        raise RuntimeError(
-            "Database configuration file is missing: {}".format(CONFIG_FILE)
-        )
+        raise RuntimeError(f"Database configuration file is missing: {CONFIG_FILE}")
 
     config = {}
     for raw_line in CONFIG_FILE.read_text(encoding="utf-8").splitlines():
@@ -360,15 +377,9 @@ def read_existing_password():
         key, value = line.split("=", 1)
         config[key.strip()] = value.strip()
 
-    password = (
-        config.get("SERVERGUARD_DB_PASSWORD")
-        or config.get("DB_PASSWORD")
-    )
+    password = config.get("SERVERGUARD_DB_PASSWORD") or config.get("DB_PASSWORD")
     if not password:
-        raise RuntimeError(
-            "No DB_PASSWORD or SERVERGUARD_DB_PASSWORD was found in "
-            "database.env."
-        )
+        raise RuntimeError("No DB_PASSWORD or SERVERGUARD_DB_PASSWORD was found in database.env.")
     return password
 
 
@@ -387,22 +398,16 @@ def prepare_database_password():
 
     if supplied_password:
         if len(supplied_password) < 24:
-            raise RuntimeError(
-                "SERVERGUARD_DB_PASSWORD must contain at least 24 characters."
-            )
+            raise RuntimeError("SERVERGUARD_DB_PASSWORD must contain at least 24 characters.")
 
         if role_exists():
             logger.warning(
-                "Explicit SERVERGUARD_DB_PASSWORD supplied: changing "
-                "the password of the existing PostgreSQL role."
+                "Explicit SERVERGUARD_DB_PASSWORD supplied: changing the password of the existing PostgreSQL role."
             )
             run_as_postgres(
                 ["-d", "postgres"],
                 input_text=(
-                    "ALTER ROLE {} WITH PASSWORD {};\n".format(
-                        sql_identifier(DATABASE_USER),
-                        sql_literal(supplied_password),
-                    )
+                    f"ALTER ROLE {sql_identifier(DATABASE_USER)} WITH PASSWORD {sql_literal(supplied_password)};\n"
                 ),
             )
         else:
@@ -411,6 +416,19 @@ def prepare_database_password():
         return supplied_password
 
     if role_exists():
+        if not CONFIG_FILE.is_file() and not database_has_tables():
+            # An earlier installation stopped before the schema was created,
+            # so this password was never saved or used anywhere.
+            logger.warning(
+                "Continuing an interrupted installation: setting a new password for the unused application role."
+            )
+            password = generate_database_password()
+            run_as_postgres(
+                ["-d", "postgres"],
+                input_text=f"ALTER ROLE {sql_identifier(DATABASE_USER)} WITH PASSWORD {sql_literal(password)};\n",
+            )
+            return password
+
         if not CONFIG_FILE.is_file():
             raise RuntimeError(
                 "The PostgreSQL role already exists but database.env is "
@@ -428,10 +446,10 @@ def prepare_database_password():
 # DATABASE CREATION AND OWNERSHIP
 # ============================================================================
 
+
 def database_exists():
     result = postgres_query(
-        "SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = "
-        + sql_literal(DATABASE_NAME) + ");"
+        "SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = " + sql_literal(DATABASE_NAME) + ");"
     )
     return result == "t"
 
@@ -443,40 +461,21 @@ def create_database():
         logger.info("[OK] Database already exists.")
         return False
 
-    database_sql = """
-    CREATE DATABASE {database}
-        OWNER {owner}
+    database_sql = f"""
+    CREATE DATABASE {sql_identifier(DATABASE_NAME)}
         ENCODING 'UTF8'
         TEMPLATE template0;
-    """.format(
-        database=sql_identifier(DATABASE_NAME),
-        owner=sql_identifier(DATABASE_USER),
-    )
+    """
     run_as_postgres(["-d", "postgres"], input_text=database_sql)
     logger.info("[OK] Database created.")
     return True
 
 
-def configure_database_permissions():
-    logger.info("Configuring database ownership and permissions...")
-
-    database_sql = """
-    ALTER DATABASE {database} OWNER TO {owner};
-    GRANT CONNECT, TEMPORARY ON DATABASE {database} TO {owner};
-    ALTER DATABASE {database} SET timezone TO 'UTC';
-    """.format(
-        database=sql_identifier(DATABASE_NAME),
-        owner=sql_identifier(DATABASE_USER),
+def configure_database():
+    run_as_postgres(
+        ["-d", "postgres"],
+        input_text=f"ALTER DATABASE {sql_identifier(DATABASE_NAME)} SET timezone TO 'UTC';",
     )
-    run_as_postgres(["-d", "postgres"], input_text=database_sql)
-
-    schema_sql = """
-    ALTER SCHEMA public OWNER TO {owner};
-    GRANT USAGE, CREATE ON SCHEMA public TO {owner};
-    """.format(owner=sql_identifier(DATABASE_USER))
-    run_as_postgres(["-d", DATABASE_NAME], input_text=schema_sql)
-
-    logger.info("[OK] Database and public schema ownership configured.")
 
 
 def public_table_count():
@@ -491,6 +490,10 @@ def public_table_count():
     return int(result)
 
 
+def database_has_tables():
+    return database_exists() and public_table_count() > 0
+
+
 def refuse_nonempty_database_for_fresh_install():
     """
     Baseline SQL is only for an empty database. Never replay it on an
@@ -500,10 +503,10 @@ def refuse_nonempty_database_for_fresh_install():
     if count:
         raise RuntimeError(
             "Refusing to apply the initial-install schema to a database "
-            "that already contains {} public tables. No tables or data "
+            f"that already contains {count} public tables. No tables or data "
             "were deleted. Run this module with --verify for an existing "
-            "1.4.0 installation, or use the separate migration mechanism "
-            "for an older installation.".format(count)
+            "1.7.0 installation, or use the separate migration mechanism "
+            "for an older installation."
         )
 
 
@@ -511,28 +514,23 @@ def refuse_nonempty_database_for_fresh_install():
 # DATABASE CONFIGURATION FILE
 # ============================================================================
 
+
 def save_database_configuration(password):
     logger.info("Saving database configuration...")
 
     CONFIG_DIRECTORY.mkdir(parents=True, exist_ok=True)
     os.chmod(CONFIG_DIRECTORY, 0o750)
 
-    config_content = """# ServerGuard Central PostgreSQL configuration
+    config_content = f"""# ServerGuard Central PostgreSQL configuration
 # Generated by 04_postgresql_database.py
 
-SERVERGUARD_DB_HOST={host}
-SERVERGUARD_DB_PORT={port}
-SERVERGUARD_DB_NAME={database}
-SERVERGUARD_DB_USER={user}
+SERVERGUARD_DB_HOST={DATABASE_HOST}
+SERVERGUARD_DB_PORT={DATABASE_PORT}
+SERVERGUARD_DB_NAME={DATABASE_NAME}
+SERVERGUARD_DB_USER={DATABASE_USER}
 SERVERGUARD_DB_PASSWORD={password}
 SERVERGUARD_DB_SSLMODE=disable
-""".format(
-        host=DATABASE_HOST,
-        port=DATABASE_PORT,
-        database=DATABASE_NAME,
-        user=DATABASE_USER,
-        password=password,
-    )
+"""
 
     fd, temporary_path = tempfile.mkstemp(
         prefix=".database.",
@@ -562,8 +560,7 @@ SERVERGUARD_DB_SSLMODE=disable
             )
         except KeyError:
             logger.warning(
-                "Group '%s' does not exist; configuration remains "
-                "accessible only to root.",
+                "Group '%s' does not exist; configuration remains accessible only to root.",
                 APPLICATION_GROUP,
             )
 
@@ -592,80 +589,52 @@ def _application_group_exists():
 # SQL SCHEMA INSTALLATION
 # ============================================================================
 
+
 def validate_sql_file():
     logger.info("Checking SQL schema file...")
 
     if not SQL_FILE.is_file():
-        raise RuntimeError("SQL schema file not found: {}".format(SQL_FILE))
+        raise RuntimeError(f"SQL schema file not found: {SQL_FILE}")
     if not os.access(SQL_FILE, os.R_OK):
-        raise RuntimeError("SQL schema file is not readable: {}".format(SQL_FILE))
+        raise RuntimeError(f"SQL schema file is not readable: {SQL_FILE}")
     if SQL_FILE.stat().st_size == 0:
         raise RuntimeError("SQL schema file is empty.")
 
     logger.info("[OK] SQL schema found: %s", SQL_FILE)
 
 
-def install_schema(password):
+def install_schema():
     logger.info("=" * 72)
-    logger.info("Installing ServerGuard schema as '%s'...", DATABASE_USER)
+    logger.info("Installing the ServerGuard schema...")
     logger.info("=" * 72)
 
     validate_sql_file()
 
-    # Objects created by schema.sql are owned by serverguard_app, not postgres.
-    run_as_application(
-        ["-f", str(SQL_FILE)],
-        password=password,
-    )
-    logger.info("[OK] SQL schema executed successfully.")
-
-
-def configure_schema_object_permissions():
-    """
-    Set default privileges for future objects created by serverguard_app.
-    The schema itself is installed as serverguard_app, so ownership is
-    consistent. This does not grant the application role superuser rights.
-    """
-    logger.info("Configuring application default object privileges...")
-
-    permissions_sql = """
-    ALTER DEFAULT PRIVILEGES
-        FOR ROLE {role}
-        IN SCHEMA public
-        GRANT ALL PRIVILEGES ON TABLES TO {role};
-
-    ALTER DEFAULT PRIVILEGES
-        FOR ROLE {role}
-        IN SCHEMA public
-        GRANT ALL PRIVILEGES ON SEQUENCES TO {role};
-    """.format(role=sql_identifier(DATABASE_USER))
-
+    # Through stdin: the postgres user may not be able to read the file.
+    # schema.sql itself decides who owns what and what the API may do.
     run_as_postgres(
         ["-d", DATABASE_NAME],
-        input_text=permissions_sql,
+        input_text=SQL_FILE.read_text(encoding="utf-8"),
     )
-    logger.info("[OK] Default object privileges configured.")
+    logger.info("[OK] SQL schema executed successfully.")
 
 
 # ============================================================================
 # DATABASE VERIFICATION
 # ============================================================================
 
+
 def verify_database_owner():
     owner = postgres_query(
-        """
+        f"""
         SELECT pg_get_userbyid(datdba)
         FROM pg_database
-        WHERE datname = {};
-        """.format(sql_literal(DATABASE_NAME))
+        WHERE datname = {sql_literal(DATABASE_NAME)};
+        """
     )
 
-    if owner != DATABASE_USER:
-        raise RuntimeError(
-            "Incorrect database owner. Expected '{}', got '{}'.".format(
-                DATABASE_USER, owner
-            )
-        )
+    if owner != DATABASE_OWNER:
+        raise RuntimeError(f"Incorrect database owner. Expected '{DATABASE_OWNER}', got '{owner}'.")
 
     logger.info("[OK] Database owner verified.")
 
@@ -680,43 +649,52 @@ def verify_public_schema_owner():
         database=DATABASE_NAME,
     )
 
-    if owner != DATABASE_USER:
-        raise RuntimeError(
-            "Incorrect public schema owner. Expected '{}', got '{}'.".format(
-                DATABASE_USER, owner
-            )
-        )
+    if owner != DATABASE_OWNER:
+        raise RuntimeError(f"Incorrect public schema owner. Expected '{DATABASE_OWNER}', got '{owner}'.")
 
     logger.info("[OK] Public schema owner verified.")
+
+
+def verify_application_owns_nothing():
+    result = postgres_query(
+        f"""
+        SELECT (SELECT COUNT(*) FROM pg_class WHERE relowner = r.oid)
+             + (SELECT COUNT(*) FROM pg_auth_members WHERE member = r.oid)
+             + (CASE WHEN r.rolsuper THEN 1 ELSE 0 END)
+        FROM pg_roles r WHERE r.rolname = {sql_literal(DATABASE_USER)};
+        """,
+        database=DATABASE_NAME,
+    )
+    if result != "0":
+        raise RuntimeError(f"Role '{DATABASE_USER}' must not own tables, be a superuser or belong to other roles.")
+
+    logger.info("[OK] The application role owns nothing.")
 
 
 def verify_required_tables():
     logger.info("Verifying required ServerGuard tables...")
 
-    result = run_as_postgres([
-        "-d", DATABASE_NAME,
-        "-At",
-        "-c",
-        """
+    result = run_as_postgres(
+        [
+            "-d",
+            DATABASE_NAME,
+            "-At",
+            "-c",
+            """
         SELECT tablename
         FROM pg_tables
         WHERE schemaname = 'public'
         ORDER BY tablename;
         """,
-    ])
+        ]
+    )
 
-    existing_tables = {
-        line.strip()
-        for line in result.stdout.splitlines()
-        if line.strip()
-    }
+    existing_tables = {line.strip() for line in result.stdout.splitlines() if line.strip()}
 
     missing_tables = sorted(REQUIRED_TABLES - existing_tables)
     if missing_tables:
         raise RuntimeError(
-            "Required database tables are missing:\n{}".format(
-                "\n".join("- " + table for table in missing_tables)
-            )
+            "Required database tables are missing:\n{}".format("\n".join("- " + table for table in missing_tables))
         )
 
     logger.info(
@@ -727,8 +705,7 @@ def verify_required_tables():
 
     if len(existing_tables) != len(REQUIRED_TABLES):
         logger.warning(
-            "The database contains %d public tables; the baseline "
-            "requires at least %d. Extra tables were not removed.",
+            "The database contains %d public tables; the baseline requires at least %d. Extra tables were not removed.",
             len(existing_tables),
             len(REQUIRED_TABLES),
         )
@@ -736,19 +713,16 @@ def verify_required_tables():
 
 def verify_schema_version():
     result = postgres_query(
-        """
+        f"""
         SELECT COUNT(*)
         FROM schema_versions
-        WHERE version = {};
-        """.format(sql_literal(EXPECTED_SCHEMA_VERSION)),
+        WHERE version = {sql_literal(EXPECTED_SCHEMA_VERSION)};
+        """,
         database=DATABASE_NAME,
     )
 
     if result != "1":
-        raise RuntimeError(
-            "Expected schema version {} was not registered exactly once."
-            .format(EXPECTED_SCHEMA_VERSION)
-        )
+        raise RuntimeError(f"Expected schema version {EXPECTED_SCHEMA_VERSION} was not registered exactly once.")
 
     logger.info(
         "[OK] Schema version %s verified.",
@@ -768,13 +742,9 @@ def verify_application_connection(password):
         password=password,
     )
 
-    expected = "{}|{}".format(DATABASE_NAME, DATABASE_USER)
+    expected = f"{DATABASE_NAME}|{DATABASE_USER}"
     if result.stdout.strip() != expected:
-        raise RuntimeError(
-            "Unexpected application connection result: {}".format(
-                result.stdout.strip()
-            )
-        )
+        raise RuntimeError(f"Unexpected application connection result: {result.stdout.strip()}")
 
     logger.info("[OK] Application role connected successfully.")
 
@@ -782,6 +752,7 @@ def verify_application_connection(password):
 def verify_installation(password):
     verify_database_owner()
     verify_public_schema_owner()
+    verify_application_owns_nothing()
     verify_required_tables()
     verify_schema_version()
     verify_application_connection(password)
@@ -790,6 +761,7 @@ def verify_installation(password):
 # ============================================================================
 # INSTALLATION
 # ============================================================================
+
 
 def install():
     log_header()
@@ -800,16 +772,23 @@ def install():
     check_postgresql_version()
     validate_sql_file()
 
+    # schema.sql is one transaction: tables exist only if all of it succeeded.
+    # A repeated installation therefore keeps the database and its data.
+    if database_has_tables() and CONFIG_FILE.is_file():
+        logger.info("The database is already installed. It is verified and left unchanged.")
+        verify_installation(read_existing_password())
+        logger.info("[OK] The existing database is complete.")
+        return
+
     password = prepare_database_password()
 
     create_database()
-    configure_database_permissions()
 
     # Never replay a baseline on a non-empty database.
     refuse_nonempty_database_for_fresh_install()
+    configure_database()
 
-    install_schema(password)
-    configure_schema_object_permissions()
+    install_schema()
 
     # Verify before writing the application configuration file.
     verify_installation(password)
@@ -831,6 +810,7 @@ def install():
 # VERIFICATION MODE
 # ============================================================================
 
+
 def verify():
     log_header()
 
@@ -840,17 +820,11 @@ def verify():
     check_postgresql_version()
 
     if not role_exists():
-        raise RuntimeError(
-            "PostgreSQL role '{}' does not exist.".format(DATABASE_USER)
-        )
+        raise RuntimeError(f"PostgreSQL role '{DATABASE_USER}' does not exist.")
     if not database_exists():
-        raise RuntimeError(
-            "Database '{}' does not exist.".format(DATABASE_NAME)
-        )
+        raise RuntimeError(f"Database '{DATABASE_NAME}' does not exist.")
     if not CONFIG_FILE.is_file():
-        raise RuntimeError(
-            "Database configuration file is missing: {}".format(CONFIG_FILE)
-        )
+        raise RuntimeError(f"Database configuration file is missing: {CONFIG_FILE}")
 
     password = read_existing_password()
     verify_installation(password)
@@ -863,6 +837,7 @@ def verify():
 # ============================================================================
 # DRY RUN
 # ============================================================================
+
 
 def dry_run():
     log_header()
@@ -885,10 +860,9 @@ def dry_run():
 # MAIN
 # ============================================================================
 
+
 def main():
-    parser = argparse.ArgumentParser(
-        description="ServerGuard Central PostgreSQL database installer."
-    )
+    parser = argparse.ArgumentParser(description="ServerGuard Central PostgreSQL database installer.")
 
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
@@ -917,7 +891,7 @@ def main():
         logger.error("Installation interrupted by user.")
         return 130
 
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - last resort of a command line program: report and exit
         logger.error("=" * 72)
         logger.error("SERVERGUARD DATABASE SETUP FAILED")
         logger.error("%s", error)

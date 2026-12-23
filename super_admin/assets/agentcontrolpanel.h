@@ -1,6 +1,8 @@
 #ifndef AGENTCONTROLPANEL_H
 #define AGENTCONTROLPANEL_H
 
+#include "common/apiclient.h"
+
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -10,8 +12,6 @@
 
 class QAbstractButton;
 class QLabel;
-class QNetworkAccessManager;
-class QNetworkReply;
 class QPushButton;
 class QSpinBox;
 class QTimer;
@@ -27,8 +27,7 @@ class AgentControlPanel : public QWidget
 public:
     AgentControlPanel(
         const QString& apiBaseUrl,
-        const QString& token,
-        const QString& trustedCertificateFingerprint,
+        const QString& trustedFingerprints,
         const QString& serverPublicId,
         QWidget *parent = nullptr);
 
@@ -53,18 +52,18 @@ private:
 
     void load();
     void sendChange(const QJsonObject& change);
-    void handleReply(QNetworkReply *reply, bool isChange);
+    void revoke();
+    void handleResponse(const ApiClient::Response& response, bool isChange);
     void onToggled(const QString& name, const QString& title, bool enabled);
 
-    QString m_url;
-    QString m_token;
-    QString m_fingerprint;
-
-    QNetworkAccessManager *m_network = nullptr;
+    QString m_path;
+    ApiClient *m_api = nullptr;
     QTimer *m_timer = nullptr;
-    QNetworkReply *m_loadReply = nullptr;
+    int m_change = 0;   // number of the last change
+    bool m_loading = false;
     bool m_sending = false;
     bool m_canChange = false;
+    bool m_canRevoke = false;
     bool m_intervalsEdited = false;
 
     QLabel *m_agentStatus = nullptr;
@@ -76,6 +75,7 @@ private:
     QSpinBox *m_securityInterval = nullptr;
     QPushButton *m_saveIntervals = nullptr;
     QPushButton *m_restart = nullptr;
+    QPushButton *m_revoke = nullptr;
 };
 
 #endif // AGENTCONTROLPANEL_H

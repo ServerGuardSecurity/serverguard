@@ -1,0 +1,19 @@
+# Development and test tools for the Python part (installer/).
+# Central's own packages are pinned in installer/fastapi/setup_https.py
+# (PYTHON_PACKAGES); tools/check_dependencies.py keeps both lists equal.
+
+# Central API: same versions as on Central
+fastapi==0.168.3
+uvicorn==0.58.0
+psycopg[binary]==3.3.10
+argon2-cffi==25.1.0
+pydantic==2.14.4
+fido2==2.3.0
+
+# Tests: TestClient needs httpx
+pytest==9.2.0
+httpx==0.29.0
+
+# Quality checks
+ruff==0.17.8
+mypy==2.5.0

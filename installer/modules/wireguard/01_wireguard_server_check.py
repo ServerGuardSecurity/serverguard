@@ -1,6 +1,4 @@
-
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
 """
 ServerGuard Installer
@@ -75,9 +73,7 @@ OPTIONAL_COMMANDS = (
     "wg-quick",
 )
 
-logger = logging.getLogger(
-    "serverguard.installer.wireguard.server_check"
-)
+logger = logging.getLogger("serverguard.installer.wireguard.server_check")
 
 
 # ============================================================
@@ -99,6 +95,7 @@ def reset_statistics():
 # ============================================================
 # LOGGING HELPERS
 # ============================================================
+
 
 def log_success(message, *args):
     STATISTICS["passed"] += 1
@@ -122,6 +119,7 @@ def log_info(message, *args):
 # ============================================================
 # COMMAND EXECUTION
 # ============================================================
+
 
 def execute_command(command, timeout=15):
     """
@@ -166,11 +164,10 @@ def execute_command(command, timeout=15):
 # ROOT CHECK
 # ============================================================
 
+
 def check_root():
     if os.geteuid() != 0:
-        log_error(
-            "Installer must be executed with root privileges."
-        )
+        log_error("Installer must be executed with root privileges.")
         return False
 
     log_success("Root privileges confirmed.")
@@ -180,6 +177,7 @@ def check_root():
 # ============================================================
 # OPERATING SYSTEM CHECK
 # ============================================================
+
 
 def read_os_release():
     """Read /etc/os-release."""
@@ -193,18 +191,13 @@ def read_os_release():
     information = {}
 
     try:
-        for line in release_file.read_text(
-            encoding="utf-8"
-        ).splitlines():
-
+        for line in release_file.read_text(encoding="utf-8").splitlines():
             if "=" not in line:
                 continue
 
             key, value = line.split("=", 1)
 
-            information[key.strip()] = (
-                value.strip().strip('"').strip("'")
-            )
+            information[key.strip()] = value.strip().strip('"').strip("'")
 
     except OSError as error:
         log_error(
@@ -239,9 +232,7 @@ def check_operating_system():
     log_info("Operating system: %s", description)
 
     if distribution != "ubuntu":
-        log_error(
-            "Unsupported operating system. Ubuntu is required."
-        )
+        log_error("Unsupported operating system. Ubuntu is required.")
         return False
 
     log_success(
@@ -255,6 +246,7 @@ def check_operating_system():
 # ============================================================
 # PYTHON CHECK
 # ============================================================
+
 
 def check_python_version():
     current_version = sys.version_info[:2]
@@ -281,11 +273,11 @@ def check_python_version():
 # SYSTEM COMMAND CHECK
 # ============================================================
 
+
 def check_required_commands():
     missing_commands = []
 
     for command in REQUIRED_COMMANDS:
-
         command_path = shutil.which(command)
 
         if command_path:
@@ -313,7 +305,6 @@ def check_required_commands():
 
 def check_optional_commands():
     for command in OPTIONAL_COMMANDS:
-
         command_path = shutil.which(command)
 
         if command_path:
@@ -324,8 +315,7 @@ def check_optional_commands():
             )
         else:
             log_info(
-                "%s is not installed. "
-                "This is acceptable before WireGuard setup.",
+                "%s is not installed. This is acceptable before WireGuard setup.",
                 command,
             )
 
@@ -336,10 +326,9 @@ def check_optional_commands():
 # NETWORK CHECK
 # ============================================================
 
+
 def check_default_route():
-    result = execute_command(
-        ["ip", "route", "show", "default"]
-    )
+    result = execute_command(["ip", "route", "show", "default"])
 
     if result is None:
         return False
@@ -351,11 +340,7 @@ def check_default_route():
         )
         return False
 
-    routes = [
-        line.strip()
-        for line in result.stdout.splitlines()
-        if line.strip()
-    ]
+    routes = [line.strip() for line in result.stdout.splitlines() if line.strip()]
 
     if not routes:
         log_error("Default network route was not found.")
@@ -369,9 +354,7 @@ def check_default_route():
 
 
 def check_network_interfaces():
-    result = execute_command(
-        ["ip", "-brief", "addr", "show"]
-    )
+    result = execute_command(["ip", "-brief", "addr", "show"])
 
     if result is None:
         return False
@@ -383,11 +366,7 @@ def check_network_interfaces():
         )
         return False
 
-    interfaces = [
-        line.strip()
-        for line in result.stdout.splitlines()
-        if line.strip()
-    ]
+    interfaces = [line.strip() for line in result.stdout.splitlines() if line.strip()]
 
     if not interfaces:
         log_error("No network interfaces were found.")
@@ -410,6 +389,7 @@ def check_network_interfaces():
 # WIREGUARD PACKAGE CHECK
 # ============================================================
 
+
 def check_wireguard_packages():
     packages = (
         "wireguard",
@@ -420,7 +400,6 @@ def check_wireguard_packages():
     missing = []
 
     for package in packages:
-
         result = execute_command(
             [
                 "dpkg-query",
@@ -430,11 +409,7 @@ def check_wireguard_packages():
             ]
         )
 
-        if (
-            result is not None
-            and result.returncode == 0
-            and result.stdout.strip() == "installed"
-        ):
+        if result is not None and result.returncode == 0 and result.stdout.strip() == "installed":
             installed.append(package)
             log_info("Package %s is installed.", package)
         else:
@@ -443,17 +418,13 @@ def check_wireguard_packages():
 
     if installed and missing:
         log_warning(
-            "Partial WireGuard package installation detected. "
-            "Installed: %s. Missing: %s.",
+            "Partial WireGuard package installation detected. Installed: %s. Missing: %s.",
             ", ".join(installed),
             ", ".join(missing),
         )
 
     elif not installed:
-        log_success(
-            "WireGuard is not installed. "
-            "This is acceptable before installation."
-        )
+        log_success("WireGuard is not installed. This is acceptable before installation.")
 
     else:
         log_success("WireGuard packages are installed.")
@@ -465,9 +436,9 @@ def check_wireguard_packages():
 # WIREGUARD CONFIGURATION CHECK
 # ============================================================
 
+
 def check_wireguard_configuration():
     if WIREGUARD_CONFIG_DIR.exists():
-
         if not WIREGUARD_CONFIG_DIR.is_dir():
             log_error(
                 "%s exists but is not a directory.",
@@ -481,32 +452,20 @@ def check_wireguard_configuration():
         )
 
     else:
-        log_info(
-            "WireGuard configuration directory does not exist."
-        )
+        log_info("WireGuard configuration directory does not exist.")
 
     if not WIREGUARD_CONFIG_FILE.exists():
-        log_success(
-            "wg0.conf does not exist. "
-            "No existing interface configuration will be overwritten."
-        )
+        log_success("wg0.conf does not exist. No existing interface configuration will be overwritten.")
         return True
 
     if not WIREGUARD_CONFIG_FILE.is_file():
-        log_error(
-            "wg0.conf exists but is not a regular file."
-        )
+        log_error("wg0.conf exists but is not a regular file.")
         return False
 
-    log_warning(
-        "Existing wg0.conf detected. "
-        "The next setup module must preserve and inspect it."
-    )
+    log_warning("Existing wg0.conf detected. The next setup module must preserve and inspect it.")
 
     try:
-        permissions = (
-            WIREGUARD_CONFIG_FILE.stat().st_mode & 0o777
-        )
+        permissions = WIREGUARD_CONFIG_FILE.stat().st_mode & 0o777
 
         log_info(
             "wg0.conf permissions: %04o",
@@ -514,14 +473,10 @@ def check_wireguard_configuration():
         )
 
         if permissions != 0o600:
-            log_warning(
-                "wg0.conf permissions are not 0600."
-            )
+            log_warning("wg0.conf permissions are not 0600.")
 
         else:
-            log_success(
-                "wg0.conf permissions are 0600."
-            )
+            log_success("wg0.conf permissions are 0600.")
 
     except OSError as error:
         log_error(
@@ -536,6 +491,7 @@ def check_wireguard_configuration():
 # ============================================================
 # WIREGUARD INTERFACE CHECK
 # ============================================================
+
 
 def check_wireguard_interface():
     result = execute_command(
@@ -552,10 +508,8 @@ def check_wireguard_interface():
         return False
 
     if result.returncode == 0:
-
         log_warning(
-            "Interface %s already exists. "
-            "Inspect it before creating or modifying it.",
+            "Interface %s already exists. Inspect it before creating or modifying it.",
             WIREGUARD_INTERFACE,
         )
 
@@ -570,13 +524,8 @@ def check_wireguard_interface():
             ]
         )
 
-        if (
-            address_result is None
-            or address_result.returncode != 0
-        ):
-            log_warning(
-                "Could not retrieve interface address details."
-            )
+        if address_result is None or address_result.returncode != 0:
+            log_warning("Could not retrieve interface address details.")
         else:
             log_info(
                 "Interface details: %s",
@@ -587,8 +536,7 @@ def check_wireguard_interface():
 
     if "does not exist" in result.stderr.lower():
         log_success(
-            "Interface %s does not exist. "
-            "This is expected before setup.",
+            "Interface %s does not exist. This is expected before setup.",
             WIREGUARD_INTERFACE,
         )
         return True
@@ -604,6 +552,7 @@ def check_wireguard_interface():
 # ============================================================
 # WIREGUARD SERVICE CHECK
 # ============================================================
+
 
 def check_wireguard_service():
     active_result = execute_command(
@@ -634,9 +583,7 @@ def check_wireguard_service():
             active_state,
         )
     else:
-        log_success(
-            "WireGuard service is not active before setup."
-        )
+        log_success("WireGuard service is not active before setup.")
 
     if enabled_result.returncode == 0:
         log_info(
@@ -644,9 +591,7 @@ def check_wireguard_service():
             enabled_state,
         )
     else:
-        log_info(
-            "WireGuard service is not enabled for autostart."
-        )
+        log_info("WireGuard service is not enabled for autostart.")
 
     return True
 
@@ -654,6 +599,7 @@ def check_wireguard_service():
 # ============================================================
 # UDP PORT CHECK
 # ============================================================
+
 
 def check_wireguard_port():
     result = execute_command(
@@ -677,7 +623,6 @@ def check_wireguard_port():
     matching_lines = []
 
     for line in result.stdout.splitlines():
-
         fields = line.split()
 
         if len(fields) < 5:
@@ -691,9 +636,7 @@ def check_wireguard_port():
         # [::]:51820
         # [::ffff:0.0.0.0]:51820
 
-        if local_address.endswith(
-            ":" + str(WIREGUARD_PORT)
-        ):
+        if local_address.endswith(":" + str(WIREGUARD_PORT)):
             matching_lines.append(line.strip())
 
     if not matching_lines:
@@ -711,10 +654,7 @@ def check_wireguard_port():
         ]
     )
 
-    wireguard_active = (
-        service_result is not None
-        and service_result.returncode == 0
-    )
+    wireguard_active = service_result is not None and service_result.returncode == 0
 
     for line in matching_lines:
         log_info(
@@ -725,8 +665,7 @@ def check_wireguard_port():
 
     if wireguard_active:
         log_warning(
-            "UDP port %s is already used by an active "
-            "WireGuard service.",
+            "UDP port %s is already used by an active WireGuard service.",
             WIREGUARD_PORT,
         )
         return True
@@ -742,6 +681,7 @@ def check_wireguard_port():
 # ============================================================
 # MAIN MODULE
 # ============================================================
+
 
 def run(options=None):
     """
@@ -784,7 +724,6 @@ def run(options=None):
     failed_checks = []
 
     for check_name, check_function in checks:
-
         logger.info("-" * 64)
         logger.info("CHECK: %s", check_name)
 
@@ -821,7 +760,6 @@ def run(options=None):
     )
 
     if failed_checks:
-
         log_error("Server environment check FAILED.")
 
         for check_name in failed_checks:
@@ -830,20 +768,14 @@ def run(options=None):
                 check_name,
             )
 
-        log_error(
-            "Resolve blocking issues before continuing."
-        )
+        log_error("Resolve blocking issues before continuing.")
 
         logger.info("=" * 64)
         return False
 
-    log_success(
-        "Server environment check completed successfully."
-    )
+    log_success("Server environment check completed successfully.")
 
-    log_info(
-        "Server is ready for the next WireGuard setup stage."
-    )
+    log_info("Server is ready for the next WireGuard setup stage.")
 
     logger.info("=" * 64)
 
@@ -855,7 +787,6 @@ def run(options=None):
 # ============================================================
 
 if __name__ == "__main__":
-
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(message)s",

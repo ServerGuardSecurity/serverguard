@@ -1,6 +1,4 @@
-
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
 """
 ServerGuard Central - PostgreSQL Service Setup
@@ -58,6 +56,7 @@ EXIT_ERROR = 1
 # LOGGING
 # ============================================================
 
+
 def setup_logging():
     logging.basicConfig(
         level=logging.INFO,
@@ -78,6 +77,7 @@ logger = setup_logging()
 # SYSTEM CHECKS
 # ============================================================
 
+
 def get_os_information():
     information = {}
 
@@ -87,18 +87,13 @@ def get_os_information():
         return information
 
     try:
-        for line in os_release.read_text(
-            encoding="utf-8"
-        ).splitlines():
-
+        for line in os_release.read_text(encoding="utf-8").splitlines():
             if "=" not in line:
                 continue
 
             key, value = line.split("=", 1)
 
-            information[key.strip()] = (
-                value.strip().strip('"').strip("'")
-            )
+            information[key.strip()] = value.strip().strip('"').strip("'")
 
     except OSError as error:
         logger.error(
@@ -123,9 +118,7 @@ def check_ubuntu():
             distribution or platform.system(),
         )
 
-        logger.error(
-            "This module supports Ubuntu only."
-        )
+        logger.error("This module supports Ubuntu only.")
 
         return False
 
@@ -139,13 +132,9 @@ def check_ubuntu():
 
 def check_root():
     if os.geteuid() != 0:
-        logger.error(
-            "Root privileges are required."
-        )
+        logger.error("Root privileges are required.")
 
-        logger.error(
-            "Run this module using sudo or root."
-        )
+        logger.error("Run this module using sudo or root.")
 
         return False
 
@@ -168,6 +157,7 @@ def check_systemctl():
 # COMMAND EXECUTION
 # ============================================================
 
+
 def run_command(command, description):
     logger.info("%s", description)
 
@@ -185,11 +175,7 @@ def run_command(command, description):
             timeout=60,
         )
 
-        output = (
-            result.stdout.strip()
-            if result.stdout.strip()
-            else result.stderr.strip()
-        )
+        output = result.stdout.strip() if result.stdout.strip() else result.stderr.strip()
 
         if output:
             for line in output.splitlines():
@@ -203,16 +189,12 @@ def run_command(command, description):
 
             return False
 
-        logger.info(
-            "Command completed successfully."
-        )
+        logger.info("Command completed successfully.")
 
         return True
 
     except subprocess.TimeoutExpired:
-        logger.error(
-            "Command timed out."
-        )
+        logger.error("Command timed out.")
 
         return False
 
@@ -248,29 +230,28 @@ def get_command_output(command):
 # SERVICE STATUS
 # ============================================================
 
+
 def check_service_exists():
     """
     Check whether PostgreSQL service is registered in systemd.
     """
 
-    result = get_command_output([
-        SYSTEMCTL,
-        "show",
-        SERVICE_NAME,
-        "--property=LoadState",
-        "--value",
-    ])
+    result = get_command_output(
+        [
+            SYSTEMCTL,
+            "show",
+            SERVICE_NAME,
+            "--property=LoadState",
+            "--value",
+        ]
+    )
 
     if result != "loaded":
-        logger.error(
-            "PostgreSQL systemd service is not loaded."
-        )
+        logger.error("PostgreSQL systemd service is not loaded.")
 
         return False
 
-    logger.info(
-        "[OK] PostgreSQL systemd service exists."
-    )
+    logger.info("[OK] PostgreSQL systemd service exists.")
 
     return True
 
@@ -280,11 +261,13 @@ def check_service_enabled():
     Check whether PostgreSQL starts automatically.
     """
 
-    result = get_command_output([
-        SYSTEMCTL,
-        "is-enabled",
-        SERVICE_NAME,
-    ])
+    result = get_command_output(
+        [
+            SYSTEMCTL,
+            "is-enabled",
+            SERVICE_NAME,
+        ]
+    )
 
     if result != "enabled":
         logger.warning(
@@ -294,9 +277,7 @@ def check_service_enabled():
 
         return False
 
-    logger.info(
-        "[OK] PostgreSQL automatic startup is enabled."
-    )
+    logger.info("[OK] PostgreSQL automatic startup is enabled.")
 
     return True
 
@@ -306,11 +287,13 @@ def check_service_active():
     Check whether PostgreSQL service is active.
     """
 
-    result = get_command_output([
-        SYSTEMCTL,
-        "is-active",
-        SERVICE_NAME,
-    ])
+    result = get_command_output(
+        [
+            SYSTEMCTL,
+            "is-active",
+            SERVICE_NAME,
+        ]
+    )
 
     if result != "active":
         logger.warning(
@@ -320,9 +303,7 @@ def check_service_active():
 
         return False
 
-    logger.info(
-        "[OK] PostgreSQL service is active."
-    )
+    logger.info("[OK] PostgreSQL service is active.")
 
     return True
 
@@ -330,6 +311,7 @@ def check_service_active():
 # ============================================================
 # POSTGRESQL CLUSTERS
 # ============================================================
+
 
 def check_postgresql_clusters():
     """
@@ -349,20 +331,18 @@ def check_postgresql_clusters():
 
         return False
 
-    output = get_command_output([
-        PG_LSCLUSTERS,
-    ])
+    output = get_command_output(
+        [
+            PG_LSCLUSTERS,
+        ]
+    )
 
     if output is None:
-        logger.error(
-            "Unable to read PostgreSQL cluster status."
-        )
+        logger.error("Unable to read PostgreSQL cluster status.")
 
         return False
 
-    logger.info(
-        "PostgreSQL cluster status:"
-    )
+    logger.info("PostgreSQL cluster status:")
 
     lines = output.splitlines()
 
@@ -370,9 +350,7 @@ def check_postgresql_clusters():
         logger.info("%s", line)
 
     if not lines:
-        logger.error(
-            "PostgreSQL cluster list is empty."
-        )
+        logger.error("PostgreSQL cluster list is empty.")
 
         return False
 
@@ -382,21 +360,14 @@ def check_postgresql_clusters():
         status_index = header.index("Status")
 
     except ValueError:
-        logger.error(
-            "Cannot identify Status column in pg_lsclusters output."
-        )
+        logger.error("Cannot identify Status column in pg_lsclusters output.")
 
         return False
 
-    cluster_rows = [
-        line for line in lines[1:]
-        if line.strip()
-    ]
+    cluster_rows = [line for line in lines[1:] if line.strip()]
 
     if not cluster_rows:
-        logger.error(
-            "No PostgreSQL clusters were found."
-        )
+        logger.error("No PostgreSQL clusters were found.")
 
         return False
 
@@ -419,9 +390,7 @@ def check_postgresql_clusters():
             active_clusters.append(line)
 
     if not active_clusters:
-        logger.error(
-            "No online PostgreSQL clusters were found."
-        )
+        logger.error("No online PostgreSQL clusters were found.")
 
         return False
 
@@ -431,9 +400,7 @@ def check_postgresql_clusters():
             cluster,
         )
 
-    logger.info(
-        "[OK] At least one PostgreSQL cluster is online."
-    )
+    logger.info("[OK] At least one PostgreSQL cluster is online.")
 
     return True
 
@@ -442,15 +409,14 @@ def check_postgresql_clusters():
 # SERVICE CONFIGURATION
 # ============================================================
 
+
 def enable_postgresql_service():
     """
     Enable PostgreSQL automatic startup.
     """
 
     if check_service_enabled():
-        logger.info(
-            "Automatic startup is already configured."
-        )
+        logger.info("Automatic startup is already configured.")
 
         return True
 
@@ -470,9 +436,7 @@ def start_postgresql_service():
     """
 
     if check_service_active():
-        logger.info(
-            "PostgreSQL service is already running."
-        )
+        logger.info("PostgreSQL service is already running.")
 
         return True
 
@@ -490,15 +454,14 @@ def start_postgresql_service():
 # VERIFICATION
 # ============================================================
 
+
 def verify_postgresql_service():
     """
     Verify PostgreSQL service configuration.
     Does not modify the system.
     """
 
-    logger.info(
-        "Starting PostgreSQL service verification."
-    )
+    logger.info("Starting PostgreSQL service verification.")
 
     if not check_service_exists():
         return False
@@ -510,15 +473,11 @@ def verify_postgresql_service():
     clusters = check_postgresql_clusters()
 
     if not enabled or not active or not clusters:
-        logger.error(
-            "PostgreSQL service verification FAILED."
-        )
+        logger.error("PostgreSQL service verification FAILED.")
 
         return False
 
-    logger.info(
-        "PostgreSQL service verification PASSED."
-    )
+    logger.info("PostgreSQL service verification PASSED.")
 
     return True
 
@@ -527,39 +486,30 @@ def verify_postgresql_service():
 # SETUP
 # ============================================================
 
+
 def configure_postgresql_service():
     """
     Configure automatic startup and start PostgreSQL.
     """
 
-    logger.info(
-        "Checking PostgreSQL systemd service."
-    )
+    logger.info("Checking PostgreSQL systemd service.")
 
     if not check_service_exists():
-        logger.error(
-            "Cannot configure a missing PostgreSQL service."
-        )
+        logger.error("Cannot configure a missing PostgreSQL service.")
 
         return False
 
     if not enable_postgresql_service():
-        logger.error(
-            "Failed to enable PostgreSQL automatic startup."
-        )
+        logger.error("Failed to enable PostgreSQL automatic startup.")
 
         return False
 
     if not start_postgresql_service():
-        logger.error(
-            "Failed to start PostgreSQL."
-        )
+        logger.error("Failed to start PostgreSQL.")
 
         return False
 
-    logger.info(
-        "Verifying PostgreSQL service configuration."
-    )
+    logger.info("Verifying PostgreSQL service configuration.")
 
     return verify_postgresql_service()
 
@@ -567,6 +517,7 @@ def configure_postgresql_service():
 # ============================================================
 # MAIN
 # ============================================================
+
 
 def print_header():
     logger.info("=" * 65)
@@ -603,20 +554,12 @@ def print_footer(success):
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description=(
-            "Configure PostgreSQL systemd service "
-            "for ServerGuard Central."
-        )
-    )
+    parser = argparse.ArgumentParser(description=("Configure PostgreSQL systemd service for ServerGuard Central."))
 
     parser.add_argument(
         "--verify",
         action="store_true",
-        help=(
-            "Verify PostgreSQL service state "
-            "without making changes."
-        ),
+        help=("Verify PostgreSQL service state without making changes."),
     )
 
     args = parser.parse_args()
@@ -635,18 +578,11 @@ def main():
         print_footer(False)
         return EXIT_ERROR
 
-    if args.verify:
-        success = verify_postgresql_service()
-    else:
-        success = configure_postgresql_service()
+    success = verify_postgresql_service() if args.verify else configure_postgresql_service()
 
     print_footer(success)
 
-    return (
-        EXIT_SUCCESS
-        if success
-        else EXIT_ERROR
-    )
+    return EXIT_SUCCESS if success else EXIT_ERROR
 
 
 if __name__ == "__main__":

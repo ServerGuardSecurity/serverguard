@@ -1,5 +1,6 @@
 #include "consolewindow.h"
 
+#include <QObject>
 #include <QTextEdit>
 #include <QVBoxLayout>
 #include <QTextCursor>
@@ -9,7 +10,7 @@ ConsoleWindow::ConsoleWindow(QWidget *parent)
     : QDialog(parent),
     m_console(new QTextEdit(this))
 {
-    setWindowTitle("ServerGuard Central - Installer");
+    setWindowTitle(QObject::tr("ServerGuard Central - Installer"));
     resize(850, 550);
 
     setModal(false);
@@ -18,15 +19,6 @@ ConsoleWindow::ConsoleWindow(QWidget *parent)
 
     m_console->setFont(
         QFontDatabase::systemFont(QFontDatabase::FixedFont)
-        );
-
-    m_console->setStyleSheet(
-        "QTextEdit {"
-        " background-color: #101418;"
-        " color: #D6E2EA;"
-        " border: 1px solid #303A42;"
-        " padding: 8px;"
-        "}"
         );
 
     auto *layout = new QVBoxLayout(this);
@@ -57,7 +49,7 @@ void ConsoleWindow::appendError(const QString& text)
 void ConsoleWindow::finish(int exitCode)
 {
     appendOutput(
-        QString("\n\nProcess finished with exit code: %1\n")
+        QObject::tr("\n\nProcess finished with exit code: %1\n")
             .arg(exitCode)
         );
 }

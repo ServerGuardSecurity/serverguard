@@ -1,6 +1,4 @@
-
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
 """
 ServerGuard Central - PostgreSQL Setup
@@ -40,6 +38,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -56,11 +55,11 @@ REQUIRED_PACKAGES = [
     "postgresql-client",
 ]
 
-APT_LOCK_TIMEOUT = 180
+APT_LOCK_TIMEOUT = 600
+APT_UPDATE_ATTEMPTS = 5
+APT_UPDATE_PAUSE = 30
 
-LOG_FORMAT = (
-    "%(asctime)s [%(levelname)s] %(message)s"
-)
+LOG_FORMAT = "%(asctime)s [%(levelname)s] %(message)s"
 
 EXIT_SUCCESS = 0
 EXIT_ERROR = 1
@@ -69,6 +68,7 @@ EXIT_ERROR = 1
 # ============================================================
 # LOGGING
 # ============================================================
+
 
 def setup_logging():
     logging.basicConfig(
@@ -90,6 +90,7 @@ logger = setup_logging()
 # SYSTEM INFORMATION
 # ============================================================
 
+
 def get_os_information():
     """
     Read operating system information from /etc/os-release.
@@ -103,18 +104,13 @@ def get_os_information():
     information = {}
 
     try:
-        for line in os_release.read_text(
-            encoding="utf-8"
-        ).splitlines():
-
+        for line in os_release.read_text(encoding="utf-8").splitlines():
             if "=" not in line:
                 continue
 
             key, value = line.split("=", 1)
 
-            information[key.strip()] = (
-                value.strip().strip('"').strip("'")
-            )
+            information[key.strip()] = value.strip().strip('"').strip("'")
 
     except OSError as error:
         logger.error(
@@ -140,9 +136,7 @@ def check_ubuntu():
             distribution or platform.system(),
         )
 
-        logger.error(
-            "This module supports Ubuntu only."
-        )
+        logger.error("This module supports Ubuntu only.")
 
         return False
 
@@ -165,13 +159,9 @@ def check_root():
     """
 
     if os.geteuid() != 0:
-        logger.error(
-            "Root privileges are required."
-        )
+        logger.error("Root privileges are required.")
 
-        logger.error(
-            "Run this module using sudo or root."
-        )
+        logger.error("Run this module using sudo or root.")
 
         return False
 
@@ -181,6 +171,7 @@ def check_root():
 # ============================================================
 # COMMAND EXECUTION
 # ============================================================
+
 
 def run_command(command, description):
     """
@@ -246,9 +237,7 @@ def run_command(command, description):
 
         return False
 
-    logger.info(
-        "Command completed successfully."
-    )
+    logger.info("Command completed successfully.")
 
     return True
 
@@ -256,6 +245,7 @@ def run_command(command, description):
 # ============================================================
 # PACKAGE MANAGEMENT
 # ============================================================
+
 
 def get_package_status(package_name):
     """
@@ -338,26 +328,16 @@ def install_postgresql():
     authentication, database or database users.
     """
 
-    logger.info(
-        "Checking PostgreSQL package installation..."
-    )
+    logger.info("Checking PostgreSQL package installation...")
 
     statuses = check_required_packages()
 
-    missing_packages = [
-        package
-        for package, status in statuses.items()
-        if status != "installed"
-    ]
+    missing_packages = [package for package, status in statuses.items() if status != "installed"]
 
     if not missing_packages:
-        logger.info(
-            "PostgreSQL Server and Client are already installed."
-        )
+        logger.info("PostgreSQL Server and Client are already installed.")
 
-        logger.info(
-            "No package installation is necessary."
-        )
+        logger.info("No package installation is necessary.")
 
         return True
 
@@ -370,24 +350,37 @@ def install_postgresql():
     # Update APT package indexes
     # --------------------------------------------------------
 
-    logger.info(
-        "Updating APT package indexes."
-    )
+    logger.info("Updating APT package indexes.")
 
-    if not run_command(
-        [
-            "apt-get",
-            "-o",
-            "DPkg::Lock::Timeout={}".format(
-                APT_LOCK_TIMEOUT
-            ),
-            "update",
-        ],
-        "APT package index update",
-    ):
-        logger.error(
-            "APT package index update failed."
+    # The lock of the package lists is not covered by DPkg::Lock::Timeout,
+    # and mirrors are sometimes unavailable for a moment.
+    updated = False
+
+    for attempt in range(1, APT_UPDATE_ATTEMPTS + 1):
+        updated = run_command(
+            [
+                "apt-get",
+                "-o",
+                f"DPkg::Lock::Timeout={APT_LOCK_TIMEOUT}",
+                "update",
+            ],
+            "APT package index update",
         )
+
+        if updated or attempt == APT_UPDATE_ATTEMPTS:
+            break
+
+        logger.warning(
+            "Trying again in %s seconds (attempt %s of %s).",
+            APT_UPDATE_PAUSE,
+            attempt,
+            APT_UPDATE_ATTEMPTS,
+        )
+
+        time.sleep(APT_UPDATE_PAUSE)
+
+    if not updated:
+        logger.error("APT package index update failed.")
 
         return False
 
@@ -398,21 +391,18 @@ def install_postgresql():
     install_command = [
         "apt-get",
         "-o",
-        "DPkg::Lock::Timeout={}".format(
-            APT_LOCK_TIMEOUT
-        ),
+        f"DPkg::Lock::Timeout={APT_LOCK_TIMEOUT}",
         "install",
         "-y",
         "--no-install-recommends",
-    ] + missing_packages
+        *missing_packages,
+    ]
 
     if not run_command(
         install_command,
         "Installing PostgreSQL packages",
     ):
-        logger.error(
-            "PostgreSQL installation failed."
-        )
+        logger.error("PostgreSQL installation failed.")
 
         return False
 
@@ -420,22 +410,14 @@ def install_postgresql():
     # Verify installed packages
     # --------------------------------------------------------
 
-    logger.info(
-        "Checking PostgreSQL installation result."
-    )
+    logger.info("Checking PostgreSQL installation result.")
 
     statuses = check_required_packages()
 
-    missing_after_install = [
-        package
-        for package, status in statuses.items()
-        if status != "installed"
-    ]
+    missing_after_install = [package for package, status in statuses.items() if status != "installed"]
 
     if missing_after_install:
-        logger.error(
-            "PostgreSQL installation is incomplete."
-        )
+        logger.error("PostgreSQL installation is incomplete.")
 
         logger.error(
             "Missing packages: %s",
@@ -444,9 +426,7 @@ def install_postgresql():
 
         return False
 
-    logger.info(
-        "PostgreSQL Server and Client installed successfully."
-    )
+    logger.info("PostgreSQL Server and Client installed successfully.")
 
     return True
 
@@ -454,6 +434,7 @@ def install_postgresql():
 # ============================================================
 # POSTGRESQL VERSION
 # ============================================================
+
 
 def show_postgresql_version():
     """
@@ -463,9 +444,7 @@ def show_postgresql_version():
     psql_path = shutil.which("psql")
 
     if not psql_path:
-        logger.warning(
-            "psql executable was not found in PATH."
-        )
+        logger.warning("psql executable was not found in PATH.")
 
         return False
 
@@ -478,9 +457,7 @@ def show_postgresql_version():
         )
 
         if result.returncode != 0:
-            logger.warning(
-                "Unable to determine PostgreSQL client version."
-            )
+            logger.warning("Unable to determine PostgreSQL client version.")
 
             return False
 
@@ -504,6 +481,7 @@ def show_postgresql_version():
 # VERIFICATION
 # ============================================================
 
+
 def verify_postgresql():
     """
     Verify that PostgreSQL Server and Client are installed.
@@ -517,42 +495,29 @@ def verify_postgresql():
         - Database connectivity.
     """
 
-    logger.info(
-        "Starting PostgreSQL installation verification."
-    )
+    logger.info("Starting PostgreSQL installation verification.")
 
     if not check_ubuntu():
         return False
 
     statuses = check_required_packages()
 
-    all_installed = all(
-        status == "installed"
-        for status in statuses.values()
-    )
+    all_installed = all(status == "installed" for status in statuses.values())
 
     if not all_installed:
-        logger.error(
-            "PostgreSQL installation verification FAILED."
-        )
+        logger.error("PostgreSQL installation verification FAILED.")
 
         return False
 
     if not show_postgresql_version():
-        logger.error(
-            "PostgreSQL client verification FAILED."
-        )
+        logger.error("PostgreSQL client verification FAILED.")
 
         return False
 
     if not shutil.which("pg_isready"):
-        logger.warning(
-            "pg_isready executable was not found."
-        )
+        logger.warning("pg_isready executable was not found.")
 
-    logger.info(
-        "PostgreSQL package verification PASSED."
-    )
+    logger.info("PostgreSQL package verification PASSED.")
 
     return True
 
@@ -560,6 +525,7 @@ def verify_postgresql():
 # ============================================================
 # MAIN
 # ============================================================
+
 
 def print_header():
     logger.info("=" * 65)
@@ -591,19 +557,13 @@ def print_footer(success):
 
 def main():
     parser = argparse.ArgumentParser(
-        description=(
-            "Install PostgreSQL Server and Client "
-            "on Ubuntu for ServerGuard Central."
-        )
+        description=("Install PostgreSQL Server and Client on Ubuntu for ServerGuard Central.")
     )
 
     parser.add_argument(
         "--verify",
         action="store_true",
-        help=(
-            "Verify PostgreSQL package installation "
-            "without making changes."
-        ),
+        help=("Verify PostgreSQL package installation without making changes."),
     )
 
     args = parser.parse_args()
@@ -623,9 +583,7 @@ def main():
             return EXIT_ERROR
 
         if not shutil.which("apt-get"):
-            logger.error(
-                "apt-get was not found."
-            )
+            logger.error("apt-get was not found.")
 
             print_footer(False)
             return EXIT_ERROR
@@ -637,11 +595,7 @@ def main():
 
     print_footer(success)
 
-    return (
-        EXIT_SUCCESS
-        if success
-        else EXIT_ERROR
-    )
+    return EXIT_SUCCESS if success else EXIT_ERROR
 
 
 if __name__ == "__main__":

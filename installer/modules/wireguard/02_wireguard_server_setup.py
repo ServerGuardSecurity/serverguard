@@ -1,6 +1,4 @@
-
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
 """
 ServerGuard Installer
@@ -70,14 +68,13 @@ PROTECTED_SERVICES = (
 WIREGUARD_CONFIG_DIR = Path("/etc/wireguard")
 WIREGUARD_CONFIG_FILE = WIREGUARD_CONFIG_DIR / "wg0.conf"
 
-logger = logging.getLogger(
-    "serverguard.installer.wireguard.server_setup"
-)
+logger = logging.getLogger("serverguard.installer.wireguard.server_setup")
 
 
 # ============================================================
 # LOGGING
 # ============================================================
+
 
 def log_success(message, *args):
     logger.info("[OK] " + message, *args)
@@ -98,6 +95,7 @@ def log_info(message, *args):
 # ============================================================
 # COMMAND EXECUTION
 # ============================================================
+
 
 def execute_command(command, timeout=120):
     """
@@ -146,6 +144,7 @@ def execute_command(command, timeout=120):
 # BASIC ENVIRONMENT CHECKS
 # ============================================================
 
+
 def check_root():
     """Require root privileges."""
 
@@ -169,18 +168,13 @@ def check_ubuntu():
     information = {}
 
     try:
-        for line in release_file.read_text(
-            encoding="utf-8"
-        ).splitlines():
-
+        for line in release_file.read_text(encoding="utf-8").splitlines():
             if "=" not in line:
                 continue
 
             key, value = line.split("=", 1)
 
-            information[key.strip()] = (
-                value.strip().strip('"').strip("'")
-            )
+            information[key.strip()] = value.strip().strip('"').strip("'")
 
     except OSError as error:
         log_error(
@@ -243,6 +237,7 @@ def check_required_commands():
 # ============================================================
 # PROTECTED SERVICES
 # ============================================================
+
 
 def get_service_state(service):
     """Return active/inactive/unknown for a systemd service."""
@@ -310,14 +305,10 @@ def check_postgresql_connection():
     )
 
     if result is not None and result.returncode == 0:
-        log_success(
-            "PostgreSQL is accepting connections."
-        )
+        log_success("PostgreSQL is accepting connections.")
         return True
 
-    log_error(
-        "PostgreSQL is not accepting connections."
-    )
+    log_error("PostgreSQL is not accepting connections.")
     return False
 
 
@@ -398,18 +389,14 @@ def verify_protected_services():
             )
 
     if failed:
-        log_error(
-            "Protected services verification FAILED."
-        )
+        log_error("Protected services verification FAILED.")
 
         for name in failed:
             log_error("Failed: %s", name)
 
         return False
 
-    log_success(
-        "All protected services remain operational."
-    )
+    log_success("All protected services remain operational.")
 
     return True
 
@@ -417,6 +404,7 @@ def verify_protected_services():
 # ============================================================
 # PACKAGE STATUS
 # ============================================================
+
 
 def is_package_installed(package):
     """Check Debian package installation status."""
@@ -431,11 +419,7 @@ def is_package_installed(package):
         timeout=15,
     )
 
-    return (
-        result is not None
-        and result.returncode == 0
-        and result.stdout.strip() == "installed"
-    )
+    return result is not None and result.returncode == 0 and result.stdout.strip() == "installed"
 
 
 def get_installed_packages():
@@ -462,6 +446,7 @@ def get_installed_packages():
 # ============================================================
 # CONFIGURATION SNAPSHOT
 # ============================================================
+
 
 def get_file_hash(path):
     """Return SHA-256 hash of a file or None if it does not exist."""
@@ -494,6 +479,7 @@ def get_file_hash(path):
 # APT SIMULATION
 # ============================================================
 
+
 def simulate_installation(packages):
     """
     Simulate package installation.
@@ -504,9 +490,7 @@ def simulate_installation(packages):
     """
 
     if not packages:
-        log_success(
-            "All required WireGuard packages are already installed."
-        )
+        log_success("All required WireGuard packages are already installed.")
         return True
 
     command = [
@@ -545,30 +529,20 @@ def simulate_installation(packages):
             logger.warning("[APT] %s", line)
 
     if result.returncode != 0:
-        log_error(
-            "APT installation simulation failed."
-        )
+        log_error("APT installation simulation failed.")
         return False
 
-    removals = [
-        line
-        for line in result.stdout.splitlines()
-        if line.strip().startswith(("Remv ", "Remv\t"))
-    ]
+    removals = [line for line in result.stdout.splitlines() if line.strip().startswith(("Remv ", "Remv\t"))]
 
     if removals:
-        log_error(
-            "APT simulation contains package removals."
-        )
+        log_error("APT simulation contains package removals.")
 
         for line in removals:
             log_error("%s", line)
 
         return False
 
-    log_success(
-        "APT simulation completed without package removals."
-    )
+    log_success("APT simulation completed without package removals.")
 
     return True
 
@@ -577,13 +551,12 @@ def simulate_installation(packages):
 # PACKAGE INSTALLATION
 # ============================================================
 
+
 def install_packages(packages):
     """Install required WireGuard packages."""
 
     if not packages:
-        log_success(
-            "No package installation is necessary."
-        )
+        log_success("No package installation is necessary.")
         return True
 
     command = [
@@ -605,13 +578,9 @@ def install_packages(packages):
         ", ".join(packages),
     )
 
-    log_info(
-        "Already installed packages will not be upgraded."
-    )
+    log_info("Already installed packages will not be upgraded.")
 
-    log_info(
-        "APT is instructed not to remove any packages."
-    )
+    log_info("APT is instructed not to remove any packages.")
 
     result = execute_command(
         command,
@@ -631,15 +600,12 @@ def install_packages(packages):
 
     if result.returncode != 0:
         log_error(
-            "WireGuard package installation failed. "
-            "APT exit code: %s",
+            "WireGuard package installation failed. APT exit code: %s",
             result.returncode,
         )
         return False
 
-    log_success(
-        "APT installation command completed successfully."
-    )
+    log_success("APT installation command completed successfully.")
 
     return True
 
@@ -647,6 +613,7 @@ def install_packages(packages):
 # ============================================================
 # POST-INSTALLATION VERIFICATION
 # ============================================================
+
 
 def verify_packages():
     """Verify required packages are installed."""
@@ -703,10 +670,7 @@ def verify_wireguard_commands():
             log_error("Cannot determine WireGuard version.")
             all_available = False
         else:
-            version = (
-                result.stdout.strip()
-                or result.stderr.strip()
-            )
+            version = result.stdout.strip() or result.stderr.strip()
 
             if version:
                 log_info(
@@ -736,21 +700,14 @@ def verify_no_interface_created():
     )
 
     if result is None:
-        log_error(
-            "Cannot verify wg0 interface state."
-        )
+        log_error("Cannot verify wg0 interface state.")
         return False
 
     if result.returncode == 0:
-        log_warning(
-            "wg0 already exists. This module does not manage it."
-        )
+        log_warning("wg0 already exists. This module does not manage it.")
         return True
 
-    log_success(
-        "wg0 has not been created. "
-        "Interface creation belongs to a later module."
-    )
+    log_success("wg0 has not been created. Interface creation belongs to a later module.")
 
     return True
 
@@ -761,9 +718,7 @@ def verify_configuration_untouched(original_hash):
     """
 
     try:
-        current_hash = get_file_hash(
-            WIREGUARD_CONFIG_FILE
-        )
+        current_hash = get_file_hash(WIREGUARD_CONFIG_FILE)
     except OSError:
         return False
 
@@ -772,14 +727,10 @@ def verify_configuration_untouched(original_hash):
         return True
 
     if original_hash == current_hash:
-        log_success(
-            "Existing wg0.conf has not been modified."
-        )
+        log_success("Existing wg0.conf has not been modified.")
         return True
 
-    log_error(
-        "wg0.conf state changed during package installation."
-    )
+    log_error("wg0.conf state changed during package installation.")
 
     return False
 
@@ -787,6 +738,7 @@ def verify_configuration_untouched(original_hash):
 # ============================================================
 # MAIN MODULE
 # ============================================================
+
 
 def run(options=None):
     """
@@ -805,14 +757,10 @@ def run(options=None):
     apply_changes = False
 
     if isinstance(options, dict):
-        apply_changes = bool(
-            options.get("apply", False)
-        )
+        apply_changes = bool(options.get("apply", False))
 
     elif options is not None:
-        apply_changes = bool(
-            getattr(options, "apply", False)
-        )
+        apply_changes = bool(getattr(options, "apply", False))
 
     logger.info("=" * 64)
     logger.info("SERVERGUARD - %s", MODULE_NAME)
@@ -820,13 +768,9 @@ def run(options=None):
     logger.info("=" * 64)
 
     if apply_changes:
-        log_warning(
-            "MODE: APPLY - packages may be installed."
-        )
+        log_warning("MODE: APPLY - packages may be installed.")
     else:
-        log_info(
-            "MODE: DRY-RUN - no packages will be installed."
-        )
+        log_info("MODE: DRY-RUN - no packages will be installed.")
 
     log_info(
         "Target packages: %s",
@@ -874,21 +818,14 @@ def run(options=None):
     logger.info("CHECK: Existing WireGuard configuration")
 
     try:
-        original_config_hash = get_file_hash(
-            WIREGUARD_CONFIG_FILE
-        )
+        original_config_hash = get_file_hash(WIREGUARD_CONFIG_FILE)
     except OSError:
         return False
 
     if original_config_hash is None:
-        log_info(
-            "wg0.conf does not exist before installation."
-        )
+        log_info("wg0.conf does not exist before installation.")
     else:
-        log_warning(
-            "Existing wg0.conf detected. "
-            "Its contents will be preserved."
-        )
+        log_warning("Existing wg0.conf detected. Its contents will be preserved.")
 
     # --------------------------------------------------------
     # PACKAGE STATUS
@@ -907,10 +844,7 @@ def run(options=None):
     logger.info("CHECK: APT installation simulation")
 
     if not simulate_installation(missing_packages):
-        log_error(
-            "Installation plan is not safe. "
-            "No package changes have been made by this module."
-        )
+        log_error("Installation plan is not safe. No package changes have been made by this module.")
         return False
 
     # --------------------------------------------------------
@@ -928,17 +862,11 @@ def run(options=None):
                 ", ".join(missing_packages),
             )
         else:
-            log_success(
-                "All required packages are already installed."
-            )
+            log_success("All required packages are already installed.")
 
-        log_info(
-            "To perform installation, execute with --apply."
-        )
+        log_info("To perform installation, execute with --apply.")
 
-        log_info(
-            "No system changes were made."
-        )
+        log_info("No system changes were made.")
 
         return True
 
@@ -950,9 +878,7 @@ def run(options=None):
     logger.info("CHECK: Package installation")
 
     if not install_packages(missing_packages):
-        log_error(
-            "WireGuard package installation failed."
-        )
+        log_error("WireGuard package installation failed.")
         return False
 
     # --------------------------------------------------------
@@ -980,9 +906,7 @@ def run(options=None):
     logger.info("-" * 64)
     logger.info("CHECK: Configuration state")
 
-    if not verify_configuration_untouched(
-        original_config_hash
-    ):
+    if not verify_configuration_untouched(original_config_hash):
         return False
 
     # --------------------------------------------------------
@@ -990,10 +914,7 @@ def run(options=None):
     # --------------------------------------------------------
 
     if not verify_protected_services():
-        log_error(
-            "WireGuard packages were installed, "
-            "but a protected service verification failed."
-        )
+        log_error("WireGuard packages were installed, but a protected service verification failed.")
         return False
 
     # --------------------------------------------------------
@@ -1004,27 +925,15 @@ def run(options=None):
     logger.info("WIREGUARD PACKAGE SETUP COMPLETED")
     logger.info("=" * 64)
 
-    log_success(
-        "WireGuard packages are installed and verified."
-    )
+    log_success("WireGuard packages are installed and verified.")
 
-    log_info(
-        "Private/public key generation is not performed "
-        "by this module."
-    )
+    log_info("Private/public key generation is not performed by this module.")
 
-    log_info(
-        "wg0 interface creation is not performed "
-        "by this module."
-    )
+    log_info("wg0 interface creation is not performed by this module.")
 
-    log_info(
-        "VPN autostart is not enabled by this module."
-    )
+    log_info("VPN autostart is not enabled by this module.")
 
-    log_info(
-        "Firewall and routing rules were not changed."
-    )
+    log_info("Firewall and routing rules were not changed.")
 
     return True
 
@@ -1033,31 +942,21 @@ def run(options=None):
 # STANDALONE EXECUTION
 # ============================================================
 
+
 def main():
-    parser = argparse.ArgumentParser(
-        description=(
-            "ServerGuard WireGuard package setup"
-        )
-    )
+    parser = argparse.ArgumentParser(description=("ServerGuard WireGuard package setup"))
 
     parser.add_argument(
         "--apply",
         action="store_true",
-        help=(
-            "Install WireGuard packages. "
-            "Without this option only a dry-run is performed."
-        ),
+        help=("Install WireGuard packages. Without this option only a dry-run is performed."),
     )
 
     args = parser.parse_args()
 
     logging.basicConfig(
         level=logging.INFO,
-        format=(
-            "%(asctime)s "
-            "[%(levelname)s] "
-            "%(message)s"
-        ),
+        format=("%(asctime)s [%(levelname)s] %(message)s"),
         datefmt="%Y-%m-%d %H:%M:%S",
     )
 

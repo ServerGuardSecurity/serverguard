@@ -21,9 +21,14 @@ def ping(addresses: list[str]) -> list[bool]:
     processes = []
     try:
         for address in addresses:
-            processes.append(subprocess.Popen(
-                ["ping", "-n", "-q", "-c", "1", "-W", str(ANSWER_SECONDS), address],
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+            processes.append(
+                subprocess.Popen(
+                    ["ping", "-n", "-q", "-c", "1", "-W", str(ANSWER_SECONDS), address],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            )
         return [process.wait(timeout=ANSWER_SECONDS + 3) == 0 for process in processes]
     finally:
         for process in processes:
@@ -58,12 +63,14 @@ class Connections(Module):
 
         self.failures = {key: count for key, count in self.failures.items() if key in targets}
         self.results = {key: ok for key, ok in self.results.items() if key in targets}
-        for key, ok in zip(targets, ping([address for _, address in targets])):
+        for key, ok in zip(targets, ping([address for _, address in targets]), strict=True):
             self.failures[key] = 0 if ok else self.failures.get(key, 0) + 1
             if ok or self.failures[key] >= FAILURES_BEFORE_REPORT:
                 self.results[key] = ok
 
         if self.results != self.sent:
-            self.context.central.call("/api/v1/agents/connections", {
-                "results": [{"id": server, "ok": ok} for (server, _), ok in self.results.items()]})
+            self.context.central.call(
+                "/api/v1/agents/connections",
+                {"results": [{"id": server, "ok": ok} for (server, _), ok in self.results.items()]},
+            )
             self.sent = dict(self.results)

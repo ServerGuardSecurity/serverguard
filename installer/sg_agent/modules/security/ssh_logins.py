@@ -6,6 +6,7 @@ import json
 import re
 import subprocess
 import time
+from typing import ClassVar
 
 from sg_agent.core.module import Module
 
@@ -17,8 +18,10 @@ MAX_USERNAMES = 20
 ACCEPTED = re.compile(r"^Accepted (\S+) for (.*) from (\S+) port (\d+)(?: ssh2)?(?:: (.*))?$")
 FAILED = re.compile(r"^Failed (\S+) for (?:invalid user )?(.*) from (\S+) port (\d+)(?: ssh2)?$")
 # Servers with password login disabled log only that the client gave up.
-ABANDONED = re.compile(r"^(?:Connection (?:closed|reset) by|Disconnected from) "
-                       r"(?:authenticating|invalid) user (.*) (\S+) port (\d+)(?: \[preauth\])?$")
+ABANDONED = re.compile(
+    r"^(?:Connection (?:closed|reset) by|Disconnected from) "
+    r"(?:authenticating|invalid) user (.*) (\S+) port (\d+)(?: \[preauth\])?$"
+)
 
 
 def parse(entries: list[dict]) -> tuple[list[dict], list[dict]]:
@@ -33,8 +36,7 @@ def parse(entries: list[dict]) -> tuple[list[dict], list[dict]]:
         at = int(entry["__REALTIME_TIMESTAMP"]) / 1_000_000
         if match := ACCEPTED.match(message):
             method, username, address, port, key = match.groups()
-            login = {"username": username, "source_ip": address, "port": int(port),
-                     "method": method, "occurred_at": at}
+            login = {"username": username, "source_ip": address, "port": int(port), "method": method, "occurred_at": at}
             if key:
                 login["key"] = key
             successful.append(login)
@@ -51,9 +53,10 @@ def parse(entries: list[dict]) -> tuple[list[dict], list[dict]]:
 
     groups: dict[str, dict] = {}
     for address, _, username, method, at in failures:
-        group = groups.setdefault(address, {
-            "source_ip": address, "attempts": 0, "usernames": [], "methods": [],
-            "first_at": at, "last_at": at})
+        group = groups.setdefault(
+            address,
+            {"source_ip": address, "attempts": 0, "usernames": [], "methods": [], "first_at": at, "last_at": at},
+        )
         group["attempts"] += 1
         group["first_at"] = min(group["first_at"], at)
         group["last_at"] = max(group["last_at"], at)
@@ -66,8 +69,16 @@ def parse(entries: list[dict]) -> tuple[list[dict], list[dict]]:
 
 def read_journal(position: list[str]) -> list[dict]:
     # _UID=0: an ordinary user can write fake "sshd" lines with logger(1).
-    command = ["journalctl", "--output=json", "--no-pager", "--quiet",
-               "--identifier=sshd", "--identifier=sshd-session", *position, "_UID=0"]
+    command = [
+        "journalctl",
+        "--output=json",
+        "--no-pager",
+        "--quiet",
+        "--identifier=sshd",
+        "--identifier=sshd-session",
+        *position,
+        "_UID=0",
+    ]
     entries = []
     with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
         for line in process.stdout:
@@ -82,7 +93,7 @@ def read_journal(position: list[str]) -> list[dict]:
 
 class SshLogins(Module):
     title = "Входы по SSH"
-    options = {"successful": "Удачные входы", "failed": "Неудачные входы"}
+    options: ClassVar[dict[str, str]] = {"successful": "Удачные входы", "failed": "Неудачные входы"}
 
     def run(self) -> None:
         state = self.load_state()
@@ -108,5 +119,9 @@ class SshLogins(Module):
         if self.option("failed"):
             events += [("ssh_login_failed", group) for group in failed]
         self.context.events.add("ssh_access", events)
-        self.save_state({"since": int(entries[-1]["__REALTIME_TIMESTAMP"]) / 1_000_000 + 0.000001,
-                         "cursor": entries[-1]["__CURSOR"]})
+        self.save_state(
+            {
+                "since": int(entries[-1]["__REALTIME_TIMESTAMP"]) / 1_000_000 + 0.000001,
+                "cursor": entries[-1]["__CURSOR"],
+            }
+        )

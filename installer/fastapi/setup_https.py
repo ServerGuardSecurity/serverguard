@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """Automated ServerGuard Auth API + HTTPS/Nginx bootstrap for Ubuntu 24.04."""
 
+import argparse
+import grp
 import hashlib
+import http.client
+import ipaddress
 import json
 import os
+import pwd
+import re
 import secrets
 import shutil
 import socket
@@ -14,6 +20,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit
 
 
 ENV_FILE = Path("/etc/serverguard/database.env")
@@ -33,18 +40,27 @@ NGINX_CONF = Path("/etc/nginx/sites-available/serverguard-auth-api")
 NGINX_LINK = Path("/etc/nginx/sites-enabled/serverguard-auth-api")
 HTTPS_CONFIG = Path("/etc/serverguard/https-config.json")
 
+# Created by modules/user_setup.py. The API needs no root rights.
+SERVICE_USER = "serverguard"
+LOG_DIR = Path("/var/log/serverguard")
+
 API_PORT = 8001
 HTTPS_PORT = 8000
 
 # Third-party packages required by auth_api.py and the modules it imports
-# (network_monitor, infrastructure_api, viewer_api, admin_management_api).
+# (network_monitor, infrastructure_api, viewer_api, admin_management_api,
+# connection_map, notifications, security_keys).
 # If one of those modules needs another library, add it here.
+# Versions the API was tested with. Change them deliberately, not by chance
+# on the day of the installation. They need Python 3.11 or newer, therefore
+# SUPPORTED_UBUNTU_RELEASES in modules/updates_setup.py starts with 24.04.
 PYTHON_PACKAGES = [
-    "fastapi",
-    "uvicorn",
-    "psycopg[binary]",
-    "argon2-cffi",
-    "pydantic",
+    "fastapi==0.168.3",
+    "uvicorn==0.58.0",
+    "psycopg[binary]==3.3.10",
+    "argon2-cffi==25.1.0",
+    "pydantic==2.14.4",
+    "fido2==2.3.0",
 ]
 
 IMPORT_CHECKS = {
@@ -53,6 +69,7 @@ IMPORT_CHECKS = {
     "psycopg": "import psycopg",
     "argon2": "import argon2",
     "pydantic": "import pydantic",
+    "fido2": "import fido2.server",
 }
 
 
@@ -63,18 +80,51 @@ class SetupError(RuntimeError):
 def run(cmd, check=True):
     """Run a command and return its completed process with combined output."""
     cmd = [str(x) for x in cmd]
-    process = subprocess.run(
+    process = subprocess.run(  # noqa: PLW1510 - the caller decides, see check
         cmd,
         text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
     )
     if check and process.returncode != 0:
-        raise SetupError(
-            f"Command failed ({process.returncode}): {' '.join(cmd)}\n"
-            f"{process.stdout[-5000:]}"
-        )
+        raise SetupError(f"Command failed ({process.returncode}): {' '.join(cmd)}\n{process.stdout[-5000:]}")
     return process
+
+
+def run_apt(*arguments, attempts=5, pause=30):
+    """Run apt-get without questions; wait for other package operations."""
+    command = [
+        "env",
+        "DEBIAN_FRONTEND=noninteractive",
+        "apt-get",
+        "-o",
+        "DPkg::Lock::Timeout=600",
+        "-o",
+        "Dpkg::Options::=--force-confdef",
+        "-o",
+        "Dpkg::Options::=--force-confold",
+        *arguments,
+    ]
+    for attempt in range(1, attempts + 1):
+        result = run(command, check=attempt == attempts)
+        if result.returncode == 0:
+            return
+        print(
+            f"apt-get {arguments[0]} failed, trying again in {pause} seconds (attempt {attempt} of {attempts}).",
+            flush=True,
+        )
+        time.sleep(pause)
+
+
+def run_pip(*arguments, attempts=3, pause=15):
+    """pip needs the internet: one lost connection must not stop the setup."""
+    command = [VENV_PIP, "install", "--disable-pip-version-check", *arguments]
+    for attempt in range(1, attempts + 1):
+        result = run(command, check=attempt == attempts)
+        if result.returncode == 0:
+            return
+        print(f"pip install failed, trying again in {pause} seconds (attempt {attempt} of {attempts}).", flush=True)
+        time.sleep(pause)
 
 
 def service_logs(lines=100):
@@ -83,9 +133,12 @@ def service_logs(lines=100):
     return run(
         [
             "journalctl",
-            "-u", "serverguard-auth-api",
-            "--since", "5 minutes ago",
-            "-n", str(lines),
+            "-u",
+            "serverguard-auth-api",
+            "--since",
+            "5 minutes ago",
+            "-n",
+            str(lines),
             "--no-pager",
         ],
         check=False,
@@ -127,9 +180,16 @@ def deploy_application_sources():
     source_dir = resolve_staging_dir()
     INSTALL_DIR.mkdir(parents=True, exist_ok=True)
     ignored = shutil.ignore_patterns(
-        ".venv", "__pycache__", "*.pyc", "*.pyo",
-        ".pytest_cache", ".mypy_cache", ".ruff_cache",
-        ".git", ".env", "*.log",
+        ".venv",
+        "__pycache__",
+        "*.pyc",
+        "*.pyo",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        ".git",
+        ".env",
+        "*.log",
     )
 
     print(f"Deploying complete FastAPI source tree: {source_dir}")
@@ -145,18 +205,12 @@ def deploy_application_sources():
         raise SetupError(f"Failed to deploy FastAPI source files: {error}") from error
 
     if not (INSTALL_DIR / "auth_api.py").is_file():
-        raise SetupError(
-            f"Deployment did not produce the required file: {INSTALL_DIR / 'auth_api.py'}"
-        )
+        raise SetupError(f"Deployment did not produce the required file: {INSTALL_DIR / 'auth_api.py'}")
 
     deployed_python_files = [
-        path for path in INSTALL_DIR.rglob("*.py")
-        if ".venv" not in path.parts and "__pycache__" not in path.parts
+        path for path in INSTALL_DIR.rglob("*.py") if ".venv" not in path.parts and "__pycache__" not in path.parts
     ]
-    print(
-        f"FastAPI source deployment completed: "
-        f"{len(deployed_python_files)} Python files are present."
-    )
+    print(f"FastAPI source deployment completed: {len(deployed_python_files)} Python files are present.")
 
 
 def read_env():
@@ -185,7 +239,61 @@ def write_env(values):
     lines = ["# ServerGuard Central configuration"]
     lines.extend(f"{key}={value}" for key, value in existing.items())
     ENV_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    os.chmod(ENV_FILE, 0o600)
+    grant_to_service(ENV_FILE, 0o640)
+
+
+def service_exists():
+    try:
+        pwd.getpwnam(SERVICE_USER)
+        grp.getgrnam(SERVICE_USER)
+        return True
+    except KeyError:
+        return False
+
+
+def grant_to_service(path, mode):
+    """Let the API read a file or directory that stays owned by root."""
+    if service_exists():
+        os.chown(path, 0, grp.getgrnam(SERVICE_USER).gr_gid)
+        os.chmod(path, mode)
+    else:
+        os.chmod(path, mode & 0o700)
+
+
+def prepare_service_user():
+    """Give the API what it needs to run without root, and check it.
+
+    Returns the user for the service. The private TLS key stays readable only
+    by root: nginx uses it, the API does not.
+    """
+    if not service_exists():
+        print(
+            f"WARNING: user {SERVICE_USER} does not exist, the API will run as root. "
+            "Run modules/user_setup.py and repeat this setup."
+        )
+        return "root"
+
+    grant_to_service(ENV_FILE.parent, 0o750)
+    grant_to_service(ENV_FILE, 0o640)
+    SSL_DIR.mkdir(parents=True, exist_ok=True)
+    grant_to_service(SSL_DIR, 0o750)
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    run(["chown", "-R", f"{SERVICE_USER}:{SERVICE_USER}", str(LOG_DIR)])
+    os.chmod(LOG_DIR, 0o750)
+    for directory in (INSTALL_DIR, *INSTALL_DIR.parents):
+        if directory != Path("/"):
+            os.chmod(directory, directory.stat().st_mode | 0o055)
+    run(["chmod", "-R", "a+rX,go-w", str(INSTALL_DIR)])
+
+    check = (
+        f"import sys; sys.path.insert(0, {str(INSTALL_DIR)!r}); sys.dont_write_bytecode = True; "
+        "import auth_api; auth_api.get_database_connection().close()"
+    )
+    result = run(["runuser", "-u", SERVICE_USER, "--", VENV_PYTHON, "-c", check], check=False)
+    if result.returncode != 0:
+        raise SetupError(f"The API cannot run as {SERVICE_USER}:\n{result.stdout[-4000:]}")
+    print(f"The API will run as {SERVICE_USER}, without root rights.")
+    return SERVICE_USER
 
 
 def ensure_secret():
@@ -212,7 +320,7 @@ def verify_db():
     if not VENV_PYTHON.is_file():
         raise SetupError(f"Virtual-environment Python is missing: {VENV_PYTHON}")
 
-    check_code = r'''
+    check_code = r"""
 import os
 from pathlib import Path
 
@@ -252,14 +360,11 @@ try:
         cursor.fetchone()
 finally:
     connection.close()
-'''
+"""
 
     result = run([VENV_PYTHON, "-c", check_code], check=False)
     if result.returncode != 0:
-        raise SetupError(
-            "PostgreSQL verification failed using the virtual environment.\n"
-            f"{result.stdout[-5000:]}"
-        )
+        raise SetupError(f"PostgreSQL verification failed using the virtual environment.\n{result.stdout[-5000:]}")
 
 
 def stop_old_service():
@@ -275,16 +380,8 @@ def stop_old_service():
 
 def install_packages():
     print("Installing system packages...")
-    run(["apt-get", "update"])
-    run([
-        "apt-get",
-        "install",
-        "-y",
-        "nginx",
-        "openssl",
-        "python3-venv",
-        "python3-pip",
-    ])
+    run_apt("update")
+    run_apt("install", "-y", "nginx", "openssl", "python3-venv", "python3-pip")
 
     INSTALL_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -305,13 +402,13 @@ def install_packages():
             raise SetupError(f"Virtual environment is incomplete; missing: {required_path}")
 
     print("Installing Python packages...")
-    run([VENV_PIP, "install", "--upgrade", "pip"])
-    run([VENV_PIP, "install", *PYTHON_PACKAGES])
+    run_pip("--upgrade", "pip")
+    run_pip(*PYTHON_PACKAGES)
 
     requirements_file = INSTALL_DIR / "requirements.txt"
     if requirements_file.is_file():
         print(f"Installing additional project dependencies from {requirements_file}...")
-        run([VENV_PIP, "install", "-r", str(requirements_file)])
+        run_pip("-r", str(requirements_file))
 
     failed = []
     for package_name, import_code in IMPORT_CHECKS.items():
@@ -341,11 +438,7 @@ def verify_application_imports():
     if not API_SCRIPT.is_file():
         raise SetupError(f"auth_api.py is missing: {API_SCRIPT}")
 
-    code = (
-        "import sys\n"
-        f"sys.path.insert(0, {str(INSTALL_DIR)!r})\n"
-        "import auth_api\n"
-    )
+    code = f"import sys\nsys.path.insert(0, {str(INSTALL_DIR)!r})\nimport auth_api\n"
     result = run([VENV_PYTHON, "-c", code], check=False)
     if result.returncode != 0:
         files = sorted(
@@ -357,8 +450,7 @@ def verify_application_imports():
             "auth_api.py cannot be imported (missing project module or "
             "Python package).\n\n"
             f"{result.stdout[-4000:]}\n"
-            f"Python files in {INSTALL_DIR}:\n"
-            + "\n".join(files)
+            f"Python files in {INSTALL_DIR}:\n" + "\n".join(files)
         )
 
     print("auth_api.py import check passed (all project modules found).")
@@ -370,6 +462,7 @@ def install_service():
     if not VENV_UVICORN.is_file():
         raise SetupError(f"uvicorn is missing: {VENV_UVICORN}")
 
+    user = prepare_service_user()
     service_text = f"""[Unit]
 Description=ServerGuard Authentication API
 After=network.target postgresql.service
@@ -379,14 +472,26 @@ StartLimitBurst=10
 
 [Service]
 Type=simple
-User=root
+User={user}
+Group={user}
 WorkingDirectory={INSTALL_DIR}
 EnvironmentFile={ENV_FILE}
+Environment=PYTHONDONTWRITEBYTECODE=1
 ExecStart={VENV_UVICORN} auth_api:app --host 127.0.0.1 --port {API_PORT} --log-level info
 Restart=always
 RestartSec=3
 NoNewPrivileges=true
 PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+ReadWritePaths={LOG_DIR}
 StandardOutput=journal
 StandardError=journal
 
@@ -400,18 +505,12 @@ WantedBy=multi-user.target
 
     result = run(["systemctl", "restart", SERVICE_NAME], check=False)
     if result.returncode != 0:
-        raise SetupError(
-            f"Auth API service restart failed:\n{result.stdout}\n\n"
-            f"Journal logs:\n{service_logs()}"
-        )
+        raise SetupError(f"Auth API service restart failed:\n{result.stdout}\n\nJournal logs:\n{service_logs()}")
 
     time.sleep(3)
     status = run(["systemctl", "is-active", SERVICE_NAME], check=False)
     if status.returncode != 0 or status.stdout.strip() != "active":
-        raise SetupError(
-            f"Auth API service is not active: {status.stdout.strip()}\n\n"
-            f"Journal logs:\n{service_logs()}"
-        )
+        raise SetupError(f"Auth API service is not active: {status.stdout.strip()}\n\nJournal logs:\n{service_logs()}")
 
     print("Auth API systemd service started.")
 
@@ -425,9 +524,7 @@ def wait_api():
             break
         time.sleep(2)
     else:
-        raise SetupError(
-            f"Auth API service did not become active.\nJournal:\n{service_logs()}"
-        )
+        raise SetupError(f"Auth API service did not become active.\nJournal:\n{service_logs()}")
 
     last_error = None
     for attempt in range(1, 31):
@@ -440,13 +537,12 @@ def wait_api():
                 if response.status == 200 and body.get("success"):
                     print(f"Auth API health check passed (attempt {attempt}).")
                     return
-        except Exception as error:
+        except (OSError, ValueError, http.client.HTTPException) as error:
             last_error = error
         time.sleep(2)
 
     raise SetupError(
-        f"Auth API health check failed after 60 seconds. Last error: {last_error}\n\n"
-        f"Journal logs:\n{service_logs()}"
+        f"Auth API health check failed after 60 seconds. Last error: {last_error}\n\nJournal logs:\n{service_logs()}"
     )
 
 
@@ -457,9 +553,45 @@ def get_public_ip():
                 ip = response.read().decode("utf-8").strip()
             socket.inet_aton(ip)
             return ip
-        except Exception:
-            pass
+        except (OSError, ValueError, http.client.HTTPException):
+            continue
     raise SetupError("Cannot detect the public IPv4 address.")
+
+
+def normalize_host(value):
+    """Check an address given by the administrator: IPv4, IPv6 or a name."""
+    host = value.strip()
+    if host.startswith("[") and host.endswith("]"):
+        host = host[1:-1]
+    try:
+        return str(ipaddress.ip_address(host))
+    except ValueError:
+        pass
+    if len(host) > 253 or not re.fullmatch(
+        r"[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*", host
+    ):
+        raise SetupError(f"Invalid server address: {value!r}")
+    return host.lower()
+
+
+def choose_api_host(requested):
+    """The address at which administrators and agents reach this Central.
+
+    The address the administrator entered is known to work, also in a private
+    network or behind NAT. A repeated setup without it keeps the configured
+    one, because the clients already use it. Asking the internet is the last
+    resort.
+    """
+    if requested:
+        return normalize_host(requested)
+    configured = urlsplit(read_env().get("SERVERGUARD_PUBLIC_API_URL", "")).hostname
+    if configured:
+        return normalize_host(configured)
+    return get_public_ip()
+
+
+def build_api_url(host):
+    return f"https://[{host}]:{HTTPS_PORT}" if ":" in host else f"https://{host}:{HTTPS_PORT}"
 
 
 def local_ips():
@@ -474,9 +606,9 @@ def local_ips():
     return sorted(addresses)
 
 
-def create_certificate(public_ip):
+def create_certificate(api_host):
     SSL_DIR.mkdir(parents=True, exist_ok=True)
-    os.chmod(SSL_DIR, 0o700)
+    grant_to_service(SSL_DIR, 0o750)
 
     if CERT.exists() and KEY.exists():
         print("Existing HTTPS certificate and private key preserved.")
@@ -487,11 +619,17 @@ def create_certificate(public_ip):
             if path.exists():
                 path.rename(path.with_suffix(path.suffix + ".broken-backup"))
 
-    ips = sorted(set([public_ip] + local_ips()))
+    ips = set(local_ips())
+    names = {"localhost"}
+    try:
+        ips.add(str(ipaddress.ip_address(api_host)))
+    except ValueError:
+        names.add(api_host)
+    ips = sorted(ips)
     openssl_config = SSL_DIR / "openssl.cnf"
     alt_names = "\n".join(
-        f"IP.{index} = {ip_address}"
-        for index, ip_address in enumerate(ips, start=1)
+        [f"IP.{index} = {address}" for index, address in enumerate(ips, start=1)]
+        + [f"DNS.{index} = {name}" for index, name in enumerate(sorted(names), start=1)]
     )
 
     openssl_config.write_text(
@@ -518,34 +656,43 @@ extendedKeyUsage=serverAuth
         encoding="utf-8",
     )
 
-    run([
-        "openssl",
-        "req",
-        "-x509",
-        "-nodes",
-        "-days",
-        "3650",
-        "-newkey",
-        "rsa:2048",
-        "-keyout",
-        str(KEY),
-        "-out",
-        str(CERT),
-        "-config",
-        str(openssl_config),
-        "-extensions",
-        "v3_req",
-    ])
+    run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-nodes",
+            "-days",
+            "3650",
+            "-newkey",
+            "rsa:2048",
+            "-keyout",
+            str(KEY),
+            "-out",
+            str(CERT),
+            "-config",
+            str(openssl_config),
+            "-extensions",
+            "v3_req",
+        ]
+    )
 
     os.chmod(KEY, 0o600)
     os.chmod(CERT, 0o644)
-    print(f"Certificate created with SAN: {', '.join(ips)}")
+    print(f"Certificate created with SAN: {', '.join(ips + sorted(names))}")
 
 
 def configure_nginx():
-    nginx_config = f"""server {{
-    listen {HTTPS_PORT} ssl;
-    listen [::]:{HTTPS_PORT} ssl;
+    # nginx refuses to start with an IPv6 address when the server has no IPv6.
+    ipv6 = Path("/proc/net/if_inet6")
+    listen_ipv6 = f"\n    listen [::]:{HTTPS_PORT} ssl;" if ipv6.exists() and ipv6.read_text().strip() else ""
+    nginx_config = f"""# Slows down password guessing and floods; one address, short bursts allowed.
+limit_req_zone $binary_remote_addr zone=serverguard_auth:10m rate=30r/m;
+limit_req_zone $binary_remote_addr zone=serverguard_api:10m rate=50r/s;
+limit_req_status 429;
+
+server {{
+    listen {HTTPS_PORT} ssl;{listen_ipv6}
     server_name _;
 
     ssl_certificate {CERT};
@@ -553,14 +700,22 @@ def configure_nginx():
     ssl_protocols TLSv1.2 TLSv1.3;
     client_max_body_size 20M;
 
-    location / {{
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    # The address nginx sees. What the client claims is not passed on.
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_read_timeout 120s;
+
+    location /api/v1/auth/ {{
+        limit_req zone=serverguard_auth burst=20 nodelay;
         proxy_pass http://127.0.0.1:{API_PORT};
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto https;
-        proxy_read_timeout 120s;
+    }}
+
+    location / {{
+        limit_req zone=serverguard_api burst=100 nodelay;
+        proxy_pass http://127.0.0.1:{API_PORT};
     }}
 }}
 """
@@ -599,14 +754,13 @@ def verify_https():
                 if response.status == 200 and body.get("success"):
                     print("HTTPS health check passed.")
                     return body
-        except Exception as error:
+        except (OSError, ValueError, http.client.HTTPException) as error:
             last_error = error
         time.sleep(2)
 
     nginx_logs = run(["journalctl", "-u", "nginx", "-n", "50", "--no-pager"], check=False)
     raise SetupError(
-        f"HTTPS health check failed on localhost. Last error: {last_error}\n\n"
-        f"Nginx journal:\n{nginx_logs.stdout}"
+        f"HTTPS health check failed on localhost. Last error: {last_error}\n\nNginx journal:\n{nginx_logs.stdout}"
     )
 
 
@@ -615,19 +769,16 @@ def certificate_fingerprint():
     return hashlib.sha256(certificate_der).hexdigest().upper()
 
 
-def save_config(public_ip):
+def save_config(api_host):
     fingerprint = certificate_fingerprint()
-    api_base_url = f"https://{public_ip}:{HTTPS_PORT}"
+    api_base_url = build_api_url(api_host)
     config = {
         "https_enabled": True,
         "api_base_url": api_base_url,
-        "api_host": public_ip,
+        "api_host": api_host,
         "api_port": HTTPS_PORT,
         "certificate": str(CERT),
-        "certificate_sha256": ":".join(
-            fingerprint[index:index + 2]
-            for index in range(0, len(fingerprint), 2)
-        ),
+        "certificate_sha256": ":".join(fingerprint[index : index + 2] for index in range(0, len(fingerprint), 2)),
     }
 
     HTTPS_CONFIG.parent.mkdir(parents=True, exist_ok=True)
@@ -639,15 +790,31 @@ def save_config(public_ip):
     # "Create administrator" request fails with "Server is not configured
     # for invitations." The API reads database.env on every request, so no
     # service restart is required.
-    write_env({
-        "SERVERGUARD_PUBLIC_API_URL": api_base_url,
-        "SERVERGUARD_TLS_CERT_FILE": str(CERT),
-    })
+    write_env(
+        {
+            "SERVERGUARD_PUBLIC_API_URL": api_base_url,
+            "SERVERGUARD_TLS_CERT_FILE": str(CERT),
+        }
+    )
     print("Invitation settings saved to database.env.")
 
 
+def parse_arguments():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--api-host",
+        help="address of this server as administrators and agents see it "
+        "(default: the configured one, otherwise the public IPv4 address)",
+    )
+    return parser.parse_args()
+
+
 def main():
+    arguments = parse_arguments()
     require_root()
+    # Before anything is changed: a wrong address must not stop a half-done setup.
+    if arguments.api_host:
+        normalize_host(arguments.api_host)
     print("=== ServerGuard automatic Auth API + HTTPS setup ===")
 
     values = ensure_secret()
@@ -660,9 +827,7 @@ def main():
     )
     missing = [key for key in required_database_keys if not values.get(key)]
     if missing:
-        raise SetupError(
-            f"Missing database settings in {ENV_FILE}: {', '.join(missing)}"
-        )
+        raise SetupError(f"Missing database settings in {ENV_FILE}: {', '.join(missing)}")
 
     # Deploy the complete source tree before installing/checking the API.
     # This includes project-local modules imported by auth_api.py.
@@ -678,15 +843,15 @@ def main():
     install_service()
     wait_api()
 
-    public_ip = get_public_ip()
-    create_certificate(public_ip)
+    api_host = choose_api_host(arguments.api_host)
+    create_certificate(api_host)
     configure_nginx()
     configure_firewall()
     verify_https()
-    save_config(public_ip)
+    save_config(api_host)
 
     print("Setup completed successfully.")
-    print(f"HTTPS API endpoint: https://{public_ip}:{HTTPS_PORT}")
+    print(f"HTTPS API endpoint: {build_api_url(api_host)}")
     print(f"Local Auth API: http://127.0.0.1:{API_PORT}")
     print(f"Config file: {HTTPS_CONFIG}")
 
@@ -694,6 +859,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - last resort of a command line program: report and exit
         print(f"\nHTTPS/SSL SETUP FAILED:\n{error}", file=sys.stderr)
         sys.exit(1)

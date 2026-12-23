@@ -1,8 +1,11 @@
 
 #include "administratormanager.h"
+#include "common/sessionsview.h"
 
+#include "administratorsview.h"
 #include "common/uistrings.h"
 #include "super_admin/assets/InfrastructureManager.h"
+#include "super_admin/operations/protectedoperationdialog.h"
 
 #include <QAbstractItemView>
 #include <QApplication>
@@ -22,6 +25,7 @@
 #include <QLayoutItem>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QObject>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
@@ -52,23 +56,6 @@ const QString AccentColor = "#D66C35";
 QString administratorStyleSheet()
 {
     return R"(
-        QDialog {
-            background-color: #F2F1EC;
-            color: #252421;
-            font-family: "Segoe UI";
-            font-size: 13px;
-        }
-
-        QWidget {
-            font-family: "Segoe UI";
-            color: #252421;
-        }
-
-        QLabel {
-            background: transparent;
-            color: #252421;
-        }
-
         QLabel#dialogTitle {
             font-size: 23px;
             font-weight: 700;
@@ -105,194 +92,6 @@ QString administratorStyleSheet()
             background-color: #FFFFFF;
             border: 1px solid #E5E1D8;
             border-radius: 10px;
-        }
-
-        QLineEdit,
-        QComboBox,
-        QPlainTextEdit {
-            background-color: #FFFFFF;
-            color: #252421;
-            border: 1px solid #DEDAD1;
-            border-radius: 6px;
-            padding: 9px 11px;
-            selection-background-color: #D66C35;
-            selection-color: #FFFFFF;
-        }
-
-        QLineEdit:hover,
-        QComboBox:hover,
-        QPlainTextEdit:hover {
-            border-color: #BEB8AD;
-        }
-
-        QLineEdit:focus,
-        QComboBox:focus,
-        QPlainTextEdit:focus {
-            border: 1px solid #D66C35;
-        }
-
-        QComboBox::drop-down {
-            border: none;
-            width: 28px;
-        }
-
-        QComboBox QAbstractItemView {
-            background-color: #FFFFFF;
-            color: #252421;
-            border: 1px solid #DEDAD1;
-            selection-background-color: #F4E6DC;
-            selection-color: #252421;
-            outline: none;
-        }
-
-        QCheckBox {
-            spacing: 9px;
-            color: #252421;
-            font-weight: 600;
-        }
-
-        QCheckBox::indicator {
-            width: 17px;
-            height: 17px;
-        }
-
-        QCheckBox::indicator:unchecked {
-            background-color: #FFFFFF;
-            border: 1px solid #BEB8AD;
-            border-radius: 4px;
-        }
-
-        QCheckBox::indicator:checked {
-            background-color: #D66C35;
-            border: 1px solid #D66C35;
-            border-radius: 4px;
-        }
-
-        QTreeWidget {
-            background-color: #FFFFFF;
-            alternate-background-color: #FAF9F6;
-            color: #252421;
-            border: 1px solid #E5E1D8;
-            border-radius: 7px;
-            outline: none;
-            padding: 6px;
-        }
-
-        QTreeWidget::item {
-            min-height: 29px;
-            padding: 3px;
-        }
-
-        QTreeWidget::item:hover {
-            background-color: #F7F3ED;
-        }
-
-        QTreeWidget::item:selected {
-            background-color: #F4E6DC;
-            color: #252421;
-        }
-
-        QHeaderView::section {
-            background-color: #F7F6F2;
-            color: #514E48;
-            border: none;
-            border-bottom: 1px solid #E5E1D8;
-            padding: 8px;
-            font-weight: 600;
-        }
-
-        QScrollArea {
-            background: transparent;
-            border: none;
-        }
-
-        QScrollBar:vertical {
-            background: transparent;
-            width: 9px;
-            margin: 2px;
-        }
-
-        QScrollBar::handle:vertical {
-            background-color: #C9C3B9;
-            border-radius: 4px;
-            min-height: 30px;
-        }
-
-        QScrollBar::handle:vertical:hover {
-            background-color: #A9A298;
-        }
-
-        QScrollBar::add-line:vertical,
-        QScrollBar::sub-line:vertical {
-            height: 0px;
-        }
-
-        QPushButton {
-            background-color: #FFFFFF;
-            color: #514E48;
-            border: 1px solid #DEDAD1;
-            border-radius: 6px;
-            padding: 9px 18px;
-            min-height: 20px;
-            font-weight: 600;
-        }
-
-        QPushButton:hover {
-            background-color: #F7F5F0;
-            border-color: #C9C3B9;
-        }
-
-        QPushButton:pressed {
-            background-color: #EEECE6;
-        }
-
-        QPushButton:disabled {
-            background-color: #EEECE6;
-            color: #A9A49B;
-            border-color: #E5E1D8;
-        }
-
-        QPushButton#primaryButton {
-            background-color: #D66C35;
-            color: #FFFFFF;
-            border: 1px solid #D66C35;
-        }
-
-        QPushButton#primaryButton:hover {
-            background-color: #BE5B2A;
-            border-color: #BE5B2A;
-        }
-
-        QPushButton#primaryButton:pressed {
-            background-color: #A94E24;
-        }
-
-        QPushButton#dangerButton {
-            background-color: #B5473C;
-            color: #FFFFFF;
-            border: 1px solid #B5473C;
-        }
-
-        QPushButton#dangerButton:hover {
-            background-color: #98392F;
-        }
-
-        QPushButton#adminCard {
-            background-color: #FFFFFF;
-            color: #252421;
-            border: 1px solid #E5E1D8;
-            border-radius: 9px;
-            text-align: left;
-            padding: 8px;
-        }
-
-        QPushButton#adminCard:hover {
-            background-color: #FAF7F2;
-            border-color: #D66C35;
-        }
-
-        QDialogButtonBox {
-            background: transparent;
         }
     )";
 }
@@ -393,7 +192,7 @@ QTreeWidgetItem* addNode(
     return item;
 }
 
-// Контейнер без чекбокса.
+
 QTreeWidgetItem* addContainer(
     QTreeWidget* tree,
     const QString& caption)
@@ -418,7 +217,7 @@ void addServers(
         addNode(
             tree,
             parent,
-            "Server: " + server.value("name"_s).toString(),
+            QObject::tr("Server: ") + server.value("name"_s).toString(),
             "server"_s,
             server.value("public_id"_s).toString());
     }
@@ -432,7 +231,7 @@ void addZone(
     auto* zoneItem = addNode(
         tree,
         parent,
-        "Zone: " + zone.value("name"_s).toString(),
+        QObject::tr("Zone: ") + zone.value("name"_s).toString(),
         "network_zone"_s,
         zone.value("public_id"_s).toString());
 
@@ -444,7 +243,7 @@ void addZone(
         auto* groupItem = addNode(
             tree,
             zoneItem,
-            "Group: " + group.value("name"_s).toString(),
+            QObject::tr("Group: ") + group.value("name"_s).toString(),
             "server_group"_s,
             group.value("public_id"_s).toString());
 
@@ -474,7 +273,7 @@ void buildAccessTree(
         auto* dcItem = addNode(
             tree,
             nullptr,
-            "Data center: " + dc.value("name"_s).toString(),
+            QObject::tr("Data center: ") + dc.value("name"_s).toString(),
             "data_center"_s,
             dc.value("public_id"_s).toString());
 
@@ -489,7 +288,7 @@ void buildAccessTree(
     {
         auto* container = addContainer(
             tree,
-            "Zones without a data center");
+            QObject::tr("Zones without a data center"));
 
         for (const QJsonValue& zoneValue : unassignedZones)
         {
@@ -570,6 +369,22 @@ void makeReadOnly(QTreeWidget* tree)
     }
 }
 
+void fillExpiryBox(QComboBox* box)
+{
+    // Те же значения, что INVITATION_EXPIRY_OPTIONS в auth_api.py.
+    for (const int minutes : {5, 10, 15, 20, 25, 30})
+        box->addItem(QObject::tr("%1 minutes").arg(minutes), minutes);
+    box->addItem(QObject::tr("1 hour"), 60);
+    box->addItem(QObject::tr("No expiration"), QVariant());
+    box->setCurrentIndex(2);
+}
+
+QJsonValue expiryValue(const QComboBox* box)
+{
+    const QVariant minutes = box->currentData();
+    return minutes.isValid() ? QJsonValue(minutes.toInt()) : QJsonValue(QJsonValue::Null);
+}
+
 QString statusColor(const QString& status)
 {
     const QString s = status.toLower();
@@ -621,8 +436,8 @@ void AdministratorManager::createAdministrator()
             {
                 QMessageBox::warning(
                     parentWidget,
-                    "Create administrator",
-                    "Could not load infrastructure.\n\n"
+                    QObject::tr("Create administrator"),
+                    QObject::tr("Could not load infrastructure.\n\n")
                         + result.error);
 
                 return;
@@ -646,7 +461,7 @@ void AdministratorManager::showCreateDialog(
     QDialog dialog(dialogParent_);
 
     dialog.setObjectName("createAdministratorDialog");
-    dialog.setWindowTitle("Create administrator");
+    dialog.setWindowTitle(QObject::tr("Create administrator"));
     dialog.setMinimumSize(700, 760);
     dialog.resize(780, 850);
 
@@ -666,11 +481,11 @@ void AdministratorManager::showCreateDialog(
     headerLayout->setContentsMargins(0, 0, 0, 0);
     headerLayout->setSpacing(5);
 
-    auto* title = new QLabel("Create administrator", header);
+    auto* title = new QLabel(QObject::tr("Create administrator"), header);
     title->setObjectName("dialogTitle");
 
     auto* subtitle = new QLabel(
-        "Create an administrator account and configure its infrastructure permissions.",
+        QObject::tr("Create an administrator account and configure its infrastructure permissions."),
         header);
     subtitle->setObjectName("dialogSubtitle");
     subtitle->setWordWrap(true);
@@ -707,8 +522,8 @@ void AdministratorManager::showCreateDialog(
 
     personalLayout->addWidget(
         createSectionTitle(
-            "Personal information",
-            "Enter the administrator's identity and contact details.",
+            QObject::tr("Personal information"),
+            QObject::tr("Enter the administrator's identity and contact details."),
             personalCard)->parentWidget());
 
     auto* personalForm = new QFormLayout;
@@ -724,9 +539,9 @@ void AdministratorManager::showCreateDialog(
     auto* usernameEdit = new QLineEdit(personalCard);
     auto* emailEdit = new QLineEdit(personalCard);
 
-    firstNameEdit->setPlaceholderText("First name");
-    lastNameEdit->setPlaceholderText("Last name");
-    usernameEdit->setPlaceholderText("Login");
+    firstNameEdit->setPlaceholderText(QObject::tr("First name"));
+    lastNameEdit->setPlaceholderText(QObject::tr("Last name"));
+    usernameEdit->setPlaceholderText(QObject::tr("Login", "title"));
     emailEdit->setPlaceholderText("administrator@example.com");
 
     firstNameEdit->setMinimumHeight(40);
@@ -734,10 +549,10 @@ void AdministratorManager::showCreateDialog(
     usernameEdit->setMinimumHeight(40);
     emailEdit->setMinimumHeight(40);
 
-    configureField(personalForm, "First name", firstNameEdit);
-    configureField(personalForm, "Last name", lastNameEdit);
-    configureField(personalForm, "Login", usernameEdit);
-    configureField(personalForm, "Email", emailEdit);
+    configureField(personalForm, QObject::tr("First name"), firstNameEdit);
+    configureField(personalForm, QObject::tr("Last name"), lastNameEdit);
+    configureField(personalForm, QObject::tr("Login", "title"), usernameEdit);
+    configureField(personalForm, QObject::tr("Email"), emailEdit);
 
     personalLayout->addLayout(personalForm);
 
@@ -755,8 +570,8 @@ void AdministratorManager::showCreateDialog(
 
     roleLayout->addWidget(
         createSectionTitle(
-            "Role and invitation",
-            "Select the administrator role and invitation expiration period.",
+            QObject::tr("Role and invitation"),
+            QObject::tr("Select the administrator role and invitation expiration period."),
             roleCard)->parentWidget());
 
     auto* roleForm = new QFormLayout;
@@ -775,50 +590,26 @@ void AdministratorManager::showCreateDialog(
 
     const char* const roles[][2] =
         {
-            {"Super Administrator", "super_admin"},
-            {"Infrastructure Administrator", "infrastructure_admin"},
-            {"Security Administrator", "security_admin"},
-            {"OT Administrator", "ot_admin"},
-            {"Operator", "operator"},
-            {"Viewer", "viewer"},
-            {"Auditor", "auditor"},
-            {"Maintenance / Support", "maintenance_support"}
+            {QT_TRANSLATE_NOOP("QObject", "Infrastructure Administrator"), "infrastructure_admin"},
+            {QT_TRANSLATE_NOOP("QObject", "Security Administrator"), "security_admin"},
+            {QT_TRANSLATE_NOOP("QObject", "OT Administrator"), "ot_admin"},
+            {QT_TRANSLATE_NOOP("QObject", "Operator"), "operator"},
+            {QT_TRANSLATE_NOOP("QObject", "Viewer"), "viewer"},
+            {QT_TRANSLATE_NOOP("QObject", "Auditor"), "auditor"},
+            {QT_TRANSLATE_NOOP("QObject", "Maintenance / Support"), "maintenance_support"}
         };
 
     for (const auto& role : roles)
     {
         roleBox->addItem(
-            QString::fromLatin1(role[0]),
+            QObject::tr(role[0]),
             QString::fromLatin1(role[1]));
     }
 
-    const struct
-    {
-        const char* label;
-        int minutes;
-    } expiries[] =
-        {
-            {"5 minutes", 5},
-            {"10 minutes", 10},
-            {"15 minutes", 15},
-            {"20 minutes", 20},
-            {"25 minutes", 25},
-            {"30 minutes", 30},
-            {"1 hour", 60}
-        };
+    fillExpiryBox(expiryBox);
 
-    for (const auto& expiry : expiries)
-    {
-        expiryBox->addItem(
-            QString::fromLatin1(expiry.label),
-            expiry.minutes);
-    }
-
-    expiryBox->addItem("No expiration", QVariant());
-    expiryBox->setCurrentIndex(2);
-
-    configureField(roleForm, "Administrator role", roleBox);
-    configureField(roleForm, "Invitation validity", expiryBox);
+    configureField(roleForm, QObject::tr("Administrator role"), roleBox);
+    configureField(roleForm, QObject::tr("Invitation validity"), expiryBox);
 
     roleLayout->addLayout(roleForm);
 
@@ -836,28 +627,22 @@ void AdministratorManager::showCreateDialog(
 
     accessLayout->addWidget(
         createSectionTitle(
-            "Infrastructure access",
-            "Choose which infrastructure objects this administrator can access.",
+            QObject::tr("Infrastructure access"),
+            QObject::tr("Choose which infrastructure objects this administrator can access."),
             accessCard)->parentWidget());
 
-    auto* fullAccessBox = new QCheckBox(
-        "Grant full infrastructure access",
-        accessCard);
-
-    fullAccessBox->setMinimumHeight(28);
-
     auto* fullAccessHint = new QLabel(
-        "When enabled, the administrator receives access to all data centers, zones, groups and servers.",
+        QObject::tr("Full access and the Super Administrator role are given later, when the person has "
+                    "registered: open the administrator in Access. Both need your security key."),
         accessCard);
 
     fullAccessHint->setObjectName("hintLabel");
     fullAccessHint->setWordWrap(true);
 
-    accessLayout->addWidget(fullAccessBox);
     accessLayout->addWidget(fullAccessHint);
 
     auto* treeCaption = new QLabel(
-        "SELECTED INFRASTRUCTURE",
+        QObject::tr("SELECTED INFRASTRUCTURE"),
         accessCard);
 
     treeCaption->setObjectName("fieldLabel");
@@ -867,7 +652,7 @@ void AdministratorManager::showCreateDialog(
     auto* tree = new QTreeWidget(accessCard);
 
     tree->setHeaderLabel(
-        "Infrastructure hierarchy");
+        QObject::tr("Infrastructure hierarchy"));
 
     tree->setMinimumHeight(300);
     tree->setMaximumHeight(440);
@@ -880,8 +665,8 @@ void AdministratorManager::showCreateDialog(
     accessLayout->addWidget(tree);
 
     auto* treeHint = new QLabel(
-        "Selecting a parent object grants access to all objects inside it. "
-        "You can also select individual zones, groups or servers.",
+        QObject::tr("Selecting a parent object grants access to all objects inside it. You can also select "
+                    "individual zones, groups or servers."),
         accessCard);
 
     treeHint->setObjectName("hintLabel");
@@ -897,62 +682,6 @@ void AdministratorManager::showCreateDialog(
     rootLayout->addWidget(scroll, 1);
 
     // ------------------------------------------------------------
-    // Access state
-    // ------------------------------------------------------------
-
-    bool forcedBySuperAdmin = false;
-
-    auto updateTreeState = [fullAccessBox, tree]()
-    {
-        tree->setEnabled(!fullAccessBox->isChecked());
-    };
-
-    auto updateRoleState = [
-                               roleBox,
-                               fullAccessBox,
-                               updateTreeState,
-                               &forcedBySuperAdmin]()
-    {
-        const bool isSuperAdmin =
-            roleBox->currentData().toString() == "super_admin";
-
-        if (isSuperAdmin)
-        {
-            fullAccessBox->setChecked(true);
-            forcedBySuperAdmin = true;
-        }
-        else if (forcedBySuperAdmin)
-        {
-            fullAccessBox->setChecked(false);
-            forcedBySuperAdmin = false;
-        }
-
-        fullAccessBox->setEnabled(!isSuperAdmin);
-
-        updateTreeState();
-    };
-
-    connect(
-        fullAccessBox,
-        &QCheckBox::toggled,
-        &dialog,
-        [updateTreeState]()
-        {
-            updateTreeState();
-        });
-
-    connect(
-        roleBox,
-        QOverload<int>::of(&QComboBox::currentIndexChanged),
-        &dialog,
-        [updateRoleState](int)
-        {
-            updateRoleState();
-        });
-
-    updateRoleState();
-
-    // ------------------------------------------------------------
     // Footer
     // ------------------------------------------------------------
 
@@ -962,9 +691,9 @@ void AdministratorManager::showCreateDialog(
     footerLayout->setContentsMargins(0, 12, 0, 0);
     footerLayout->setSpacing(10);
 
-    auto* cancelButton = new QPushButton("Cancel", footer);
+    auto* cancelButton = new QPushButton(QObject::tr("Cancel"), footer);
     auto* createButton = new QPushButton(
-        "Create administrator",
+        QObject::tr("Create administrator"),
         footer);
 
     createButton->setObjectName("primaryButton");
@@ -1015,8 +744,8 @@ void AdministratorManager::showCreateDialog(
     {
         QMessageBox::warning(
             dialogParent_,
-            "Create administrator",
-            "First name, last name, login and email are required.");
+            QObject::tr("Create administrator"),
+            QObject::tr("First name, last name, login and email are required."));
 
         return;
     }
@@ -1027,31 +756,18 @@ void AdministratorManager::showCreateDialog(
 
     QJsonArray grants;
 
-    if (fullAccessBox->isChecked())
+    for (int i = 0; i < tree->topLevelItemCount(); ++i)
+        collectGrants(tree->topLevelItem(i), grants);
+
+    if (grants.isEmpty())
     {
-        grants.append(QJsonObject{
-            {"scope"_s, "global"_s}
-        });
+        QMessageBox::warning(
+            dialogParent_,
+            QObject::tr("Create administrator"),
+            QObject::tr("Select at least one data center, zone, group or server."));
+
+        return;
     }
-    else
-    {
-        for (int i = 0; i < tree->topLevelItemCount(); ++i)
-            collectGrants(tree->topLevelItem(i), grants);
-
-        if (grants.isEmpty())
-        {
-            QMessageBox::warning(
-                dialogParent_,
-                "Create administrator",
-                "Select at least one data center, zone, group or server, "
-                "or enable full access.");
-
-            return;
-        }
-    }
-
-    const QVariant expiry =
-        expiryBox->currentData();
 
     const QJsonObject payload
         {
@@ -1060,12 +776,7 @@ void AdministratorManager::showCreateDialog(
             {"username"_s, username},
             {"email"_s, email},
             {"role_code"_s, roleBox->currentData().toString()},
-            {
-                "expires_in_minutes"_s,
-                expiry.isValid()
-                    ? QJsonValue(expiry.toInt())
-                    : QJsonValue(QJsonValue::Null)
-            },
+            {"expires_in_minutes"_s, expiryValue(expiryBox)},
             {"access_grants"_s, grants}
         };
 
@@ -1090,8 +801,8 @@ void AdministratorManager::showCreateDialog(
             {
                 QMessageBox::warning(
                     parentWidget,
-                    "Administrator creation",
-                    "Could not create administrator.\n\n"
+                    QObject::tr("Administrator creation"),
+                    QObject::tr("Could not create administrator.\n\n")
                         + result.error);
 
                 return;
@@ -1131,6 +842,7 @@ void AdministratorManager::showCreateDialog(
                 self->refreshAdministrators();
 
                 self->showCredentialsDialog(
+                    QObject::tr("Administrator created"),
                     credentials,
                     password,
                     link);
@@ -1144,13 +856,14 @@ void AdministratorManager::showCreateDialog(
 // ====================================================================
 
 void AdministratorManager::showCredentialsDialog(
+    const QString& heading,
     const QJsonObject& credentials,
     const QString& temporaryPassword,
     const QString& link)
 {
     QDialog dialog(dialogParent_);
 
-    dialog.setWindowTitle("Administrator created");
+    dialog.setWindowTitle(heading);
     dialog.setMinimumSize(580, 500);
     dialog.resize(640, 560);
 
@@ -1161,14 +874,14 @@ void AdministratorManager::showCredentialsDialog(
     layout->setSpacing(15);
 
     auto* title = new QLabel(
-        "Administrator created",
+        heading,
         &dialog);
 
     title->setObjectName("dialogTitle");
 
     auto* info = new QLabel(
-        "The administrator account was created successfully. "
-        "Save the temporary password and invitation link.",
+        QObject::tr("Give the link and the temporary password to the administrator. They are shown once: later "
+                    "they can only be created again."),
         &dialog);
 
     info->setWordWrap(true);
@@ -1181,11 +894,7 @@ void AdministratorManager::showCredentialsDialog(
     detailsLayout->setContentsMargins(18, 16, 18, 16);
 
     auto* details = new QLabel(
-        QString(
-            "Name: %1\n"
-            "Login: %2\n"
-            "Temporary password: %3\n"
-            "Role: %4")
+        QObject::tr("Name: %1\nLogin: %2\nTemporary password: %3\nRole: %4")
             .arg(
                 credentials.value("full_name"_s).toString(),
                 credentials.value("login"_s).toString(),
@@ -1201,13 +910,14 @@ void AdministratorManager::showCredentialsDialog(
     detailsLayout->addWidget(details);
 
     auto* linkCaption = new QLabel(
-        "Invitation link",
+        QObject::tr("Invitation link"),
         &dialog);
 
     linkCaption->setObjectName("sectionTitle");
 
     auto* linkHint = new QLabel(
-        "Single-use link. It is valid until its expiration time.",
+        QObject::tr("One-time link: it works until registration or until it expires. It is already copied to the "
+                    "clipboard."),
         &dialog);
 
     linkHint->setObjectName("hintLabel");
@@ -1218,13 +928,13 @@ void AdministratorManager::showCredentialsDialog(
     linkEdit->setMinimumHeight(100);
 
     auto* copyButton = new QPushButton(
-        "Copy invitation link",
+        QObject::tr("Copy link"),
         &dialog);
 
     copyButton->setObjectName("primaryButton");
 
     auto* closeButton = new QPushButton(
-        "Close",
+        QObject::tr("Close"),
         &dialog);
 
     auto* footer = new QHBoxLayout;
@@ -1263,73 +973,26 @@ void AdministratorManager::showCredentialsDialog(
 // Administrator list
 // ====================================================================
 
-QWidget* AdministratorManager::createListPanel(QWidget* parent)
+QWidget* AdministratorManager::createView(QWidget* parent)
 {
-    auto* panel = new QWidget(parent);
+    view_ = new AdministratorsView(parent);
 
-    applyAdministratorStyle(panel);
+    connect(view_, &AdministratorsView::createRequested,
+            this, &AdministratorManager::createAdministrator);
+    connect(view_, &AdministratorsView::refreshRequested,
+            this, &AdministratorManager::refreshAdministrators);
+    connect(view_, &AdministratorsView::detailsRequested,
+            this, &AdministratorManager::showDetails);
+    connect(view_, &AdministratorsView::invitationRequested,
+            this, &AdministratorManager::recreateInvitation);
 
-    auto* layout = new QVBoxLayout(panel);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(14);
-
-    auto* header = new QHBoxLayout;
-
-    auto* title = new QLabel(
-        "Administrators",
-        panel);
-
-    title->setObjectName("dialogTitle");
-
-    auto* refresh = new QPushButton(
-        "Refresh",
-        panel);
-
-    header->addWidget(title);
-    header->addStretch(1);
-    header->addWidget(refresh);
-
-    layout->addLayout(header);
-
-    listStatus_ = new QLabel(panel);
-    listStatus_->setObjectName("dialogSubtitle");
-
-    layout->addWidget(listStatus_);
-
-    auto* scroll = new QScrollArea(panel);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setMinimumHeight(300);
-
-    auto* content = new QWidget(scroll);
-
-    listLayout_ = new QVBoxLayout(content);
-    listLayout_->setContentsMargins(2, 2, 9, 2);
-    listLayout_->setSpacing(9);
-    listLayout_->addStretch(1);
-
-    scroll->setWidget(content);
-
-    layout->addWidget(scroll, 1);
-
-    connect(
-        refresh,
-        &QPushButton::clicked,
-        this,
-        &AdministratorManager::refreshAdministrators);
-
-    QTimer::singleShot(
-        0,
-        this,
-        &AdministratorManager::refreshAdministrators);
-
-    return panel;
+    return view_;  // it asks for the list when it is shown
 }
 
 void AdministratorManager::refreshAdministrators()
 {
-    if (listStatus_)
-        listStatus_->setText("Loading administrators...");
+    if (view_ && !view_->isLoaded())
+        view_->showStatus(QObject::tr("Loading administrators..."));
 
     QPointer<AdministratorManager> self(this);
 
@@ -1338,145 +1001,103 @@ void AdministratorManager::refreshAdministrators()
         "/api/v1/admin/administrators"_s,
         [self](const InfrastructureManager::ApiResult& result)
         {
-            if (!self || !self->listStatus_)
+            if (!self || !self->view_)
                 return;
 
-            if (!result.ok)
-            {
-                self->listStatus_->setText(
-                    "Could not load administrators: "
-                    + result.error);
-
-                return;
-            }
-
-            self->populateList(
-                result.object.value("administrators"_s).toArray());
+            if (result.ok)
+                self->view_->showAdministrators(
+                    result.object.value("administrators"_s).toArray());
+            else if (result.statusCode == 403)
+                self->view_->showDenied(
+                    QObject::tr("This page is available only to the Super Administrator."));
+            else
+                self->view_->showStatus(
+                    QObject::tr("Could not load administrators: ") + result.error, true);
         },
         QJsonObject());
 }
 
-void AdministratorManager::populateList(
-    const QJsonArray& administrators)
+// ====================================================================
+// New invitation link
+// ====================================================================
+
+void AdministratorManager::recreateInvitation(const QString& publicId)
 {
-    if (!listLayout_)
+    QDialog dialog(dialogParent_);
+    dialog.setWindowTitle(QObject::tr("Recreate link"));
+    dialog.setMinimumWidth(460);
+
+    auto* layout = new QVBoxLayout(&dialog);
+    layout->setContentsMargins(24, 22, 24, 20);
+    layout->setSpacing(14);
+
+    auto* info = new QLabel(
+        QObject::tr("A new link and a new temporary password will be created. The previous link and password "
+                    "will stop working at once."),
+        &dialog);
+    info->setWordWrap(true);
+    layout->addWidget(info);
+
+    auto* form = new QFormLayout;
+    auto* expiryBox = new QComboBox(&dialog);
+    fillExpiryBox(expiryBox);
+    form->addRow(QObject::tr("Valid for"), expiryBox);
+    layout->addLayout(form);
+
+    auto* buttons = new QDialogButtonBox(&dialog);
+    auto* create = buttons->addButton(QObject::tr("Create link"), QDialogButtonBox::AcceptRole);
+    create->setObjectName("primaryButton");
+    buttons->addButton(QObject::tr("Cancel"), QDialogButtonBox::RejectRole);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    applyAdministratorStyle(&dialog);
+
+    if (dialog.exec() != QDialog::Accepted)
         return;
 
-    // Удаляем старые карточки, сохраняя последний stretch.
-    while (listLayout_->count() > 1)
-    {
-        QLayoutItem* item =
-            listLayout_->takeAt(0);
+    QPointer<AdministratorManager> self(this);
+    infrastructure_->apiRequest(
+        "POST"_s,
+        "/api/v1/admin/administrators/"_s + publicId + "/invitation"_s,
+        [self](const InfrastructureManager::ApiResult& result)
+        {
+            if (!self)
+                return;
+            self->refreshAdministrators();
 
-        if (QWidget* widget = item->widget())
-            widget->deleteLater();
-
-        delete item;
-    }
-
-    if (listStatus_)
-    {
-        listStatus_->setText(
-            administrators.isEmpty()
-                ? "No administrators yet."
-                : QString("Total administrators: %1")
-                      .arg(administrators.size()));
-    }
-
-    QWidget* content =
-        listLayout_->parentWidget();
-
-    for (const QJsonValue& value : administrators)
-    {
-        const QJsonObject admin =
-            value.toObject();
-
-        const QString publicId =
-            admin.value("public_id"_s).toString();
-
-        const QString fullName =
-            (admin.value("first_name"_s).toString()
-             + " "
-             + admin.value("last_name"_s).toString()).trimmed();
-
-        const QString status =
-            admin.value("status"_s).toString();
-
-        auto* card = new QPushButton(content);
-
-        card->setObjectName("adminCard");
-        card->setCursor(Qt::PointingHandCursor);
-        card->setMinimumHeight(78);
-        card->setSizePolicy(
-            QSizePolicy::Expanding,
-            QSizePolicy::Fixed);
-
-        auto* row = new QHBoxLayout(card);
-        row->setContentsMargins(16, 10, 16, 10);
-        row->setSpacing(14);
-
-        auto* left = new QVBoxLayout;
-        left->setSpacing(4);
-
-        auto* nameLabel = new QLabel(
-            fullName,
-            card);
-
-        nameLabel->setStyleSheet(
-            "background: transparent;"
-            "color: #252421;"
-            "font-size: 14px;"
-            "font-weight: 700;");
-
-        auto* idLabel = new QLabel(
-            "ID: " + publicId,
-            card);
-
-        idLabel->setStyleSheet(
-            "background: transparent;"
-            "color: #77736C;"
-            "font-size: 11px;");
-
-        left->addWidget(nameLabel);
-        left->addWidget(idLabel);
-
-        auto* statusLabel = new QLabel(
-            status.toUpper(),
-            card);
-
-        statusLabel->setObjectName("statusLabel");
-
-        statusLabel->setStyleSheet(
-            "background: transparent;"
-            "font-weight: 700;"
-            "font-size: 11px;"
-            "color: " + statusColor(status) + ";");
-
-        row->addLayout(left, 1);
-        row->addWidget(statusLabel);
-
-        nameLabel->setAttribute(
-            Qt::WA_TransparentForMouseEvents);
-
-        idLabel->setAttribute(
-            Qt::WA_TransparentForMouseEvents);
-
-        statusLabel->setAttribute(
-            Qt::WA_TransparentForMouseEvents);
-
-        connect(
-            card,
-            &QPushButton::clicked,
-            this,
-            [this, publicId]()
+            if (!result.ok)
             {
-                showDetails(publicId);
-            });
+                const QString reason =
+                    result.statusCode == 409
+                        ? QObject::tr("The administrator has already registered or the account is disabled.")
+                        : result.error;
+                QMessageBox::warning(
+                    self->dialogParent_,
+                    QObject::tr("Recreate link"),
+                    QObject::tr("Could not create a new link.\n\n") + reason);
+                return;
+            }
 
-        listLayout_->insertWidget(
-            listLayout_->count() - 1,
-            card);
-    }
+            const QJsonObject administrator = result.object.value("administrator"_s).toObject();
+            const QString link =
+                result.object.value("invitation"_s).toObject().value("link"_s).toString();
+            const QString name =
+                administrator.value("first_name"_s).toString() + " "
+                + administrator.value("last_name"_s).toString();
+
+            QApplication::clipboard()->setText(link);
+            self->showCredentialsDialog(
+                QObject::tr("New link created"),
+                {
+                    {"full_name"_s, name.trimmed()},
+                    {"login"_s, administrator.value("username"_s)},
+                    {"role_name"_s, administrator.value("role_name"_s)}
+                },
+                result.object.value("temporary_password"_s).toString(),
+                link);
+        },
+        QJsonObject{{"expires_in_minutes"_s, expiryValue(expiryBox)}});
 }
 
 // ====================================================================
@@ -1502,8 +1123,8 @@ void AdministratorManager::showDetails(
             {
                 QMessageBox::warning(
                     parentWidget,
-                    "Administrator",
-                    "Could not load administrator.\n\n"
+                    QObject::tr("Administrator"),
+                    QObject::tr("Could not load administrator.\n\n")
                         + result.error);
 
                 return;
@@ -1525,8 +1146,8 @@ void AdministratorManager::showDetails(
                     {
                         QMessageBox::warning(
                             parentWidget,
-                            "Administrator",
-                            "Could not load infrastructure.\n\n"
+                            QObject::tr("Administrator"),
+                            QObject::tr("Could not load infrastructure.\n\n")
                                 + treeResult.error);
 
                         return;
@@ -1549,7 +1170,7 @@ void AdministratorManager::showDetailDialog(
 {
     QDialog dialog(dialogParent_);
 
-    dialog.setWindowTitle("Administrator details");
+    dialog.setWindowTitle(QObject::tr("Administrator details"));
     dialog.setMinimumSize(620, 700);
     dialog.resize(700, 780);
 
@@ -1560,13 +1181,13 @@ void AdministratorManager::showDetailDialog(
     root->setSpacing(14);
 
     auto* title = new QLabel(
-        "Administrator details",
+        QObject::tr("Administrator details"),
         &dialog);
 
     title->setObjectName("dialogTitle");
 
     auto* subtitle = new QLabel(
-        "Account information and assigned infrastructure permissions.",
+        QObject::tr("Account information and assigned infrastructure permissions."),
         &dialog);
 
     subtitle->setObjectName("dialogSubtitle");
@@ -1597,8 +1218,8 @@ void AdministratorManager::showDetailDialog(
 
     accountLayout->addWidget(
         createSectionTitle(
-            "Account information",
-            "Administrator identity and account status.",
+            QObject::tr("Account information"),
+            QObject::tr("Administrator identity and account status."),
             accountCard)->parentWidget());
 
     auto* form = new QFormLayout;
@@ -1634,11 +1255,11 @@ void AdministratorManager::showDetailDialog(
     auto* nameValue = new QLabel(fullName, accountCard);
     nameValue->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
-    configureField(form, "Name", nameValue);
+    configureField(form, QObject::tr("Name", "person"), nameValue);
     configureField(form, "ID", field("public_id"));
-    configureField(form, "Username", field("username"));
-    configureField(form, "Email", field("email"));
-    configureField(form, "Role", field("role"));
+    configureField(form, QObject::tr("Username"), field("username"));
+    configureField(form, QObject::tr("Email"), field("email"));
+    configureField(form, QObject::tr("Role"), field("role"));
 
     auto* statusLabel = field("status");
     statusLabel->setObjectName("statusLabel");
@@ -1648,7 +1269,15 @@ void AdministratorManager::showDetailDialog(
         + statusColor(administrator.value("status"_s).toString())
         + ";");
 
-    configureField(form, "Status", statusLabel);
+    configureField(form, QObject::tr("Status"), statusLabel);
+
+    const QString registration = AdministratorsView::registrationText(administrator);
+    if (!registration.isEmpty())
+    {
+        auto* registrationLabel = new QLabel(registration, accountCard);
+        registrationLabel->setWordWrap(true);
+        configureField(form, QObject::tr("Registration"), registrationLabel);
+    }
 
     accountLayout->addLayout(form);
     contentLayout->addWidget(accountCard);
@@ -1665,8 +1294,8 @@ void AdministratorManager::showDetailDialog(
 
     accessLayout->addWidget(
         createSectionTitle(
-            "Infrastructure permissions",
-            "Infrastructure objects currently available to this administrator.",
+            QObject::tr("Infrastructure permissions"),
+            QObject::tr("Infrastructure objects currently available to this administrator."),
             accessCard)->parentWidget());
 
     const QJsonArray grants =
@@ -1675,7 +1304,7 @@ void AdministratorManager::showDetailDialog(
     bool fullAccess = false;
 
     auto* tree = new QTreeWidget(accessCard);
-    tree->setHeaderLabel("Accessible infrastructure");
+    tree->setHeaderLabel(QObject::tr("Accessible infrastructure"));
     tree->setMinimumHeight(300);
     tree->setMaximumHeight(420);
 
@@ -1738,7 +1367,7 @@ void AdministratorManager::showDetailDialog(
     if (fullAccess)
     {
         auto* accessInfo = new QLabel(
-            "Full access: all data centers, zones, groups and servers.",
+            QObject::tr("Full access: all data centers, zones, groups and servers."),
             accessCard);
 
         accessInfo->setWordWrap(true);
@@ -1750,7 +1379,7 @@ void AdministratorManager::showDetailDialog(
     else if (!anyAccess)
     {
         auto* accessInfo = new QLabel(
-            "No access granted.",
+            QObject::tr("No access granted."),
             accessCard);
 
         accessInfo->setWordWrap(true);
@@ -1775,17 +1404,30 @@ void AdministratorManager::showDetailDialog(
     auto* footer = new QHBoxLayout;
 
     auto* editButton = new QPushButton(
-        "Edit access",
+        QObject::tr("Edit access"),
         &dialog);
 
     auto* deleteButton = new QPushButton(
-        "Delete administrator",
+        QObject::tr("Delete administrator"),
         &dialog);
 
     deleteButton->setObjectName("dangerButton");
 
+    auto* sessionsButton = new QPushButton(
+        QObject::tr("Sessions"),
+        &dialog);
+
+    connect(sessionsButton, &QPushButton::clicked, &dialog,
+            [this, publicId, fullName, &dialog]()
+            {
+                SessionsView::open(
+                    infrastructure_->api(),
+                    "/api/v1/admin/administrators/"_s + publicId + "/sessions"_s,
+                    QObject::tr("Sessions: ") + fullName, &dialog);
+            });
+
     auto* closeButton = new QPushButton(
-        "Close",
+        QObject::tr("Close"),
         &dialog);
 
     editButton->setEnabled(!isSuperAdmin);
@@ -1793,15 +1435,26 @@ void AdministratorManager::showDetailDialog(
     if (isSuperAdmin)
     {
         editButton->setToolTip(
-            "Super Administrator always has full access.");
+            QObject::tr("Super Administrator always has full access."));
     }
 
+    auto* promoteButton = new QPushButton(
+        QObject::tr("Make Super Administrator"),
+        &dialog);
+
+    promoteButton->setVisible(!isSuperAdmin);
+
     footer->addWidget(deleteButton);
+    footer->addWidget(promoteButton);
     footer->addStretch(1);
+    footer->addWidget(sessionsButton);
     footer->addWidget(editButton);
     footer->addWidget(closeButton);
 
     root->addLayout(footer);
+
+    // The translated button texts can need more room than the default width.
+    dialog.setMinimumWidth(qMax(dialog.minimumWidth(), root->minimumSize().width()));
 
     connect(
         closeButton,
@@ -1812,6 +1465,26 @@ void AdministratorManager::showDetailDialog(
     QPointer<AdministratorManager> self(this);
     QPointer<QWidget> parentWidget = dialogParent_;
     QPointer<QDialog> detailsDialog(&dialog);
+
+    // Central carries these out after the approval and the waiting period.
+    const auto requestOperation = [self, detailsDialog, publicId, fullName](const QString& action)
+    {
+        if (self && detailsDialog
+            && ProtectedOperationDialog::open(
+                self->infrastructure_->api(),
+                {action, "administrator"_s, publicId, fullName},
+                detailsDialog)
+            && detailsDialog)
+        {
+            detailsDialog->done(QDialog::Accepted);
+        }
+    };
+
+    connect(
+        promoteButton,
+        &QPushButton::clicked,
+        &dialog,
+        [requestOperation]() { requestOperation("administrator.promote_super"_s); });
 
     // ------------------------------------------------------------
     // Edit access
@@ -1827,7 +1500,9 @@ void AdministratorManager::showDetailDialog(
          administrator,
          dataCenters,
          unassignedZones,
-         publicId]()
+         publicId,
+         fullAccess,
+         requestOperation]()
         {
             if (!self || !detailsDialog)
                 return;
@@ -1840,6 +1515,13 @@ void AdministratorManager::showDetailDialog(
                     unassignedZones,
                     newGrants))
             {
+                return;
+            }
+
+            if (newGrants.first().toObject().value("scope"_s).toString() == "global")
+            {
+                if (!fullAccess)
+                    requestOperation("administrator.grant_global"_s);
                 return;
             }
 
@@ -1860,8 +1542,8 @@ void AdministratorManager::showDetailDialog(
                     {
                         QMessageBox::warning(
                             parentWidget,
-                            "Edit access",
-                            "Could not update access.\n\n"
+                            QObject::tr("Edit access"),
+                            QObject::tr("Could not update access.\n\n")
                                 + result.error);
 
                         return;
@@ -1875,8 +1557,8 @@ void AdministratorManager::showDetailDialog(
 
                     QMessageBox::information(
                         parentWidget,
-                        "Edit access",
-                        "Access updated.");
+                        QObject::tr("Edit access"),
+                        QObject::tr("Access updated."));
                 },
                 payload);
         });
@@ -1889,59 +1571,7 @@ void AdministratorManager::showDetailDialog(
         deleteButton,
         &QPushButton::clicked,
         &dialog,
-        [self,
-         parentWidget,
-         detailsDialog,
-         publicId,
-         fullName]()
-        {
-            if (!self || !detailsDialog)
-                return;
-
-            const auto answer = QMessageBox::question(
-                parentWidget,
-                "Delete administrator",
-                "Delete administrator \"" + fullName + "\"?\n\n"
-                                                       "Their access will be removed and active sessions revoked. "
-                                                       "The login and email will become available again.",
-                QMessageBox::Yes | QMessageBox::No,
-                QMessageBox::No);
-
-            if (answer != QMessageBox::Yes)
-                return;
-
-            self->infrastructure_->apiRequest(
-                "POST"_s,
-                "/api/v1/admin/administrators/"_s
-                    + publicId
-                    + "/delete"_s,
-                [self, parentWidget, detailsDialog](
-                    const InfrastructureManager::ApiResult& result)
-                {
-                    if (!result.ok)
-                    {
-                        QMessageBox::warning(
-                            parentWidget,
-                            "Delete administrator",
-                            "Could not delete administrator.\n\n"
-                                + result.error);
-
-                        return;
-                    }
-
-                    if (self)
-                        self->refreshAdministrators();
-
-                    if (detailsDialog)
-                        detailsDialog->done(QDialog::Accepted);
-
-                    QMessageBox::information(
-                        parentWidget,
-                        "Delete administrator",
-                        "Administrator deleted.");
-                },
-                QJsonObject());
-        });
+        [requestOperation]() { requestOperation("administrator.delete"_s); });
 
     dialog.exec();
 }
@@ -1958,7 +1588,7 @@ bool AdministratorManager::showAccessDialog(
 {
     QDialog dialog(dialogParent_);
 
-    dialog.setWindowTitle("Edit access");
+    dialog.setWindowTitle(QObject::tr("Edit access"));
     dialog.setMinimumSize(650, 700);
     dialog.resize(720, 780);
 
@@ -1969,7 +1599,7 @@ bool AdministratorManager::showAccessDialog(
     root->setSpacing(14);
 
     auto* title = new QLabel(
-        "Edit infrastructure access",
+        QObject::tr("Edit infrastructure access"),
         &dialog);
 
     title->setObjectName("dialogTitle");
@@ -1980,7 +1610,7 @@ bool AdministratorManager::showAccessDialog(
          + administrator.value("last_name"_s).toString()).trimmed();
 
     auto* caption = new QLabel(
-        "Configure access permissions for "
+        QObject::tr("Configure access permissions for ")
             + fullName
             + " ("
             + administrator.value("username"_s).toString()
@@ -2005,16 +1635,16 @@ bool AdministratorManager::showAccessDialog(
 
     accessLayout->addWidget(
         createSectionTitle(
-            "Access permissions",
-            "Select the infrastructure objects this administrator can manage.",
+            QObject::tr("Access permissions"),
+            QObject::tr("Select the infrastructure objects this administrator can manage."),
             accessCard)->parentWidget());
 
     auto* fullAccessBox = new QCheckBox(
-        "Grant full access",
+        QObject::tr("Grant full access"),
         accessCard);
 
     auto* fullAccessHint = new QLabel(
-        "Full access includes every data center, zone, group and server.",
+        QObject::tr("Full access includes every data center, zone, group and server. Giving it needs your security key."),
         accessCard);
 
     fullAccessHint->setObjectName("hintLabel");
@@ -2024,7 +1654,7 @@ bool AdministratorManager::showAccessDialog(
     accessLayout->addWidget(fullAccessHint);
 
     auto* treeCaption = new QLabel(
-        "INFRASTRUCTURE HIERARCHY",
+        QObject::tr("INFRASTRUCTURE HIERARCHY"),
         accessCard);
 
     treeCaption->setObjectName("fieldLabel");
@@ -2033,7 +1663,7 @@ bool AdministratorManager::showAccessDialog(
 
     auto* tree = new QTreeWidget(accessCard);
 
-    tree->setHeaderLabel("Infrastructure objects");
+    tree->setHeaderLabel(QObject::tr("Infrastructure objects"));
     tree->setMinimumHeight(380);
 
     buildAccessTree(
@@ -2089,7 +1719,7 @@ bool AdministratorManager::showAccessDialog(
     accessLayout->addWidget(tree);
 
     auto* treeHint = new QLabel(
-        "A checked parent object grants access to all its children.",
+        QObject::tr("A checked parent object grants access to all its children."),
         accessCard);
 
     treeHint->setObjectName("hintLabel");
@@ -2106,11 +1736,11 @@ bool AdministratorManager::showAccessDialog(
     auto* footer = new QHBoxLayout;
 
     auto* cancelButton = new QPushButton(
-        "Cancel",
+        QObject::tr("Cancel"),
         &dialog);
 
     auto* saveButton = new QPushButton(
-        "Save permissions",
+        QObject::tr("Save permissions"),
         &dialog);
 
     saveButton->setObjectName("primaryButton");
@@ -2159,9 +1789,8 @@ bool AdministratorManager::showAccessDialog(
         {
             QMessageBox::warning(
                 dialogParent_,
-                "Edit access",
-                "Select at least one data center, zone, group or server, "
-                "or enable full access.");
+                QObject::tr("Edit access"),
+                QObject::tr("Select at least one data center, zone, group or server, or enable full access."));
 
             return false;
         }

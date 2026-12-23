@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import sys
+import logging
 import time
-from typing import Callable
+from collections.abc import Callable
 
 from sg_agent.core import storage
 from sg_agent.core.central import Central
@@ -22,9 +22,7 @@ INTERVAL_MINIMUMS = {"interval_seconds": 2, "security_scan_interval": 5}
 INTERVAL_DEFAULTS = {"interval_seconds": 5, "security_scan_interval": 15}
 MAX_INTERVAL = 3600
 
-
-def log(message: str) -> None:
-    print(message, file=sys.stderr, flush=True)
+logger = logging.getLogger("sg_agent.runner")
 
 
 class Runner:
@@ -46,14 +44,14 @@ class Runner:
         """Run one action; a failure never affects the others."""
         try:
             action()
-        except Exception as error:
+        except Exception as error:  # one failing module must not stop the others
             text = f"{type(error).__name__}: {error}"
             if self.errors.get(name) != text:  # do not repeat it every cycle
-                log(f"{name} failed: {text}")
+                logger.warning("%s failed: %s", name, text, exc_info=logger.isEnabledFor(logging.DEBUG))
                 self.errors[name] = text
             return False
         if self.errors.pop(name, None):
-            log(f"{name} recovered")
+            logger.info("%s recovered", name)
         return True
 
     def tick(self) -> None:
@@ -61,7 +59,7 @@ class Runner:
         for module in self.modules:
             enabled = self.switches.is_enabled(module.name)
             if self.active.get(module.name) != enabled:
-                log(f"{module.name}: {'on' if enabled else 'off'}")
+                logger.info("%s: %s", module.name, "on" if enabled else "off")
                 self.active[module.name] = enabled
                 self.due.pop(module.name, None)
                 if not enabled:
@@ -73,8 +71,7 @@ class Runner:
         # Not a module: without it Central would show the server as offline.
         if self._is_due("heartbeat"):
             self.attempt("heartbeat", self.heartbeat)
-            self.due["heartbeat"] = time.monotonic() + min(
-                self._interval("interval_seconds"), MAX_HEARTBEAT_INTERVAL)
+            self.due["heartbeat"] = time.monotonic() + min(self._interval("interval_seconds"), MAX_HEARTBEAT_INTERVAL)
         if self._is_due("events"):
             sent = self.attempt("events", lambda: self.events.send(self.central))
             self.due["events"] = time.monotonic() + (EVENT_INTERVAL if sent else EVENT_RETRY_INTERVAL)
@@ -89,10 +86,15 @@ class Runner:
         """What Central shows to administrators."""
         return {
             "configuration_version": self.version,
-            "modules": [{"name": name, "title": title[:255],
-                         "enabled": self.switches.values.get(name, True),
-                         "error": self.errors.get(name, "")[:500] or None}
-                        for name, title in sorted(self.titles.items())],
+            "modules": [
+                {
+                    "name": name,
+                    "title": title[:255],
+                    "enabled": self.switches.values.get(name, True),
+                    "error": self.errors.get(name, "")[:500] or None,
+                }
+                for name, title in sorted(self.titles.items())
+            ],
             **{key: self._interval(key) for key in INTERVAL_DEFAULTS},
         }
 
@@ -103,18 +105,23 @@ class Runner:
         self.apply(configuration)
         self.central.heartbeat(self.state())  # confirm at once
         if configuration.get("restart") is True:
-            log("Restart requested by Central")
+            logger.info("Restart requested by Central")
             raise SystemExit(0)  # systemd starts the agent again
 
     def apply(self, configuration: dict) -> None:
         """Apply changes made in the client. Anything unknown is ignored."""
-        switches = {name: enabled for name, enabled in (configuration.get("modules") or {}).items()
-                    if name in self.titles and isinstance(enabled, bool)}
+        switches = {
+            name: enabled
+            for name, enabled in (configuration.get("modules") or {}).items()
+            if name in self.titles and isinstance(enabled, bool)
+        }
         if switches:
             self.switches.update(switches)
-        intervals = {key: min(max(configuration[key], minimum), MAX_INTERVAL)
-                     for key, minimum in INTERVAL_MINIMUMS.items()
-                     if type(configuration.get(key)) is int}
+        intervals = {
+            key: min(max(configuration[key], minimum), MAX_INTERVAL)
+            for key, minimum in INTERVAL_MINIMUMS.items()
+            if type(configuration.get(key)) is int
+        }
         if intervals:
             self.central.config.update(intervals)
             self.central.save_config()
@@ -122,7 +129,7 @@ class Runner:
         # Saved last: if anything above fails, Central offers the changes again.
         self.version = int(configuration["version"])
         storage.write_json(storage.state_path("agent"), {"configuration_version": self.version})
-        log(f"Applied configuration {self.version} from Central")
+        logger.info("Applied configuration %s from Central", self.version)
 
 
 def migrate_old_state() -> None:
@@ -131,9 +138,11 @@ def migrate_old_state() -> None:
     old = storage.read_json(old_path)
     if not isinstance(old, dict):
         return
-    for name, key, kind in (("security.users", "users", dict),
-                            ("security.ssh_keys", "ssh_keys", dict),
-                            ("events", "pending_events", list)):
+    for name, key, kind in (
+        ("security.users", "users", dict),
+        ("security.ssh_keys", "ssh_keys", dict),
+        ("events", "pending_events", list),
+    ):
         if isinstance(old.get(key), kind) and not storage.state_path(name).exists():
             storage.write_json(storage.state_path(name), old[key])
     old_path.unlink()
@@ -143,6 +152,7 @@ def run() -> None:
     central = Central()
     central.enroll_if_needed()
     runner = Runner(central)
+    logger.info("Agent started: %d modules, Central %s", len(runner.modules), central.config["central_api_url"])
     while True:
         runner.tick()
         time.sleep(TICK_SECONDS)

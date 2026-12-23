@@ -1,9 +1,12 @@
 #include "administratorwindow.h"
 #include "auth/login/loginwindow.h"
 #include "common/secureconfig.h"
+#include "common/sshchannel.h"
+#include "common/sshhostkey.h"
 
 #include <libssh/libssh.h>
 
+#include <QObject>
 #include <QWidget>
 #include <QVBoxLayout>
 #include <QFormLayout>
@@ -105,22 +108,6 @@ QString pythonExecutablePath()
 }
 
 
-// Same path as in loginwindow.cpp and viewerwindow.cpp:
-// %APPDATA%\ServerGuard\Central\central_config.dat
-QString localCentralConfigPath()
-{
-    const QString appDataPath =
-        qEnvironmentVariable("APPDATA").trimmed();
-
-    if (appDataPath.isEmpty())
-        return QString();
-
-    return QDir(appDataPath).filePath(
-        "ServerGuard/Central/central_config.dat"
-        );
-}
-
-
 // A SSH read can split a multi-byte UTF-8 character between two chunks.
 // Data is therefore accumulated as bytes and decoded only once at the end.
 
@@ -194,7 +181,7 @@ AdministratorWindow::AdministratorWindow(
     setupUi();
     applyStyle();
 
-    setWindowTitle("ServerGuard Central - Administrator Registration");
+    setWindowTitle(QObject::tr("ServerGuard Central - Administrator Registration"));
 
     setMinimumSize(520, 680);
     resize(560, 720);
@@ -224,7 +211,7 @@ void AdministratorWindow::setupUi()
     logoLabel->setAlignment(Qt::AlignCenter);
 
     QLabel *titleLabel = new QLabel(
-        "Create Super Administrator",
+        QObject::tr("Create Super Administrator"),
         centralWidget
         );
 
@@ -232,7 +219,7 @@ void AdministratorWindow::setupUi()
     titleLabel->setAlignment(Qt::AlignCenter);
 
     QLabel *descriptionLabel = new QLabel(
-        "Create the primary administrator account for ServerGuard Central.",
+        QObject::tr("Create the primary administrator account for ServerGuard Central."),
         centralWidget
         );
 
@@ -261,11 +248,11 @@ void AdministratorWindow::setupUi()
         );
 
     firstNameEdit = new QLineEdit(centralWidget);
-    firstNameEdit->setPlaceholderText("Enter first name");
+    firstNameEdit->setPlaceholderText(QObject::tr("Enter first name"));
     firstNameEdit->setMaxLength(100);
 
     lastNameEdit = new QLineEdit(centralWidget);
-    lastNameEdit->setPlaceholderText("Enter last name");
+    lastNameEdit->setPlaceholderText(QObject::tr("Enter last name"));
     lastNameEdit->setMaxLength(100);
 
     emailEdit = new QLineEdit(centralWidget);
@@ -273,30 +260,30 @@ void AdministratorWindow::setupUi()
     emailEdit->setMaxLength(254);
 
     loginEdit = new QLineEdit(centralWidget);
-    loginEdit->setPlaceholderText("Enter login");
+    loginEdit->setPlaceholderText(QObject::tr("Enter login"));
     loginEdit->setMaxLength(64);
 
     passwordEdit = new QLineEdit(centralWidget);
-    passwordEdit->setPlaceholderText("Enter password");
+    passwordEdit->setPlaceholderText(QObject::tr("Enter password"));
     passwordEdit->setEchoMode(QLineEdit::Password);
     passwordEdit->setMaxLength(128);
 
     confirmPasswordEdit = new QLineEdit(centralWidget);
-    confirmPasswordEdit->setPlaceholderText("Confirm password");
+    confirmPasswordEdit->setPlaceholderText(QObject::tr("Confirm password"));
     confirmPasswordEdit->setEchoMode(QLineEdit::Password);
     confirmPasswordEdit->setMaxLength(128);
 
-    formLayout->addRow("First name:", firstNameEdit);
-    formLayout->addRow("Last name:", lastNameEdit);
-    formLayout->addRow("Email address:", emailEdit);
-    formLayout->addRow("Login:", loginEdit);
-    formLayout->addRow("Password:", passwordEdit);
-    formLayout->addRow("Confirm password:", confirmPasswordEdit);
+    formLayout->addRow(QObject::tr("First name:"), firstNameEdit);
+    formLayout->addRow(QObject::tr("Last name:"), lastNameEdit);
+    formLayout->addRow(QObject::tr("Email address:"), emailEdit);
+    formLayout->addRow(QObject::tr("Login:"), loginEdit);
+    formLayout->addRow(QObject::tr("Password:"), passwordEdit);
+    formLayout->addRow(QObject::tr("Confirm password:"), confirmPasswordEdit);
 
     mainLayout->addLayout(formLayout);
 
     QLabel *passwordHint = new QLabel(
-        "Password must contain at least 12 characters.",
+        QObject::tr("Password must contain at least 12 characters."),
         centralWidget
         );
 
@@ -306,11 +293,12 @@ void AdministratorWindow::setupUi()
     mainLayout->addWidget(passwordHint);
 
     registerButton = new QPushButton(
-        "Register Super Administrator",
+        QObject::tr("Register Super Administrator"),
         centralWidget
         );
 
     registerButton->setObjectName("registerButton");
+    registerButton->setProperty("primary", true);
     registerButton->setMinimumHeight(48);
     registerButton->setCursor(Qt::PointingHandCursor);
 
@@ -318,8 +306,7 @@ void AdministratorWindow::setupUi()
     mainLayout->addWidget(registerButton);
 
     QLabel *informationLabel = new QLabel(
-        "Initial ServerGuard Central administrator registration.\n"
-        "The server will be accessed through SSH.",
+        QObject::tr("Initial ServerGuard Central administrator registration.\nThe server will be accessed through SSH."),
         centralWidget
         );
 
@@ -346,88 +333,33 @@ void AdministratorWindow::setupUi()
 void AdministratorWindow::applyStyle()
 {
     setStyleSheet(R"(
-        QMainWindow {
-            background-color: #111827;
-        }
-
-        QWidget {
-            color: #E5E7EB;
-            font-family: "Segoe UI";
-            font-size: 10pt;
-        }
-
         QLabel#logoLabel {
-            color: #60A5FA;
+            color: #D66C35;
             font-size: 16pt;
             font-weight: bold;
             letter-spacing: 3px;
         }
 
         QLabel#titleLabel {
-            color: #F9FAFB;
+            color: #20211E;
             font-size: 20pt;
             font-weight: bold;
         }
 
-        QLabel#descriptionLabel {
-            color: #9CA3AF;
-            font-size: 9pt;
-        }
-
+        QLabel#descriptionLabel,
         QLabel#hintLabel {
-            color: #9CA3AF;
+            color: #69675F;
             font-size: 9pt;
         }
 
         QLabel#informationLabel {
-            color: #FBBF24;
+            color: #9A6A22;
             font-size: 9pt;
             padding: 10px;
         }
 
-        QLineEdit {
-            background-color: #1F2937;
-            border: 1px solid #374151;
-            border-radius: 7px;
-            padding: 11px;
-            color: #F9FAFB;
-            selection-background-color: #2563EB;
-            min-height: 20px;
-        }
-
-        QLineEdit:focus {
-            border: 1px solid #3B82F6;
-        }
-
-        QLineEdit::placeholder {
-            color: #6B7280;
-        }
-
-        QPushButton#registerButton {
-            background-color: #2563EB;
-            border: none;
-            border-radius: 7px;
-            color: white;
-            font-size: 10pt;
-            font-weight: bold;
-            padding: 12px;
-        }
-
-        QPushButton#registerButton:hover {
-            background-color: #1D4ED8;
-        }
-
-        QPushButton#registerButton:pressed {
-            background-color: #1E40AF;
-        }
-
-        QPushButton#registerButton:disabled {
-            background-color: #374151;
-            color: #9CA3AF;
-        }
-
         QFrame#separator {
-            color: #374151;
+            color: #DEDAD1;
         }
     )");
 }
@@ -451,8 +383,8 @@ bool AdministratorWindow::validateInput()
     {
         QMessageBox::warning(
             this,
-            "Invalid Input",
-            "Please enter the administrator's first name."
+            QObject::tr("Invalid Input"),
+            QObject::tr("Please enter the administrator's first name.")
             );
 
         firstNameEdit->setFocus();
@@ -463,8 +395,8 @@ bool AdministratorWindow::validateInput()
     {
         QMessageBox::warning(
             this,
-            "Invalid Input",
-            "Please enter the administrator's last name."
+            QObject::tr("Invalid Input"),
+            QObject::tr("Please enter the administrator's last name.")
             );
 
         lastNameEdit->setFocus();
@@ -475,8 +407,8 @@ bool AdministratorWindow::validateInput()
     {
         QMessageBox::warning(
             this,
-            "Invalid Input",
-            "Please enter an email address."
+            QObject::tr("Invalid Input"),
+            QObject::tr("Please enter an email address.")
             );
 
         emailEdit->setFocus();
@@ -491,8 +423,8 @@ bool AdministratorWindow::validateInput()
     {
         QMessageBox::warning(
             this,
-            "Invalid Email",
-            "Please enter a valid email address."
+            QObject::tr("Invalid Email"),
+            QObject::tr("Please enter a valid email address.")
             );
 
         emailEdit->setFocus();
@@ -503,8 +435,8 @@ bool AdministratorWindow::validateInput()
     {
         QMessageBox::warning(
             this,
-            "Invalid Input",
-            "Please enter a login."
+            QObject::tr("Invalid Input"),
+            QObject::tr("Please enter a login.")
             );
 
         loginEdit->setFocus();
@@ -519,9 +451,9 @@ bool AdministratorWindow::validateInput()
     {
         QMessageBox::warning(
             this,
-            "Invalid Login",
-            "Login must contain 3-64 characters.\n"
-            "Allowed characters: letters, numbers, underscore, dot and hyphen."
+            QObject::tr("Invalid Login"),
+            QObject::tr("Login must contain 3-64 characters.\nAllowed characters: letters, numbers, underscore, dot "
+                        "and hyphen.")
             );
 
         loginEdit->setFocus();
@@ -532,8 +464,8 @@ bool AdministratorWindow::validateInput()
     {
         QMessageBox::warning(
             this,
-            "Weak Password",
-            "The password must contain at least 12 characters."
+            QObject::tr("Weak Password"),
+            QObject::tr("The password must contain at least 12 characters.")
             );
 
         passwordEdit->setFocus();
@@ -544,8 +476,8 @@ bool AdministratorWindow::validateInput()
     {
         QMessageBox::warning(
             this,
-            "Password Confirmation",
-            "Please confirm the password."
+            QObject::tr("Password Confirmation"),
+            QObject::tr("Please confirm the password.")
             );
 
         confirmPasswordEdit->setFocus();
@@ -556,8 +488,8 @@ bool AdministratorWindow::validateInput()
     {
         QMessageBox::warning(
             this,
-            "Password Mismatch",
-            "The passwords do not match."
+            QObject::tr("Password Mismatch"),
+            QObject::tr("The passwords do not match.")
             );
 
         confirmPasswordEdit->clear();
@@ -591,7 +523,7 @@ bool AdministratorWindow::executeRemoteCommand(
 
     if (!session)
     {
-        errorMessage = "Could not initialize SSH session.";
+        errorMessage = QObject::tr("Could not initialize SSH session.");
         return false;
     }
 
@@ -629,18 +561,12 @@ bool AdministratorWindow::executeRemoteCommand(
 
     if (optionResult != SSH_OK)
     {
-        errorMessage = "Could not configure SSH session.";
+        errorMessage = QObject::tr("Could not configure SSH session.");
         return false;
     }
 
-    if (ssh_connect(session.get()) != SSH_OK)
-    {
-        errorMessage = QString::fromUtf8(
-            ssh_get_error(session.get())
-            );
-
+    if (!SshHostKey::connectVerified(session.get(), serverHost, serverPort, errorMessage))
         return false;
-    }
 
     const QByteArray passwordBytes = serverPassword.toUtf8();
 
@@ -661,13 +587,13 @@ bool AdministratorWindow::executeRemoteCommand(
 
     if (!channel)
     {
-        errorMessage = "Could not create SSH channel.";
+        errorMessage = QObject::tr("Could not create SSH channel.");
         return false;
     }
 
     if (ssh_channel_open_session(channel.get()) != SSH_OK)
     {
-        errorMessage = "Could not open SSH channel.";
+        errorMessage = QObject::tr("Could not open SSH channel.");
         return false;
     }
 
@@ -699,7 +625,7 @@ bool AdministratorWindow::executeRemoteCommand(
 
             if (written <= 0)
             {
-                errorMessage = "Failed to send registration data.";
+                errorMessage = QObject::tr("Failed to send registration data.");
                 return false;
             }
 
@@ -774,26 +700,25 @@ bool AdministratorWindow::executeRemoteCommand(
 
     if (timedOut)
     {
-        errorMessage = "SSH command timed out.";
+        errorMessage = QObject::tr("SSH command timed out.");
         return false;
     }
 
     if (readError)
     {
         errorMessage =
-            "Error while reading the SSH command output:\n"
+            QObject::tr("Error while reading the SSH command output:\n")
             + QString::fromUtf8(ssh_get_error(session.get()));
 
         return false;
     }
 
-    exitCode = ssh_channel_get_exit_status(channel.get());
+    exitCode = SshChannel::exitStatus(channel.get());
 
     if (exitCode < 0)
     {
         errorMessage =
-            "The VPS did not report an exit status.\n"
-            "The connection may have been interrupted.";
+            QObject::tr("The VPS did not report an exit status.\nThe connection may have been interrupted.");
 
         return false;
     }
@@ -830,7 +755,7 @@ bool AdministratorWindow::preparePythonEnvironment(
         "set -e; "
         "export DEBIAN_FRONTEND=noninteractive; "
         "if [ -x " + venvPython + " ] && " + venvPython +
-        " -c 'import fastapi, uvicorn, psycopg, argon2, pydantic' "
+        " -c 'import fastapi, uvicorn, psycopg, argon2, pydantic, fido2.server' "
         ">/dev/null 2>&1; then exit 0; fi; "
         "if ! python3 -m venv " + venvDirectory + " >/dev/null 2>&1; then "
                           "apt-get update; "
@@ -839,7 +764,8 @@ bool AdministratorWindow::preparePythonEnvironment(
                           "fi; " +
         venvPython + " -m pip install --upgrade pip; " +
         venvPython +
-        " -m pip install fastapi uvicorn 'psycopg[binary]' argon2-cffi pydantic";
+        " -m pip install fastapi==0.168.3 uvicorn==0.58.0 'psycopg[binary]==3.3.10' "
+        "argon2-cffi==25.1.0 pydantic==2.14.4 fido2==2.3.0";
 
     if (!executeRemoteCommand(
             prepareCommand,
@@ -857,7 +783,7 @@ bool AdministratorWindow::preparePythonEnvironment(
     if (exitCode != 0)
     {
         errorMessage =
-            "Python environment preparation failed.\n"
+            QObject::tr("Python environment preparation failed.\n")
             + stderrData
             + "\n"
             + stdoutData;
@@ -895,7 +821,7 @@ bool AdministratorWindow::downloadCentralConfig(
             ))
     {
         errorMessage =
-            "Could not download Central configuration through SSH.\n"
+            QObject::tr("Could not download Central configuration through SSH.\n")
             + errorMessage
             + "\n"
             + stderrData;
@@ -906,7 +832,7 @@ bool AdministratorWindow::downloadCentralConfig(
     if (exitCode != 0)
     {
         errorMessage =
-            "Could not read the configuration file from VPS.\n"
+            QObject::tr("Could not read the configuration file from VPS.\n")
             + stderrData;
 
         return false;
@@ -914,42 +840,16 @@ bool AdministratorWindow::downloadCentralConfig(
 
     const QByteArray configData = stdoutData.toUtf8();
 
-    QJsonParseError parseError;
+    CentralConfig config;
 
-    const QJsonDocument document =
-        QJsonDocument::fromJson(configData, &parseError);
-
-    if (parseError.error != QJsonParseError::NoError ||
-        !document.isObject())
-    {
-        errorMessage =
-            "The VPS returned an invalid central_config.dat file.\n"
-            + parseError.errorString();
-
+    if (!SecureConfig::parseCentral(configData, config, errorMessage))
         return false;
-    }
 
-    const QJsonObject config = document.object();
+    const QUrl parsedUrl(config.apiBaseUrl);
 
-    if (config.value("config_version").toInt() != 1)
+    if (parsedUrl.port() != CENTRAL_API_PORT)
     {
-        errorMessage = "Unsupported Central configuration version.";
-        return false;
-    }
-
-    const QString apiUrl =
-        config.value("api_base_url").toString();
-
-    const QUrl parsedUrl(apiUrl);
-
-    if (!parsedUrl.isValid() ||
-        parsedUrl.scheme() != "https" ||
-        parsedUrl.host().isEmpty() ||
-        parsedUrl.port() != CENTRAL_API_PORT)
-    {
-        errorMessage =
-            "The API address in central_config.dat is invalid.";
-
+        errorMessage = QObject::tr("The API address in central_config.dat is invalid.");
         return false;
     }
 
@@ -971,18 +871,7 @@ bool AdministratorWindow::downloadCentralConfig(
             ) != 0)
     {
         errorMessage =
-            "The API address in the downloaded configuration "
-            "does not match the SSH server address.";
-
-        return false;
-    }
-
-    const QString destination = localCentralConfigPath();
-
-    if (destination.isEmpty())
-    {
-        errorMessage =
-            "Windows APPDATA directory could not be determined.";
+            QObject::tr("The API address in the downloaded configuration does not match the SSH server address.");
 
         return false;
     }
@@ -990,17 +879,11 @@ bool AdministratorWindow::downloadCentralConfig(
     // The file is written only in encrypted form (AES-256-GCM, key wrapped by DPAPI).
     QString saveError;
 
-    if (!SecureConfig::saveEncrypted(destination, configData, saveError))
+    if (!SecureConfig::saveCentral(config, saveError))
     {
-        errorMessage =
-            "Could not save encrypted Central configuration:\n"
-            + saveError;
-
+        errorMessage = QObject::tr("Could not save encrypted Central configuration:\n") + saveError;
         return false;
     }
-
-    qDebug() << "Encrypted Central configuration saved to:"
-             << destination;
 
     return true;
 }
@@ -1039,9 +922,9 @@ bool AdministratorWindow::performRegistration(
     if (exitCode != 0)
     {
         errorMessage =
-            "Registration script was not found:\n"
+            QObject::tr("Registration script was not found:\n")
             + pythonScriptPath()
-            + "\n\nRun the server installation stage first.";
+            + QObject::tr("\n\nRun the server installation stage first.");
 
         return false;
     }
@@ -1099,7 +982,7 @@ bool AdministratorWindow::performRegistration(
     if (!responseOk)
     {
         errorMessage =
-            "The VPS returned an invalid registration response.\n\n"
+            QObject::tr("The VPS returned an invalid registration response.\n\n")
             + stdoutData
             + "\n"
             + stderrData;
@@ -1120,7 +1003,7 @@ bool AdministratorWindow::performRegistration(
                     );
 
             errorMessage +=
-                "\n\nDo not repeat the initial administrator registration.";
+                QObject::tr("\n\nDo not repeat the initial administrator registration.");
 
             return false;
         }
@@ -1138,7 +1021,7 @@ bool AdministratorWindow::performRegistration(
     if (exitCode != 0)
     {
         errorMessage =
-            "The registration script returned an unexpected exit code.\n"
+            QObject::tr("The registration script returned an unexpected exit code.\n")
             + stdoutData
             + "\n"
             + stderrData;
@@ -1149,14 +1032,14 @@ bool AdministratorWindow::performRegistration(
     if (!response.value("config_created").toBool())
     {
         errorMessage =
-            "Administrator registration succeeded, but the VPS "
-            "did not confirm creation of central_config.dat.";
+            QObject::tr("Administrator registration succeeded, but the VPS did not confirm creation of "
+                        "central_config.dat.");
 
         return false;
     }
 
     resultMessage = response.value("message").toString(
-        "Super Administrator registered successfully."
+        QObject::tr("Super Administrator registered successfully.")
         );
 
     return true;
@@ -1173,28 +1056,33 @@ void AdministratorWindow::registerAdministrator()
         return;
 
     registerButton->setEnabled(false);
-    registerButton->setText("Registering...");
+    registerButton->setText(QObject::tr("Registering..."));
 
     QCoreApplication::processEvents();
 
     QString resultMessage;
     QString errorMessage;
 
-    bool success = performRegistration(
-        resultMessage,
-        errorMessage
-        );
+    // When only the download failed, the next click repeats only the download:
+    // the server refuses to create the first administrator twice.
+    bool success = administratorRegistered
+                   || performRegistration(resultMessage, errorMessage);
 
     if (success)
     {
-        registerButton->setText("Downloading configuration...");
+        administratorRegistered = true;
+
+        if (resultMessage.isEmpty())
+            resultMessage = QObject::tr("Super Administrator registered successfully.");
+
+        registerButton->setText(QObject::tr("Downloading configuration..."));
         QCoreApplication::processEvents();
 
         success = downloadCentralConfig(errorMessage);
     }
 
     registerButton->setEnabled(true);
-    registerButton->setText("Register Super Administrator");
+    registerButton->setText(QObject::tr("Register Super Administrator"));
 
     if (success)
     {
@@ -1203,31 +1091,38 @@ void AdministratorWindow::registerAdministrator()
 
         QMessageBox::information(
             this,
-            "Registration Successful",
+            QObject::tr("Registration Successful"),
             resultMessage +
-                "\n\nCentral configuration downloaded and encrypted.\n\n"
-                "Saved to:\n" +
-                localCentralConfigPath()
+                QObject::tr("\n\nCentral configuration downloaded and encrypted.\n\nSaved to:\n") +
+                QDir::toNativeSeparators(SecureConfig::centralConfigPath())
             );
 
         LoginWindow *loginWindow =
             new LoginWindow(
                 serverHost,
                 serverPort,
-                serverUsername,
-                serverPassword
+                serverUsername
                 );
 
         loginWindow->setAttribute(Qt::WA_DeleteOnClose);
         loginWindow->show();
+        emit loginOpened(loginWindow);
 
         close();
         return;
     }
 
+    if (administratorRegistered)
+    {
+        errorMessage =
+            QObject::tr("The administrator has been created, but the configuration was not downloaded. Press the "
+                        "button again to repeat the download.\n\n")
+            + errorMessage;
+    }
+
     QMessageBox::critical(
         this,
-        "Registration Failed",
+        QObject::tr("Registration Failed"),
         errorMessage
         );
 }

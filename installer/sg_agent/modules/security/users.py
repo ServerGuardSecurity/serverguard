@@ -11,8 +11,13 @@ FIELDS = ("uid", "gid", "home", "shell")
 
 def collect() -> dict[str, dict]:
     return {
-        entry.pw_name: {"username": entry.pw_name, "uid": entry.pw_uid, "gid": entry.pw_gid,
-                        "home": entry.pw_dir, "shell": entry.pw_shell}
+        entry.pw_name: {
+            "username": entry.pw_name,
+            "uid": entry.pw_uid,
+            "gid": entry.pw_gid,
+            "home": entry.pw_dir,
+            "shell": entry.pw_shell,
+        }
         for entry in pwd.getpwall()
     }
 
@@ -21,8 +26,11 @@ def compare(old: dict, new: dict) -> list[tuple[str, dict]]:
     events = [("user_created", new[name]) for name in sorted(new.keys() - old.keys())]
     events += [("user_deleted", old[name]) for name in sorted(old.keys() - new.keys())]
     for name in sorted(old.keys() & new.keys()):
-        changes = {field: {"old": old[name].get(field), "new": new[name].get(field)}
-                   for field in FIELDS if old[name].get(field) != new[name].get(field)}
+        changes = {
+            field: {"old": old[name].get(field), "new": new[name].get(field)}
+            for field in FIELDS
+            if old[name].get(field) != new[name].get(field)
+        }
         if changes:
             events.append(("user_modified", {"username": name, "changes": changes}))
     return events

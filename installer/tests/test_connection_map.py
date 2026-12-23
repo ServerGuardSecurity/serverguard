@@ -1,6 +1,6 @@
 """Controller hierarchy tests; no database needed, only the API packages.
 
-    cd installer && python3 -m unittest discover -s tests -t .
+cd installer && python3 -m unittest discover -s tests -t .
 """
 
 import sys
@@ -16,8 +16,18 @@ except ImportError:  # fastapi or psycopg is not installed
 
 
 def node(number, zone=1, **values):
-    return cm.Node(**{"id": number, "public_id": f"p{number}", "name": f"s{number}", "zone": zone,
-                      "address": f"10.0.{zone}.{number}", "last_heartbeat": 1.0, "checking": True, **values})
+    return cm.Node(
+        **{
+            "id": number,
+            "public_id": f"p{number}",
+            "name": f"s{number}",
+            "zone": zone,
+            "address": f"10.0.{zone}.{number}",
+            "last_heartbeat": 1.0,
+            "checking": True,
+            **values,
+        }
+    )
 
 
 def store(nodes, parents):
@@ -80,7 +90,7 @@ class TreeTest(unittest.TestCase):
 
     def test_damaged_places_are_repaired(self):
         nodes = [node(i) for i in range(1, 6)]
-        for item, parent in zip(nodes, (2, 1, 3, 99, 0)):  # loop, itself, missing, Central
+        for item, parent in zip(nodes, (2, 1, 3, 99, 0), strict=True):  # loop, itself, missing, Central
             item.connection["parent"] = parent
         self.check(nodes, cm.build_tree(nodes, cm.MapSettings()), cm.MapSettings())
 
@@ -131,8 +141,10 @@ class TreeTest(unittest.TestCase):
     def test_map_hides_servers_outside_the_scope(self):
         nodes = [node(i) for i in range(1, 6)]
         shown = cm.describe_map(nodes, cm.MapSettings(), lambda server: server == 2)
-        self.assertEqual([(n["id"], n["parent"], n["hidden"], n["name"]) for n in shown],
-                         [("hidden-1", "central", True, ""), ("p2", "hidden-1", False, "s2")])
+        self.assertEqual(
+            [(n["id"], n["parent"], n["hidden"], n["name"]) for n in shown],
+            [("hidden-1", "central", True, ""), ("p2", "hidden-1", False, "s2")],
+        )
 
 
 @unittest.skipUnless(cm, "fastapi and psycopg are not installed")
@@ -143,9 +155,11 @@ class SweepTest(unittest.TestCase):
         self.nodes = [node(i) for i in range(1, 5)]
         self.now = 1000.0
         self.events = []
-        for name, value in (("load_settings", lambda cur: cm.MapSettings()),
-                            ("load_nodes", lambda cur, settings, uptime: (self.nodes, self.now)),
-                            ("add_event", lambda cur, n, kind, *rest: self.events.append((n.id, kind)))):
+        for name, value in (
+            ("load_settings", lambda cur: cm.MapSettings()),
+            ("load_nodes", lambda cur, settings, uptime: (self.nodes, self.now)),
+            ("add_event", lambda cur, n, kind, *rest: self.events.append((n.id, kind))),
+        ):
             patch = mock.patch.object(cm, name, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -158,12 +172,15 @@ class SweepTest(unittest.TestCase):
         return list(self.events)
 
     def watched(self):
-        return {controller: sorted(t["id"] for t in targets)
-                for controller, (_, targets) in self.map.watch_lists.items()}
+        return {
+            controller: sorted(t["id"] for t in targets) for controller, (_, targets) in self.map.watch_lists.items()
+        }
 
     def shown(self):
-        return {n["id"]: (n["parent"], n["role"], n["status"])
-                for n in cm.describe_map(self.nodes, cm.MapSettings(), lambda server: True)}
+        return {
+            n["id"]: (n["parent"], n["role"], n["status"])
+            for n in cm.describe_map(self.nodes, cm.MapSettings(), lambda server: True)
+        }
 
     def test_backup_and_return(self):
         self.assertIsNone(self.map.watch_for(1))
@@ -177,8 +194,15 @@ class SweepTest(unittest.TestCase):
 
         self.assertEqual(self.sweep(170), [(1, "controller_replaced")])
         self.assertEqual(self.watched(), {2: ["p3", "p4"]})
-        self.assertEqual(self.shown(), {"p1": ("central", "server", "offline"), "p2": ("central", "controller", "online"),
-                                        "p3": ("p2", "server", "online"), "p4": ("p2", "server", "online")})
+        self.assertEqual(
+            self.shown(),
+            {
+                "p1": ("central", "server", "offline"),
+                "p2": ("central", "controller", "online"),
+                "p3": ("p2", "server", "online"),
+                "p4": ("p2", "server", "online"),
+            },
+        )
 
         self.nodes[1].offline = True  # the backup fails too
         self.assertEqual(self.sweep(15), [(2, "server_lost"), (1, "controller_replaced")])

@@ -1,28 +1,21 @@
 #include "viewerwindow.h"
-#include "common/secureconfig.h"
+#include "common/i18n/language.h"
+#include "common/notifications/notificationcenter.h"
+#include "common/notifications/notificationsview.h"
+#include "common/sessionsview.h"
 
-#include <QCryptographicHash>
 #include <QDateTime>
-#include <QDir>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
-#include <QJsonDocument>
-#include <QJsonParseError>
 #include <QJsonValue>
 #include <QLabel>
 #include <QLayoutItem>
 #include <QList>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QNetworkRequest>
+#include <QObject>
 #include <QPushButton>
 #include <QScrollArea>
-#include <QSslCertificate>
-#include <QSslConfiguration>
-#include <QSslError>
 #include <QTimer>
-#include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -31,126 +24,9 @@ namespace
 
 constexpr int CARD_COLUMNS = 3;
 constexpr int REFRESH_INTERVAL_MS = 30000;
-constexpr int REQUEST_TIMEOUT_MS = 15000;
-
-const QString CONFIG_RELATIVE_PATH =
-    QStringLiteral("ServerGuard/Central/central_config.dat");
 
 const QString SERVERS_API_PATH =
     QStringLiteral("/api/v1/viewer/servers");
-
-QString normalizeFingerprint(QString fingerprint)
-{
-    fingerprint.remove(':');
-    fingerprint.remove(' ');
-    fingerprint.remove('\n');
-    fingerprint.remove('\r');
-    return fingerprint.trimmed().toUpper();
-}
-
-QString certificateFingerprint(const QSslCertificate &certificate)
-{
-    if (certificate.isNull())
-        return {};
-
-    return QString::fromLatin1(
-               certificate.digest(QCryptographicHash::Sha256).toHex()
-               ).toUpper();
-}
-
-bool isValidFingerprint(const QString &fingerprint)
-{
-    if (fingerprint.size() != 64)
-        return false;
-
-    for (const QChar character : fingerprint)
-    {
-        const bool isHexDigit =
-            character.isDigit()
-            || (character >= QLatin1Char('A')
-                && character <= QLatin1Char('F'));
-
-        if (!isHexDigit)
-            return false;
-    }
-
-    return true;
-}
-
-// Читает certificate_sha256 из зашифрованного central_config.dat,
-// так же как это делает экран входа.
-QString readConfiguredFingerprint(QString &errorMessage)
-{
-    const QString appDataPath =
-        qEnvironmentVariable("APPDATA").trimmed();
-
-    if (appDataPath.isEmpty())
-    {
-        errorMessage = QStringLiteral("APPDATA is not set.");
-        return {};
-    }
-
-    const QString configPath =
-        QDir(appDataPath).filePath(CONFIG_RELATIVE_PATH);
-
-    QByteArray configData;
-    QString decryptError;
-
-    if (!SecureConfig::loadDecrypted(configPath, configData, decryptError))
-    {
-        errorMessage = QStringLiteral("central_config.dat could not be read: ")
-        + decryptError;
-        return {};
-    }
-
-    QJsonParseError parseError;
-    const QJsonDocument document =
-        QJsonDocument::fromJson(configData, &parseError);
-
-    if (parseError.error != QJsonParseError::NoError
-        || !document.isObject())
-    {
-        errorMessage = QStringLiteral("central_config.dat is invalid.");
-        return {};
-    }
-
-    const QString fingerprint = normalizeFingerprint(
-        document.object().value(QStringLiteral("certificate_sha256"))
-            .toString()
-            .trimmed());
-
-    if (!isValidFingerprint(fingerprint))
-    {
-        errorMessage = QStringLiteral(
-            "Invalid certificate fingerprint in central_config.dat.");
-        return {};
-    }
-
-    return fingerprint;
-}
-
-// Та же проверка сертификата, что и на экране входа:
-// самоподписанный сертификат принимается только с совпадающим отпечатком.
-void configurePinning(
-    QNetworkReply *reply,
-    const QString &expectedFingerprint,
-    QObject *context)
-{
-    QObject::connect(
-        reply,
-        &QNetworkReply::sslErrors,
-        context,
-        [reply, expectedFingerprint](const QList<QSslError> &)
-        {
-            const QString actual = certificateFingerprint(
-                reply->sslConfiguration().peerCertificate());
-
-            if (!actual.isEmpty() && actual == expectedFingerprint)
-                reply->ignoreSslErrors();
-            else
-                reply->abort();
-        });
-}
 
 QString orDash(const QString &text)
 {
@@ -176,22 +52,19 @@ QString formatLastSeen(const QJsonValue &value)
 
 
 ViewerWindow::ViewerWindow(
-    const QString &apiUrl,
-    const QString &token,
+    const CentralConfig &config,
     const QString &username,
     QWidget *parent)
     : QMainWindow(parent)
-    , m_apiUrl(apiUrl)
-    , m_token(token)
+    , m_config(config)
     , m_username(username)
+    , m_api(new ApiClient(config.apiBaseUrl, config.trusted(), this))
 {
-    setWindowTitle(QStringLiteral("ServerGuard Central - Viewer"));
+    setWindowTitle(QObject::tr("ServerGuard Central - Viewer"));
     resize(980, 680);
     setMinimumSize(640, 480);
 
     applyStyle();
-
-    m_network = new QNetworkAccessManager(this);
 
     setupUi();
 
@@ -201,18 +74,79 @@ ViewerWindow::ViewerWindow(
         this,
         &ViewerWindow::loadServers);
 
-    QString errorMessage;
-    m_certificateFingerprint = readConfiguredFingerprint(errorMessage);
-
-    if (m_certificateFingerprint.isEmpty())
-    {
-        m_refreshButton->setEnabled(false);
-        showStatus(errorMessage + QStringLiteral(" Servers cannot be loaded."), true);
-        return;
-    }
-
     loadServers();
     m_refreshTimer->start();
+    startNotifications();
+}
+
+
+void ViewerWindow::startNotifications()
+{
+    m_notificationCenter = new NotificationCenter(
+        m_config.apiBaseUrl, m_config.trusted(), this, this);
+
+    connect(
+        m_notificationCenter,
+        &NotificationCenter::unreadCountChanged,
+        this,
+        [this](int count)
+        {
+            m_notificationsButton->setText(
+                count > 0 ? QObject::tr("Messages (%1)").arg(count)
+                          : QObject::tr("Messages"));
+        });
+
+    connect(
+        m_notificationCenter,
+        &NotificationCenter::openRequested,
+        this,
+        [this](const QString &id)
+        {
+            showNormal();
+            activateWindow();
+            openNotifications(id);
+        });
+
+    connect(
+        m_notificationsButton,
+        &QPushButton::clicked,
+        this,
+        [this]() { openNotifications(); });
+
+    m_notificationsButton->setEnabled(true);
+    m_notificationCenter->start();
+}
+
+
+void ViewerWindow::openNotifications(const QString &id)
+{
+    if (m_notificationsView)
+    {
+        m_notificationsView->reload();
+    }
+    else
+    {
+        m_notificationsView = new NotificationsView(
+            m_config.apiBaseUrl, m_config.trusted(), this);
+        m_notificationsView->setAttribute(Qt::WA_DeleteOnClose);
+
+        connect(
+            m_notificationsView,
+            &NotificationsView::notificationsChanged,
+            m_notificationCenter,
+            &NotificationCenter::refreshNow);
+
+        connect(
+            m_notificationsView,
+            &QObject::destroyed,
+            this,
+            [this]() { m_notificationsView = nullptr; });
+    }
+
+    m_notificationsView->openNotification(id);
+    m_notificationsView->show();
+    m_notificationsView->raise();
+    m_notificationsView->activateWindow();
 }
 
 
@@ -228,19 +162,34 @@ void ViewerWindow::setupUi()
 
     QHBoxLayout *header = new QHBoxLayout();
 
-    QLabel *title = new QLabel(QStringLiteral("Server status"), central);
+    QLabel *title = new QLabel(QObject::tr("Server status"), central);
     title->setObjectName(QStringLiteral("pageTitle"));
 
-    m_refreshButton = new QPushButton(QStringLiteral("Refresh"), central);
+    m_refreshButton = new QPushButton(QObject::tr("Refresh"), central);
     m_refreshButton->setCursor(Qt::PointingHandCursor);
+
+    m_notificationsButton = new QPushButton(QObject::tr("Messages"), central);
+    m_notificationsButton->setCursor(Qt::PointingHandCursor);
+    m_notificationsButton->setEnabled(false);
 
     header->addWidget(title);
     header->addStretch(1);
+    auto *sessionsButton = new QPushButton(QObject::tr("Sessions"), central);
+    sessionsButton->setCursor(Qt::PointingHandCursor);
+    connect(sessionsButton, &QPushButton::clicked, this, [this]()
+            {
+                SessionsView::open(m_api, QStringLiteral("/api/v1/auth/sessions"),
+                                   QObject::tr("My sessions"), this);
+            });
+
+    header->addWidget(Language::createButton(central, true));
+    header->addWidget(sessionsButton);
+    header->addWidget(m_notificationsButton);
     header->addWidget(m_refreshButton);
     root->addLayout(header);
 
     QLabel *subtitle = new QLabel(
-        QStringLiteral("Signed in as: %1").arg(m_username),
+        QObject::tr("Signed in as: %1").arg(m_username),
         central);
     subtitle->setObjectName(QStringLiteral("subtitleLabel"));
     root->addWidget(subtitle);
@@ -252,7 +201,6 @@ void ViewerWindow::setupUi()
     QScrollArea *scroll = new QScrollArea(central);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
-    scroll->viewport()->setStyleSheet(QStringLiteral("background: transparent;"));
 
     m_cardsContainer = new QWidget(scroll);
     m_cardsContainer->setObjectName(QStringLiteral("cardsContainer"));
@@ -279,36 +227,19 @@ void ViewerWindow::setupUi()
 void ViewerWindow::applyStyle()
 {
     setStyleSheet(R"(
-        QMainWindow {
-            background-color: #111827;
-        }
-
-        QWidget#central {
-            background-color: #111827;
-        }
-
-        QWidget#cardsContainer {
-            background: transparent;
-        }
-
-        QLabel {
-            color: #E5E7EB;
-            font-size: 13px;
-        }
-
         QLabel#pageTitle {
-            color: #FFFFFF;
+            color: #20211E;
             font-size: 24px;
             font-weight: bold;
         }
 
         QLabel#subtitleLabel {
-            color: #9CA3AF;
+            color: #69675F;
             font-size: 13px;
         }
 
         QLabel#summaryLabel {
-            color: #E5E7EB;
+            color: #292A26;
             font-size: 14px;
             font-weight: bold;
         }
@@ -318,43 +249,20 @@ void ViewerWindow::applyStyle()
         }
 
         QFrame#serverCard {
-            background-color: #182334;
-            border: 1px solid #2B3B52;
+            background-color: #FFFFFF;
+            border: 1px solid #E2E0D8;
             border-radius: 10px;
         }
 
         QLabel#cardTitle {
-            color: #FFFFFF;
+            color: #20211E;
             font-size: 15px;
             font-weight: bold;
         }
 
         QLabel#cardMuted {
-            color: #9CA3AF;
+            color: #69675F;
             font-size: 12px;
-        }
-
-        QPushButton {
-            background-color: #2563EB;
-            border: none;
-            border-radius: 6px;
-            color: white;
-            font-size: 13px;
-            font-weight: bold;
-            padding: 8px 18px;
-        }
-
-        QPushButton:hover {
-            background-color: #1D4ED8;
-        }
-
-        QPushButton:pressed {
-            background-color: #1E40AF;
-        }
-
-        QPushButton:disabled {
-            background-color: #374151;
-            color: #9CA3AF;
         }
     )");
 }
@@ -362,119 +270,40 @@ void ViewerWindow::applyStyle()
 
 void ViewerWindow::loadServers()
 {
-    if (m_requestInProgress || m_certificateFingerprint.isEmpty())
+    if (m_requestInProgress)
         return;
 
     m_requestInProgress = true;
     m_refreshButton->setEnabled(false);
-    showStatus(QStringLiteral("Loading servers..."), false);
+    showStatus(QObject::tr("Loading servers..."), false);
 
-    QNetworkRequest request(QUrl(m_apiUrl + SERVERS_API_PATH));
-    request.setTransferTimeout(REQUEST_TIMEOUT_MS);
-    request.setRawHeader("Accept", "application/json");
-    request.setRawHeader("Authorization", "Bearer " + m_token.toUtf8());
-
-    QNetworkReply *reply = m_network->get(request);
-
-    configurePinning(reply, m_certificateFingerprint, this);
-
-    connect(
-        reply,
-        &QNetworkReply::finished,
-        this,
-        [this, reply]()
-        {
-            handleServersReply(reply);
-        });
+    m_api->request("GET", SERVERS_API_PATH,
+                   [this](const ApiClient::Response &response) { handleServers(response); });
 }
 
 
-void ViewerWindow::handleServersReply(QNetworkReply *reply)
+void ViewerWindow::handleServers(const ApiClient::Response &response)
 {
-    const QByteArray body = reply->readAll();
-    const QString errorText = reply->errorString();
-
-    const int httpStatus =
-        reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-
-    const QString actualFingerprint = certificateFingerprint(
-        reply->sslConfiguration().peerCertificate());
-
-    reply->deleteLater();
-
     m_requestInProgress = false;
     m_refreshButton->setEnabled(true);
 
-    if (!actualFingerprint.isEmpty()
-        && actualFingerprint != m_certificateFingerprint)
+    if (!response.ok)
     {
-        stopRefresh();
-        showStatus(
-            QStringLiteral(
-                "The Central API certificate does not match the trusted "
-                "ServerGuard certificate. Connection rejected."),
-            true);
+        // The cards show the last answer, not the present state.
+        m_cardsContainer->setEnabled(false);
+        m_summaryLabel->setText(QObject::tr("Server state is unknown (%1)")
+                                    .arg(ConnectionStates::code(response.state)));
+        showStatus(response.error + QLatin1Char('\n') + ConnectionStates::steps(response.state), true);
         return;
     }
 
-    if (httpStatus == 0)
-    {
-        showStatus(
-            QStringLiteral("Could not reach Central API: ") + errorText,
-            true);
-        return;
-    }
-
-    if (httpStatus == 401)
-    {
-        stopRefresh();
-        showStatus(
-            QStringLiteral(
-                "Session expired, or the password must be changed first. "
-                "Sign in again."),
-            true);
-        return;
-    }
-
-    if (httpStatus == 403)
-    {
-        stopRefresh();
-        showStatus(QStringLiteral("Access denied for this account."), true);
-        return;
-    }
-
-    QJsonParseError parseError;
-    const QJsonDocument document =
-        QJsonDocument::fromJson(body, &parseError);
-
-    if (parseError.error != QJsonParseError::NoError
-        || !document.isObject())
-    {
-        showStatus(QStringLiteral("Central API returned invalid JSON."), true);
-        return;
-    }
-
-    const QJsonObject response = document.object();
-
-    if (httpStatus != 200
-        || !response.value(QStringLiteral("success")).toBool(false))
-    {
-        const QString message =
-            response.value(QStringLiteral("message")).toString();
-
-        showStatus(
-            message.isEmpty()
-                ? QStringLiteral("Server error (HTTP %1).").arg(httpStatus)
-                : message,
-            true);
-        return;
-    }
-
-    showServers(response.value(QStringLiteral("servers")).toArray());
+    m_cardsContainer->setEnabled(true);
+    showServers(response.object.value(QStringLiteral("servers")).toArray());
 
     showStatus(
-        QStringLiteral("Last update: %1")
-            .arg(QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss"))),
+        QObject::tr("%1   Last update: %2")
+            .arg(ConnectionStates::steps(response.state),
+                 QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss"))),
         false);
 }
 
@@ -499,7 +328,7 @@ void ViewerWindow::showServers(const QJsonArray &servers)
     const int total = servers.size();
 
     m_summaryLabel->setText(
-        QStringLiteral("Total: %1     Working: %2     Not working: %3")
+        QObject::tr("Total: %1     Working: %2     Not working: %3")
             .arg(total)
             .arg(working)
             .arg(total - working));
@@ -507,7 +336,7 @@ void ViewerWindow::showServers(const QJsonArray &servers)
     if (servers.isEmpty())
     {
         QLabel *empty = new QLabel(
-            QStringLiteral("No servers are available for your account."),
+            QObject::tr("No servers are available for your account."),
             m_cardsContainer);
         empty->setAlignment(Qt::AlignCenter);
         m_cardsLayout->addWidget(empty, 0, 0, 1, CARD_COLUMNS);
@@ -571,28 +400,28 @@ QWidget *ViewerWindow::createServerCard(const QJsonObject &server)
     placeLabel->setWordWrap(true);
 
     QLabel *typeLabel = new QLabel(
-        QStringLiteral("Type: %1 · Criticality: %2").arg(
+        QObject::tr("Type: %1 · Criticality: %2").arg(
             orDash(server.value(QStringLiteral("server_type")).toString()),
             orDash(server.value(QStringLiteral("criticality")).toString())),
         card);
 
     QLabel *agentLabel = new QLabel(
-        QStringLiteral("Agent: %1").arg(
+        QObject::tr("Agent: %1").arg(
             orDash(server.value(QStringLiteral("agent_status")).toString())),
         card);
 
     QLabel *badge = new QLabel(
-        working ? QStringLiteral("WORKING") : QStringLiteral("NOT WORKING"),
+        working ? QStringLiteral("WORKING") : QObject::tr("NOT WORKING"),
         card);
     badge->setAlignment(Qt::AlignCenter);
     badge->setStyleSheet(
         QStringLiteral(
             "background-color: %1; color: white; font-weight: bold; "
             "border-radius: 6px; padding: 4px 8px;")
-            .arg(working ? QStringLiteral("#059669") : QStringLiteral("#B91C1C")));
+            .arg(working ? QStringLiteral("#237A4A") : QStringLiteral("#B64236")));
 
     QLabel *seenLabel = new QLabel(
-        QStringLiteral("Last signal: %1").arg(
+        QObject::tr("Last signal: %1").arg(
             formatLastSeen(server.value(QStringLiteral("last_seen_at")))),
         card);
     seenLabel->setObjectName(QStringLiteral("cardMuted"));
@@ -616,13 +445,6 @@ void ViewerWindow::showStatus(const QString &text, bool isError)
     m_statusLabel->setText(text);
     m_statusLabel->setStyleSheet(
         isError
-            ? QStringLiteral("color: #F87171; font-size: 12px;")
-            : QStringLiteral("color: #60A5FA; font-size: 12px;"));
-}
-
-
-void ViewerWindow::stopRefresh()
-{
-    if (m_refreshTimer)
-        m_refreshTimer->stop();
+            ? QStringLiteral("color: #B64236; font-size: 12px;")
+            : QStringLiteral("color: #69675F; font-size: 12px;"));
 }

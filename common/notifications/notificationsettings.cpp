@@ -1,0 +1,368 @@
+#include "notificationsettings.h"
+
+#include "common/apiclient.h"
+#include "notificationtexts.h"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QGridLayout>
+#include <QGroupBox>
+#include <QJsonArray>
+#include <QLabel>
+#include <QListWidget>
+#include <QMessageBox>
+#include <QObject>
+#include <QPointer>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QSpinBox>
+#include <QTabWidget>
+#include <QTimeEdit>
+#include <QTimeZone>
+#include <QVBoxLayout>
+
+namespace
+{
+
+const QString kTime = QStringLiteral("HH:mm");
+
+using Boxes = QList<QPair<QString, QCheckBox*>>;
+
+QJsonArray checkedKeys(const Boxes& boxes)
+{
+    QJsonArray keys;
+    for (const auto& box : boxes)
+        if (box.second->isChecked())
+            keys.append(box.first);
+    return keys;
+}
+
+QTimeEdit* timeEdit(const QJsonValue& value)
+{
+    auto* edit = new QTimeEdit(QTime::fromString(value.toString(), kTime));
+    edit->setDisplayFormat(kTime);
+    return edit;
+}
+
+QSpinBox* spinBox(int minimum, int maximum, const QJsonValue& value, const QString& suffix)
+{
+    auto* box = new QSpinBox;
+    box->setRange(minimum, maximum);
+    box->setValue(value.toInt());
+    box->setSuffix(suffix);
+    return box;
+}
+
+QWidget* scrollable(QWidget* page)
+{
+    auto* area = new QScrollArea;
+    area->setWidget(page);
+    area->setWidgetResizable(true);
+    area->setFrameShape(QFrame::NoFrame);
+    return area;
+}
+
+} // namespace
+
+void NotificationSettings::open(ApiClient* api, QWidget* parent)
+{
+    QPointer<QWidget> window(parent);
+    api->request("GET", QStringLiteral("/api/v1/notifications/preferences"),
+                 [api, window](const ApiClient::Response& response)
+                 {
+                     if (!window)
+                         return;
+                     if (!response.ok)
+                     {
+                         QMessageBox::warning(window, QObject::tr("Notification settings"), response.error);
+                         return;
+                     }
+                     auto* dialog = new NotificationSettings(api, response.object, window);
+                     dialog->setAttribute(Qt::WA_DeleteOnClose);
+                     dialog->setWindowModality(Qt::WindowModal);
+                     dialog->show();
+                 });
+}
+
+NotificationSettings::NotificationSettings(ApiClient* api, const QJsonObject& settings, QWidget* parent)
+    : QDialog(parent),
+    api_(api)
+{
+    setWindowTitle(QObject::tr("Notification settings"));
+    resize(620, 720);
+    auto* layout = new QVBoxLayout(this);
+    auto* tabs = new QTabWidget(this);
+    layout->addWidget(tabs, 1);
+
+    addPersonalPage(tabs, settings);
+    if (settings.value("can_edit_policy").toBool())
+        addPolicyPage(tabs, settings.value("policy").toObject());
+
+    auto* buttons = new QDialogButtonBox(this);
+    buttons->addButton(QObject::tr("Save"), QDialogButtonBox::AcceptRole);
+    buttons->addButton(QObject::tr("Cancel"), QDialogButtonBox::RejectRole);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, this, [this]() { save(); });
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::close);
+}
+
+void NotificationSettings::addPersonalPage(QTabWidget* tabs, const QJsonObject& settings)
+{
+    const QJsonObject current = settings.value("preferences").toObject();
+    const QJsonObject available = settings.value("available").toObject();
+
+    auto* page = new QWidget;
+    auto* layout = new QVBoxLayout(page);
+
+    if (settings.value("policy").toObject().value("mandatory_critical").toBool())
+    {
+        auto* note = new QLabel(QObject::tr(
+                                        "Mandatory critical notifications always arrive, even if they are turned off here or quiet "
+                                        "hours are on."));
+        note->setWordWrap(true);
+        layout->addWidget(note);
+    }
+
+    // Delivery
+
+    auto* delivery = new QGroupBox(QObject::tr("Delivery"));
+    auto* deliveryLayout = new QVBoxLayout(delivery);
+    auto* inApp = new QCheckBox(QObject::tr("Show in the notification center"));
+    inApp->setChecked(current.value("in_app").toBool());
+    auto* push = new QCheckBox(QObject::tr("Push: Windows pop-up messages while the program is running"));
+    push->setChecked(current.value("push").toBool());
+    deliveryLayout->addWidget(inApp);
+    deliveryLayout->addWidget(push);
+    layout->addWidget(delivery);
+
+    // Categories and levels
+
+    auto* categoriesBox = new QGroupBox(QObject::tr("Categories"));
+    auto* categoriesLayout = new QGridLayout(categoriesBox);
+    Boxes categories;
+    for (const auto& name : NotificationTexts::categories())
+    {
+        if (!available.value("categories").toArray().contains(name.first))
+            continue;
+        auto* box = new QCheckBox(name.second);
+        box->setChecked(current.value("categories").toArray().contains(name.first));
+        const int index = static_cast<int>(categories.size());
+        categoriesLayout->addWidget(box, index / 2, index % 2);
+        categories.append({name.first, box});
+    }
+    layout->addWidget(categoriesBox);
+
+    auto* levelsBox = new QGroupBox(QObject::tr("Severity"));
+    auto* levelsLayout = new QGridLayout(levelsBox);
+    Boxes levels;
+    Boxes pushLevels;
+    for (const auto& name : NotificationTexts::levels())
+    {
+        const int line = static_cast<int>(levels.size());
+        auto* box = new QCheckBox(name.second);
+        box->setChecked(current.value("levels").toArray().contains(name.first));
+        auto* pushBox = new QCheckBox(QObject::tr("with Push"));
+        pushBox->setChecked(current.value("push_levels").toArray().contains(name.first));
+        levelsLayout->addWidget(box, line, 0);
+        levelsLayout->addWidget(pushBox, line, 1);
+        // Push is possible only for what is received at all.
+        const auto update = [box, pushBox, push]()
+        {
+            pushBox->setEnabled(box->isChecked() && push->isChecked());
+        };
+        connect(box, &QCheckBox::toggled, pushBox, update);
+        connect(push, &QCheckBox::toggled, pushBox, update);
+        update();
+        levels.append({name.first, box});
+        pushLevels.append({name.first, pushBox});
+    }
+    layout->addWidget(levelsBox);
+
+    // Servers and groups
+
+    auto* serversBox = new QGroupBox(QObject::tr("Servers and groups"));
+    auto* serversLayout = new QVBoxLayout(serversBox);
+    auto* allServers = new QCheckBox(QObject::tr("All servers available to me"));
+    allServers->setChecked(current.value("all_servers").toBool());
+    auto* targets = new QListWidget;
+    targets->setMinimumHeight(130);
+    const auto addTargets = [&](const QString& key, const QString& prefix)
+    {
+        const QJsonArray chosen = current.value(key).toArray();
+        for (const QJsonValue& value : available.value(key).toArray())
+        {
+            const QString id = value.toObject().value("id").toString();
+            auto* item = new QListWidgetItem(prefix + value.toObject().value("name").toString(), targets);
+            item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
+            item->setCheckState(chosen.contains(id) ? Qt::Checked : Qt::Unchecked);
+            item->setData(Qt::UserRole, id);
+            item->setData(Qt::UserRole + 1, key);
+        }
+    };
+    addTargets(QStringLiteral("groups"), QObject::tr("Group: "));
+    addTargets(QStringLiteral("servers"), QString());
+    targets->setDisabled(allServers->isChecked());
+    connect(allServers, &QCheckBox::toggled, targets, &QWidget::setDisabled);
+    serversLayout->addWidget(allServers);
+    serversLayout->addWidget(targets);
+    layout->addWidget(serversBox);
+
+    // Quiet hours and summaries
+
+    auto* quiet = new QGroupBox(QObject::tr("Quiet hours: do not show Push"));
+    quiet->setCheckable(true);
+    quiet->setChecked(current.value("quiet").toBool());
+    auto* quietLayout = new QFormLayout(quiet);
+    QTimeEdit* quietFrom = timeEdit(current.value("quiet_from"));
+    QTimeEdit* quietTo = timeEdit(current.value("quiet_to"));
+    quietLayout->addRow(QObject::tr("From"), quietFrom);
+    quietLayout->addRow(QObject::tr("To"), quietTo);
+    layout->addWidget(quiet);
+
+    auto* digestBox = new QGroupBox(QObject::tr("Digest"));
+    auto* digestLayout = new QFormLayout(digestBox);
+    auto* digest = new QComboBox;
+    digest->addItem(QObject::tr("Do not send"), QStringLiteral("off"));
+    digest->addItem(QObject::tr("Every day"), QStringLiteral("daily"));
+    digest->addItem(QObject::tr("At a time interval"), QStringLiteral("interval"));
+    digest->setCurrentIndex(qMax(0, digest->findData(current.value("digest").toString())));
+    QTimeEdit* digestTime = timeEdit(current.value("digest_time"));
+    QSpinBox* digestHours = spinBox(1, 24, current.value("digest_hours"), QObject::tr(" h"));
+    digestLayout->addRow(QObject::tr("Send"), digest);
+    digestLayout->addRow(QObject::tr("Time"), digestTime);
+    digestLayout->addRow(QObject::tr("Interval"), digestHours);
+    const auto updateDigest = [digest, digestTime, digestHours]()
+    {
+        digestTime->setEnabled(digest->currentData().toString() == "daily");
+        digestHours->setEnabled(digest->currentData().toString() == "interval");
+    };
+    connect(digest, &QComboBox::currentIndexChanged, digestBox, updateDigest);
+    updateDigest();
+    layout->addWidget(digestBox);
+    layout->addStretch(1);
+    tabs->addTab(scrollable(page), QObject::tr("My notifications"));
+
+    preferences_ = [=]()
+    {
+        QJsonArray servers;
+        QJsonArray groups;
+        for (int i = 0; i < targets->count(); ++i)
+        {
+            const QListWidgetItem* item = targets->item(i);
+            if (item->checkState() != Qt::Checked)
+                continue;
+            QJsonArray& chosen = item->data(Qt::UserRole + 1).toString() == "groups" ? groups : servers;
+            chosen.append(item->data(Qt::UserRole).toString());
+        }
+        return QJsonObject{
+            {"in_app", inApp->isChecked()},
+            {"push", push->isChecked()},
+            {"categories", checkedKeys(categories)},
+            {"levels", checkedKeys(levels)},
+            {"push_levels", checkedKeys(pushLevels)},
+            {"all_servers", allServers->isChecked()},
+            {"servers", servers},
+            {"groups", groups},
+            {"quiet", quiet->isChecked()},
+            {"quiet_from", quietFrom->time().toString(kTime)},
+            {"quiet_to", quietTo->time().toString(kTime)},
+            {"digest", digest->currentData().toString()},
+            {"digest_time", digestTime->time().toString(kTime)},
+            {"digest_hours", digestHours->value()},
+            {"timezone", QString::fromUtf8(QTimeZone::systemTimeZoneId())}};
+    };
+}
+
+void NotificationSettings::addPolicyPage(QTabWidget* tabs, const QJsonObject& policy)
+{
+    auto* page = new QWidget;
+    auto* layout = new QVBoxLayout(page);
+
+    auto* mandatory = new QGroupBox(QObject::tr("Mandatory critical notifications (they cannot be turned off)"));
+    mandatory->setCheckable(true);
+    mandatory->setChecked(policy.value("mandatory_critical").toBool());
+    auto* mandatoryLayout = new QVBoxLayout(mandatory);
+    Boxes categories;
+    for (const auto& name : NotificationTexts::categories())
+    {
+        auto* box = new QCheckBox(name.second);
+        box->setChecked(policy.value("mandatory_categories").toArray().contains(name.first));
+        mandatoryLayout->addWidget(box);
+        categories.append({name.first, box});
+    }
+    layout->addWidget(mandatory);
+
+    struct Field
+    {
+        QString key;
+        QString title;
+        int minimum;
+        int maximum;
+        QString suffix;
+    };
+    const QString percent = QStringLiteral(" %");
+    const QString minutes = QObject::tr(" min");
+    // The same limits as Policy in notifications.py.
+    const QList<Field> fields = {
+        {"group_minutes", QObject::tr("Merge repeats within"), 1, 1440, minutes},
+        {"retention_days", QObject::tr("Keep notifications for"), 7, 3650, QObject::tr(" days")},
+        {"disk_high", QObject::tr("Disk used: HIGH from"), 50, 99, percent},
+        {"disk_critical", QObject::tr("Disk used: CRITICAL from"), 51, 100, percent},
+        {"memory_high", QObject::tr("Memory used: MEDIUM from"), 50, 100, percent},
+        {"memory_minutes", QObject::tr("If memory stays used longer than"), 1, 1440, minutes},
+    };
+    auto* limits = new QGroupBox(QObject::tr("Grouping, retention and thresholds"));
+    auto* form = new QFormLayout(limits);
+    QList<QPair<QString, QSpinBox*>> inputs;
+    for (const Field& field : fields)
+    {
+        QSpinBox* input = spinBox(field.minimum, field.maximum, policy.value(field.key), field.suffix);
+        form->addRow(field.title, input);
+        inputs.append({field.key, input});
+    }
+    layout->addWidget(limits);
+    layout->addStretch(1);
+    tabs->addTab(scrollable(page), QObject::tr("General rules"));
+
+    policy_ = [=]()
+    {
+        QJsonObject result{{"mandatory_critical", mandatory->isChecked()},
+                           {"mandatory_categories", checkedKeys(categories)}};
+        for (const auto& input : inputs)
+            result.insert(input.first, input.second->value());
+        return result;
+    };
+    shownPolicy_ = policy_();
+}
+
+void NotificationSettings::save()
+{
+    setEnabled(false);
+    QPointer<NotificationSettings> self(this);
+
+    const auto finish = [self](const ApiClient::Response& response)
+    {
+        if (!self)
+            return;
+        self->setEnabled(true);
+        if (response.ok)
+            self->close();
+        else
+            QMessageBox::warning(self, QObject::tr("Notification settings"), response.error);
+    };
+
+    api_->request("PUT", QStringLiteral("/api/v1/notifications/preferences"),
+                  [self, finish](const ApiClient::Response& response)
+                  {
+                      if (!self)
+                          return;
+                      const QJsonObject policy = self->policy_ ? self->policy_() : QJsonObject();
+                      if (response.ok && policy != self->shownPolicy_)
+                          self->api_->request("PUT", QStringLiteral("/api/v1/notifications/policy"), finish, policy);
+                      else
+                          finish(response);
+                  },
+                  preferences_());
+}

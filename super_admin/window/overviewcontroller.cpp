@@ -2,30 +2,15 @@
 
 #include "common/uistrings.h"
 
-#include <QCryptographicHash>
 #include <QJsonArray>
-#include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QNetworkRequest>
-#include <QSslCertificate>
-#include <QSslConfiguration>
-#include <QSslError>
+#include <QObject>
 #include <QTime>
 #include <QTimer>
-#include <QUrl>
 
 namespace
 {
-
-QString certificateFingerprint(const QSslCertificate& cert)
-{
-    if (cert.isNull())
-        return {};
-    return QString::fromLatin1(cert.digest(QCryptographicHash::Sha256).toHex()).toUpper();
-}
 
 qint64 jsonBytes(const QJsonObject& object, const QString& key)
 {
@@ -37,16 +22,12 @@ qint64 jsonBytes(const QJsonObject& object, const QString& key)
 // ==================================================================== construction
 
 OverviewController::OverviewController(const QString& apiBaseUrl,
-                                       const QString& token,
-                                       const QString& trustedCertificateFingerprint,
+                                       const QString& trustedFingerprints,
                                        const QString& username,
                                        QObject *parent)
     : QObject(parent),
-    apiBaseUrl_(apiBaseUrl),
-    token_(token),
-    trustedCertificateFingerprint_(trustedCertificateFingerprint),
+    api_(new ApiClient(apiBaseUrl, trustedFingerprints, this)),
     username_(username),
-    networkManager_(new QNetworkAccessManager(this)),
     networkTimer_(new QTimer(this)),
     slowTimer_(new QTimer(this))
 {
@@ -60,6 +41,7 @@ OverviewController::OverviewController(const QString& apiBaseUrl,
 void OverviewController::start()
 {
     stopped_ = false;
+    setState(ConnectionState::Connecting);
     QTimer::singleShot(0, this, &OverviewController::refreshNow);
     networkTimer_->start();
     slowTimer_->start();
@@ -70,7 +52,6 @@ void OverviewController::stop()
     stopped_ = true;
     networkTimer_->stop();
     slowTimer_->stop();
-    token_.clear();
 }
 
 void OverviewController::refreshNow()
@@ -79,125 +60,73 @@ void OverviewController::refreshNow()
     loadManagedServers();
 }
 
+void OverviewController::setState(ConnectionState state)
+{
+    if (state == state_)
+        return;
+    state_ = state;
+    emit connectionChanged(state);
+}
+
 // ==================================================================== requests
-
-QNetworkReply *OverviewController::pinnedGet(const QString& path, int timeoutMs)
-{
-    QNetworkRequest request{QUrl(apiBaseUrl_ + path)};
-    request.setRawHeader("Authorization", QByteArray("Bearer ") + token_.toUtf8());
-    request.setRawHeader("Accept", "application/json");
-    request.setTransferTimeout(timeoutMs);
-
-    QNetworkReply *reply = networkManager_->get(request);
-    const QString expected = trustedCertificateFingerprint_;
-
-    // Accept a self-signed certificate only if its SHA-256 matches central_config.dat.
-    connect(reply, &QNetworkReply::sslErrors, this,
-            [reply, expected](const QList<QSslError>&)
-            {
-                if (!expected.isEmpty()
-                    && certificateFingerprint(reply->sslConfiguration().peerCertificate()) == expected)
-                    reply->ignoreSslErrors();
-                else
-                    reply->abort();
-            });
-    return reply;
-}
-
-bool OverviewController::certificateMatches(QNetworkReply *reply) const
-{
-    return !trustedCertificateFingerprint_.isEmpty()
-    && certificateFingerprint(reply->sslConfiguration().peerCertificate())
-        == trustedCertificateFingerprint_;
-}
 
 void OverviewController::loadStatistics()
 {
-    if (stopped_)
-        return;
-
-    if (token_.isEmpty())
-    {
-        emit errorRaised("Authentication token is empty."_s);
-        return;
-    }
-
-    if (!statisticsLoaded_)
-        emit statusChanged("Loading server statistics..."_s);
-
-    QNetworkReply *reply = pinnedGet("/api/v1/server/statistics", 15000);
-    connect(reply, &QNetworkReply::finished, this,
-            [this, reply]() { handleStatisticsResponse(reply); });
+    if (!stopped_)
+        api_->request("GET", "/api/v1/server/statistics"_s,
+                      [this](const ApiClient::Response& response) { handleStatistics(response); });
 }
 
 void OverviewController::loadNetworkStatistics()
 {
-    if (stopped_ || token_.isEmpty() || apiBaseUrl_.isEmpty() || networkRequestInFlight_)
+    if (stopped_ || networkRequestInFlight_)
         return;
 
     networkRequestInFlight_ = true;
-    QNetworkReply *reply = pinnedGet("/api/v1/server/network", 4000);
-    connect(reply, &QNetworkReply::finished, this,
-            [this, reply]() { handleNetworkResponse(reply); });
+    api_->request("GET", "/api/v1/server/network"_s,
+                  [this](const ApiClient::Response& response) { handleNetwork(response); });
 }
 
 void OverviewController::loadManagedServers()
 {
-    if (stopped_ || token_.isEmpty())
-        return;
-
-    QNetworkReply *reply = pinnedGet("/api/v1/infrastructure/servers", 10000);
-    connect(reply, &QNetworkReply::finished, this,
-            [this, reply]() { handleServersResponse(reply); });
+    if (!stopped_)
+        api_->request("GET", "/api/v1/infrastructure/servers"_s,
+                      [this](const ApiClient::Response& response) { handleServers(response); });
 }
 
 // ==================================================================== responses
 
-void OverviewController::handleStatisticsResponse(QNetworkReply *reply)
+void OverviewController::handleStatistics(const ApiClient::Response& response)
 {
-    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const bool networkOk = reply->error() == QNetworkReply::NoError;
-    const QString errorText = reply->errorString();
-    const QByteArray data = reply->readAll();
-    const bool certOk = certificateMatches(reply);
-    reply->deleteLater();
-
     if (stopped_)
         return;
 
-    if (!certOk)
-    {
-        reportStatisticsFailure("The Central API certificate does not match the trusted ServerGuard certificate."_s);
-        return;
-    }
-    if (status == 401)
-    {
-        expireSession();
-        return;
-    }
-    if (!networkOk || status != 200)
-    {
-        reportStatisticsFailure("Could not load server statistics:\n\n" + errorText);
-        return;
-    }
+    setState(response.state);
 
-    const QJsonObject root = QJsonDocument::fromJson(data).object();
-    if (!root.value("success"_s).toBool(false))
+    if (!response.ok)
     {
-        reportStatisticsFailure(root.value("message"_s).toString("Statistics request failed."_s));
+        // A message box once, then only the status line: it must not pop up
+        // every 15 seconds.
+        emit statusChanged(response.error);
+        if (!errorShown_ && response.state != ConnectionState::AuthFailed)
+        {
+            errorShown_ = true;
+            emit errorRaised(response.error);
+        }
         return;
     }
+    errorShown_ = true;
 
-    const QJsonObject user = root.value("user"_s).toObject();
-    const QJsonObject server = root.value("server"_s).toObject();
-    const QString unknown = "Unknown"_s;
+    const QJsonObject user = response.object.value("user"_s).toObject();
+    const QJsonObject server = response.object.value("server"_s).toObject();
+    const QString unknown = QObject::tr("Unknown");
 
     MainServerSnapshot snapshot;
     snapshot.username = user.value("username"_s).toString(username_);
     snapshot.email = user.value("email"_s).toString("Not specified"_s);
     snapshot.role = user.value("is_super_admin"_s).toBool(false)
-                        ? "Super administrator"_s
-                        : "Administrator"_s;
+                        ? QObject::tr("Super administrator")
+                        : QObject::tr("Administrator");
     snapshot.osVersion = server.value("os_version"_s).toString(unknown);
     snapshot.hostname = server.value("hostname"_s).toString(unknown);
     snapshot.kernel = server.value("kernel"_s).toString(unknown);
@@ -214,36 +143,39 @@ void OverviewController::handleStatisticsResponse(QNetworkReply *reply)
     snapshot.diskFree = jsonBytes(disk, "free_bytes"_s);
 
     mainServer_ = snapshot;
-    statisticsLoaded_ = true;
     emit mainServerChanged(mainServer_);
 }
 
-void OverviewController::handleNetworkResponse(QNetworkReply *reply)
+void OverviewController::handleNetwork(const ApiClient::Response& response)
 {
     networkRequestInFlight_ = false;
-
-    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const bool networkOk = reply->error() == QNetworkReply::NoError;
-    const QByteArray data = reply->readAll();
-    const bool certOk = certificateMatches(reply);
-    reply->deleteLater();
-
-    if (stopped_ || !certOk)
+    if (stopped_)
         return;
-    if (status == 401)
+
+    if (!response.ok)
     {
-        expireSession();
+        // Asked twice a second, so this notices a lost connection first.
+        if (ConnectionStates::isTransportFailure(response.state) || response.state == ConnectionState::AuthFailed)
+        {
+            if (response.state != state_)
+                emit statusChanged(response.error);
+            setState(response.state);
+        }
         return;
     }
-    if (!networkOk || status != 200)
+    if (state_ != ConnectionState::Online && state_ != ConnectionState::Connecting
+        && state_ != ConnectionState::ApiError)
+    {
+        setState(ConnectionState::Connecting);
+        refreshNow();
+    }
+
+    const QJsonObject total =
+        response.object.value("network"_s).toObject().value("total"_s).toObject();
+    if (total.isEmpty())
         return;
 
-    const QJsonObject root = QJsonDocument::fromJson(data).object();
-    const QJsonObject total = root.value("network"_s).toObject().value("total"_s).toObject();
-    if (!root.value("success"_s).toBool(false) || total.isEmpty())
-        return;
-
-    const QJsonObject resources = root.value("resources"_s).toObject();
+    const QJsonObject resources = response.object.value("resources"_s).toObject();
     const QJsonObject ram = resources.value("ram"_s).toObject();
     const QJsonObject disk = resources.value("disk"_s).toObject();
 
@@ -265,36 +197,18 @@ void OverviewController::handleNetworkResponse(QNetworkReply *reply)
                         total.value("tx_bytes_per_second"_s).toDouble(0.0));
 }
 
-void OverviewController::handleServersResponse(QNetworkReply *reply)
+void OverviewController::handleServers(const ApiClient::Response& response)
 {
-    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const bool networkOk = reply->error() == QNetworkReply::NoError;
-    const QByteArray data = reply->readAll();
-    const bool certOk = certificateMatches(reply);
-    reply->deleteLater();
-
-    if (stopped_ || !certOk)
+    if (stopped_)
         return;
-    if (status == 401)
+    if (!response.ok)
     {
-        expireSession();
-        return;
-    }
-    if (!networkOk || status != 200)
-    {
-        emit statusChanged("Could not load managed servers."_s);
-        return;
-    }
-
-    const QJsonObject root = QJsonDocument::fromJson(data).object();
-    if (!root.value("success"_s).toBool(false))
-    {
-        emit statusChanged(root.value("message"_s).toString("Managed servers request failed."_s));
+        emit statusChanged(response.error);
         return;
     }
 
     QList<ManagedServer> servers;
-    for (const QJsonValue& value : root.value("servers"_s).toArray())
+    for (const QJsonValue& value : response.object.value("servers"_s).toArray())
     {
         const QJsonObject o = value.toObject();
 
@@ -318,24 +232,5 @@ void OverviewController::handleServersResponse(QNetworkReply *reply)
     }
 
     emit managedServersChanged(servers);
-    emit statusChanged("Last update: %1"_s.arg(QTime::currentTime().toString("HH:mm:ss"_s)));
-}
-
-// ==================================================================== failures
-
-void OverviewController::reportStatisticsFailure(const QString& message)
-{
-    // Before the first successful load the user must see the problem.
-    // Later failures are only shown in the status line, so the message box
-    // does not pop up every 15 seconds.
-    if (statisticsLoaded_)
-        emit statusChanged(message);
-    else
-        emit errorRaised(message);
-}
-
-void OverviewController::expireSession()
-{
-    stop();
-    emit errorRaised("The session has expired. Please sign in again."_s);
+    emit statusChanged(QObject::tr("Last update: %1").arg(QTime::currentTime().toString("HH:mm:ss"_s)));
 }

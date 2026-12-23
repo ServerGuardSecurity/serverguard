@@ -3,6 +3,7 @@
 
 #include <QColor>
 #include <QFont>
+#include <QObject>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
@@ -44,12 +45,12 @@ protected:
 
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing, true);
-        painter.fillRect(rect(), QColor("#111827"));
+        painter.fillRect(rect(), QColor("#FFFFFF"));
 
         const QRectF plot(
-            48.0,
+            68.0,
             28.0,
-            qMax(40.0, width() - 68.0),
+            qMax(40.0, width() - 88.0),
             qMax(40.0, height() - 60.0));
 
         double maximum = 1.0;
@@ -59,7 +60,7 @@ protected:
             maximum = qMax(maximum, value);
         maximum *= 1.15;
 
-        QPen gridPen(QColor("#26364B"));
+        QPen gridPen(QColor("#E9E6DD"));
         gridPen.setWidth(1);
         painter.setPen(gridPen);
 
@@ -72,34 +73,34 @@ protected:
             const qreal y = plot.top() + plot.height() * row / 4.0;
             painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y));
 
-            painter.setPen(QColor("#718096"));
+            painter.setPen(QColor("#69675F"));
             const double scale = maximum * (4 - row) / 4.0;
             painter.drawText(
-                QRectF(0, y - 9, 43, 18),
+                QRectF(0, y - 9, 62, 18),
                 Qt::AlignRight | Qt::AlignVCenter,
                 formatRate(scale));
             painter.setPen(gridPen);
         }
 
-        drawSeries(painter, plot, rx_, maximum, QColor("#35D0BA"));
-        drawSeries(painter, plot, tx_, maximum, QColor("#5B8CFF"));
+        drawSeries(painter, plot, rx_, maximum, QColor("#237A4A"));
+        drawSeries(painter, plot, tx_, maximum, QColor("#3D6FB0"));
 
-        painter.setPen(QColor("#A9B8CC"));
+        painter.setPen(QColor("#69675F"));
         painter.drawText(
             QRectF(plot.left(), height() - 25, plot.width(), 18),
             Qt::AlignLeft,
-            QStringLiteral("60 seconds history • updates every 500 ms"));
+            QObject::tr("60 seconds history • updates every 500 ms"));
 
-        painter.setPen(QColor("#35D0BA"));
+        painter.setPen(QColor("#237A4A"));
         painter.drawText(
-            QRectF(plot.right() - 180, 5, 80, 18),
+            QRectF(plot.right() - 300, 5, 145, 18),
             Qt::AlignRight,
-            QStringLiteral("● RX  %1").arg(formatRate(rx_.isEmpty() ? 0.0 : rx_.last())));
-        painter.setPen(QColor("#5B8CFF"));
+            QObject::tr("● RX  %1").arg(formatRate(rx_.isEmpty() ? 0.0 : rx_.last())));
+        painter.setPen(QColor("#3D6FB0"));
         painter.drawText(
-            QRectF(plot.right() - 90, 5, 90, 18),
+            QRectF(plot.right() - 150, 5, 150, 18),
             Qt::AlignRight,
-            QStringLiteral("● TX  %1").arg(formatRate(tx_.isEmpty() ? 0.0 : tx_.last())));
+            QObject::tr("● TX  %1").arg(formatRate(tx_.isEmpty() ? 0.0 : tx_.last())));
     }
 
 private:
@@ -107,12 +108,12 @@ private:
     {
         const double bits = bytesPerSecond * 8.0;
         if (bits >= 1000000000.0)
-            return QString::number(bits / 1000000000.0, 'f', 1) + QStringLiteral(" Gbit/s");
+            return QString::number(bits / 1000000000.0, 'f', 1) + QObject::tr(" Gbit/s");
         if (bits >= 1000000.0)
-            return QString::number(bits / 1000000.0, 'f', 1) + QStringLiteral(" Mbit/s");
+            return QString::number(bits / 1000000.0, 'f', 1) + QObject::tr(" Mbit/s");
         if (bits >= 1000.0)
-            return QString::number(bits / 1000.0, 'f', 1) + QStringLiteral(" Kbit/s");
-        return QString::number(bits, 'f', 0) + QStringLiteral(" bit/s");
+            return QString::number(bits / 1000.0, 'f', 1) + QObject::tr(" Kbit/s");
+        return QString::number(bits, 'f', 0) + QObject::tr(" bit/s");
     }
 
     static void drawSeries(QPainter& painter, const QRectF& plot,
@@ -200,7 +201,7 @@ protected:
         const QRectF arcRect(center.x() - radius, center.y() - radius,
                              radius * 2.0, radius * 2.0);
 
-        QPen trackPen(QColor("#27364B"));
+        QPen trackPen(QColor("#E2E0D8"));
         trackPen.setWidth(12);
         trackPen.setCapStyle(Qt::RoundCap);
         painter.setPen(trackPen);
@@ -212,7 +213,7 @@ protected:
         painter.setPen(valuePen);
         painter.drawArc(arcRect, 225 * 16, -qRound(270.0 * displayValue_ / 100.0) * 16);
 
-        painter.setPen(QColor("#F8FAFC"));
+        painter.setPen(QColor("#20211E"));
         QFont valueFont = painter.font();
         valueFont.setPixelSize(26);
         valueFont.setBold(true);
@@ -222,7 +223,7 @@ protected:
             Qt::AlignCenter,
             QString::number(qRound(displayValue_)) + QStringLiteral("%"));
 
-        painter.setPen(QColor("#B7C4D6"));
+        painter.setPen(QColor("#4E4D46"));
         QFont captionFont = painter.font();
         captionFont.setPixelSize(12);
         captionFont.setBold(false);
@@ -230,7 +231,7 @@ protected:
         painter.drawText(QRectF(8, center.y() + 23, width() - 16, 20),
                          Qt::AlignCenter, caption_);
 
-        painter.setPen(QColor("#718096"));
+        painter.setPen(QColor("#69675F"));
         QFont detailFont = painter.font();
         detailFont.setPixelSize(10);
         painter.setFont(detailFont);
@@ -240,7 +241,7 @@ protected:
 
 private:
     QString caption_;
-    QString detail_ = QStringLiteral("Waiting for data");
+    QString detail_ = QObject::tr("Waiting for data");
     QColor accent_;
     double displayValue_ = 0.0;
     double targetValue_ = 0.0;

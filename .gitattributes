@@ -5,6 +5,10 @@
 *.py  text eol=lf
 *.sql text eol=lf
 
+# cmd.exe needs CRLF in batch files
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
 *.png binary
 *.ico binary
 *.zip binary

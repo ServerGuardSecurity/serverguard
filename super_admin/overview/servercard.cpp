@@ -6,6 +6,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMouseEvent>
+#include <QObject>
 #include <QPushButton>
 #include <QVBoxLayout>
 #include <QFrame>
@@ -226,7 +227,7 @@ ServerCard::ServerCard(Mode mode, QWidget *parent)
     if (!isMain)
     {
         details_ = new QPushButton(
-            "Details",
+            QObject::tr("Details"),
             this
             );
 

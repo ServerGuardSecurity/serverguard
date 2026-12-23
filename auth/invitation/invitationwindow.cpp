@@ -1,216 +1,180 @@
 #include "invitationwindow.h"
 #include "ui_invitationwindow.h"
 #include "changepassworddialog.h"
-#include "viewer/viewerwindow.h"
+#include "auth/backbutton.h"
+#include "common/authsession.h"
 #include "common/certificatepinning.h"
-#include <QFileInfo>
-#include <QDebug>
-#include <QDir>
+#include "super_admin/window/mainwindow.h"
+#include "viewer/viewerwindow.h"
+
 #include <QJsonDocument>
-#include <QJsonObject>
-#include <QMessageBox>
-#include <QPointer>
-#include <QLineEdit>
 #include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QObject>
 #include <QPushButton>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QNetworkRequest>
-#include <QSaveFile>
-#include <QSslError>
 #include <QUrl>
 #include <QUrlQuery>
-namespace {
-constexpr int CONFIG_VERSION = 1;
-QString centralConfigurationPath() {
-    const QString appDataPath = qEnvironmentVariable("APPDATA").trimmed();
-    if (appDataPath.isEmpty()) return {};
-    return QDir(appDataPath).filePath(QStringLiteral("ServerGuard/Central/central_config.dat"));
-}
-}
+
 InvitationWindow::InvitationWindow(QWidget *parent)
     : QWidget(parent, Qt::Window)
     , ui(new Ui::InvitationWindow)
-    , m_network(new QNetworkAccessManager(this))
 {
     ui->setupUi(this);
+    addBackButton(this, ui->contentLayout);
     setAttribute(Qt::WA_StyledBackground, true);
     connect(ui->m_continueButton, &QPushButton::clicked, this, &InvitationWindow::onContinueClicked);
     connect(ui->m_passwordEdit, &QLineEdit::returnPressed, this, &InvitationWindow::onContinueClicked);
 }
+
 InvitationWindow::~InvitationWindow() { delete ui; }
-bool InvitationWindow::saveCentralConfiguration() {
-    const QString configPath = centralConfigurationPath();
-    if (configPath.isEmpty()) { qWarning() << "[Invitation] APPDATA directory is unavailable."; return false; }
-    if (m_apiUrl.isEmpty() || m_certificatePin.isEmpty() || !ServerGuardNet::isValidFingerprint(m_certificatePin)) { qWarning() << "[Invitation] Invalid API configuration."; return false; }
-    const QFileInfo configInfo(configPath);
-    const QString configDirectory = configInfo.absolutePath();
-    if (!QDir().mkpath(configDirectory)) { qWarning() << "[Invitation] Failed to create configuration directory:" << configDirectory; return false; }
-    QJsonObject config;
-    config.insert(QStringLiteral("config_version"), CONFIG_VERSION);
-    config.insert(QStringLiteral("api_base_url"), m_apiUrl);
-    config.insert(QStringLiteral("certificate_sha256"), ServerGuardNet::normalizeFingerprint(m_certificatePin));
-    const QByteArray data = QJsonDocument(config).toJson(QJsonDocument::Indented);
-    QSaveFile file(configPath);
-    if (!file.open(QIODevice::WriteOnly)) { qWarning() << "[Invitation] Cannot open configuration file:" << file.errorString(); return false; }
-    const qint64 written = file.write(data);
-    if (written != data.size()) { qWarning() << "[Invitation] Configuration write failed:" << file.errorString(); file.cancelWriting(); return false; }
-    if (!file.commit()) { qWarning() << "[Invitation] Configuration commit failed:" << file.errorString(); return false; }
-    qDebug() << "[Invitation] Central configuration saved:" << configPath;
-    return true;
-}
-void InvitationWindow::onContinueClicked() {
-    const QString linkText = ui->m_linkEdit->text().trimmed();
-    const QString password = ui->m_passwordEdit->text();
-    const QUrl link(linkText);
-    if (!link.isValid() || link.scheme() != "serverguard" || link.host() != "invite") { setBusy(false, "Invalid invitation link."); return; }
+
+void InvitationWindow::onContinueClicked()
+{
+    const QUrl link(ui->m_linkEdit->text().trimmed());
+    if (!link.isValid() || link.scheme() != "serverguard" || link.host() != "invite")
+        return setBusy(false, QObject::tr("Invalid invitation link."));
+
     const QUrlQuery query(link);
-    const QString apiUrl = query.queryItemValue("api", QUrl::FullyDecoded).trimmed();
     const QString token = query.queryItemValue("token", QUrl::FullyDecoded).trimmed();
-    const QString pin = query.queryItemValue("pin", QUrl::FullyDecoded).trimmed();
-    if (apiUrl.isEmpty() || token.isEmpty() || pin.isEmpty()) { setBusy(false, "Invitation link is incomplete."); return; }
-    if (password.isEmpty()) { setBusy(false, "Enter your temporary password."); return; }
-    const QUrl api(apiUrl);
-    if (!api.isValid() || api.scheme() != "https" || api.host().isEmpty() || api.port(-1) == 0 || !api.userInfo().isEmpty()) { setBusy(false, "Invalid or insecure API address."); return; }
-    if (!ServerGuardNet::isValidFingerprint(pin)) { setBusy(false, "Invalid server certificate fingerprint."); return; }
-    m_apiUrl = apiUrl;
-    while (m_apiUrl.endsWith('/')) m_apiUrl.chop(1);
-    m_invitationToken = token;
-    m_certificatePin = ServerGuardNet::normalizeFingerprint(pin);
-    setBusy(true, "Checking invitation...");
-    verifyInvitation(token, password);
+    if (token.isEmpty())
+        return setBusy(false, QObject::tr("Invitation link is incomplete."));
+    if (ui->m_passwordEdit->text().isEmpty())
+        return setBusy(false, QObject::tr("Enter your temporary password."));
+
+    // The same checks as for the configuration file.
+    const QByteArray json = QJsonDocument(QJsonObject{
+        {"config_version", 1},
+        {"api_base_url", query.queryItemValue("api", QUrl::FullyDecoded).trimmed()},
+        {"certificate_sha256", query.queryItemValue("pin", QUrl::FullyDecoded).trimmed()}}).toJson();
+    QString error;
+    if (!SecureConfig::parseCentral(json, m_config, error))
+        return setBusy(false, error);
+    if (!mayReplaceConfiguration())
+        return setBusy(false, QObject::tr("Invitation declined: the Central settings were not changed."));
+
+    if (m_api)
+        m_api->deleteLater();
+    m_api = new ApiClient(m_config.apiBaseUrl, m_config.trusted(), this);
+
+    setBusy(true, QObject::tr("Checking invitation..."));
+    verifyInvitation(token);
 }
-void InvitationWindow::verifyInvitation(const QString &token, const QString &password) {
-    QJsonObject body;
-    body["token"] = token;
-    postJson("/api/v1/auth/invitation/verify", body, [this, password](int status, const QJsonObject &json) {
-        if (status == 0) { setBusy(false, "Connection failed or certificate PIN verification failed."); return; }
-        if (status != 200) { setBusy(false, json.value("message").toString("Invitation is invalid or has expired.")); return; }
-        const QJsonObject admin = json.value("administrator").toObject();
-        const QString username = admin.value("username").toString().trimmed();
-        const QString role = admin.value("role").toString().trimmed().toLower();
-        if (username.isEmpty()) { setBusy(false, "Server did not return the username."); return; }
-        if (role != "viewer") { setBusy(false, "This invitation is not intended for a Viewer account."); return; }
-        login(username, password);
-    });
+
+// A link from a message must not silently move the program to another Central.
+bool InvitationWindow::mayReplaceConfiguration()
+{
+    CentralConfig existing;
+    QString error;
+    const SecureConfig::LoadState state = SecureConfig::loadCentral(existing, error);
+    if (state == SecureConfig::LoadState::Missing)
+        return true;
+
+    if (state == SecureConfig::LoadState::Loaded && existing.apiBaseUrl == m_config.apiBaseUrl
+        && ServerGuardNet::trustedFingerprints(existing.trusted()).contains(m_config.certificate))
+    {
+        m_config = existing;
+        return true;
+    }
+
+    const QString current = existing.apiBaseUrl.isEmpty() ? QObject::tr("the file is damaged") : existing.apiBaseUrl;
+    return QMessageBox::warning(
+               this, QObject::tr("Replace Central"),
+               QObject::tr("The program is already set up for another Central or another certificate.\n\nNow: %1\n%2\n\n"
+                           "In the invitation: %3\n%4\n\nReplace it only if the invitation came from your "
+                           "administrator. Replace?")
+                   .arg(current, existing.certificate, m_config.apiBaseUrl, m_config.certificate),
+               QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+           == QMessageBox::Yes;
 }
-void InvitationWindow::login(const QString &username, const QString &password) {
-    QJsonObject body;
-    body["username"] = username;
-    body["password"] = password;
-    setBusy(true, "Signing in...");
-    postJson("/api/v1/auth/login", body, [this, username, password](int status, const QJsonObject &json) {
-        if (status == 0) { setBusy(false, "Connection failed or certificate PIN verification failed."); return; }
-        if (status != 200 || !json.value("success").toBool()) { setBusy(false, json.value("message").toString("Login failed.")); return; }
-        const QString accessToken = json.value("token").toString();
-        if (accessToken.isEmpty()) { setBusy(false, "Server did not return an authorization token."); return; }
-        const QJsonObject admin = json.value("administrator").toObject();
-        const bool mustChangePassword = admin.value("must_change_password").toBool(false);
-        if (mustChangePassword) { qDebug() << "[Invitation] Temporary password change is required."; showPasswordChangeDialog(accessToken, username, password); return; }
-        if (!saveCentralConfiguration()) {
-            QMessageBox::critical(this, QStringLiteral("Configuration Error"), QStringLiteral("Authentication succeeded, but the Central configuration could not be saved.\n\nThe Viewer will still be opened, but automatic connection on the next launch may not work."));
-        }
-        openViewer(accessToken, username);
-    });
+
+void InvitationWindow::verifyInvitation(const QString &token)
+{
+    m_api->request("POST", "/api/v1/auth/invitation/verify", [this](const ApiClient::Response &response)
+                   {
+                       if (!response.ok)
+                           return setBusy(false, response.error);
+                       const QJsonObject admin = response.object.value("administrator").toObject();
+                       const QString username = admin.value("username").toString().trimmed();
+                       if (username.isEmpty())
+                           return setBusy(false, QObject::tr("Server did not return the username."));
+                       login(username);
+                   },
+                   QJsonObject{{"token", token}}, ApiClient::Auth::None);
 }
-void InvitationWindow::showPasswordChangeDialog(const QString &accessToken, const QString &username, const QString &temporaryPassword) {
-    auto *dialog = new ChangePasswordDialog(this);
-    QLineEdit *newPasswordEdit = dialog->newPasswordEdit();
-    QLineEdit *confirmPasswordEdit = dialog->confirmPasswordEdit();
-    QLabel *statusLabel = dialog->statusLabel();
-    QPushButton *changeButton = dialog->changeButton();
-    connect(confirmPasswordEdit, &QLineEdit::returnPressed, changeButton, &QPushButton::click);
-    connect(changeButton, &QPushButton::clicked, dialog, [this, dialog, newPasswordEdit, confirmPasswordEdit, statusLabel, changeButton, accessToken, username, temporaryPassword]() {
-        const QString newPassword = newPasswordEdit->text();
-        const QString confirmation = confirmPasswordEdit->text();
-        if (newPassword.size() < 12) { statusLabel->setStyleSheet("color: #B94335; font-size: 11px; background: transparent;"); statusLabel->setText("The new password must contain at least 12 characters."); return; }
-        if (newPassword != confirmation) { statusLabel->setStyleSheet("color: #B94335; font-size: 11px; background: transparent;"); statusLabel->setText("The passwords do not match."); return; }
-        if (newPassword == temporaryPassword) { statusLabel->setStyleSheet("color: #B94335; font-size: 11px; background: transparent;"); statusLabel->setText("The new password must differ from the temporary password."); return; }
-        QJsonObject body;
-        body["current_password"] = temporaryPassword;
-        body["new_password"] = newPassword;
-        body["confirm_new_password"] = confirmation;
-        newPasswordEdit->setEnabled(false);
-        confirmPasswordEdit->setEnabled(false);
-        changeButton->setEnabled(false);
-        statusLabel->setStyleSheet("color: #77736C; font-size: 11px; background: transparent;");
-        statusLabel->setText("Updating password...");
-        QPointer<QDialog> guardedDialog(dialog);
-        QPointer<QLabel> guardedStatus(statusLabel);
-        QPointer<QLineEdit> guardedNewPassword(newPasswordEdit);
-        QPointer<QLineEdit> guardedConfirmation(confirmPasswordEdit);
-        QPointer<QPushButton> guardedButton(changeButton);
-        postJson("/api/v1/auth/change-password", body, [this, guardedDialog, guardedStatus, guardedNewPassword, guardedConfirmation, guardedButton, accessToken, username](int status, const QJsonObject &json) {
-            const bool success = status == 200 && json.value("success").toBool();
-            if (!success) {
-                if (guardedStatus) { guardedStatus->setStyleSheet("color: #B94335; font-size: 11px; background: transparent;"); guardedStatus->setText(json.value("message").toString(status == 0 ? "Connection failed or certificate PIN verification failed." : "Password change failed.")); }
-                if (guardedNewPassword) guardedNewPassword->setEnabled(true);
-                if (guardedConfirmation) guardedConfirmation->setEnabled(true);
-                if (guardedButton) guardedButton->setEnabled(true);
-                return;
-            }
-            qDebug() << "[Invitation] Password changed successfully.";
-            const bool configSaved = saveCentralConfiguration();
-            if (!configSaved) {
-                QMessageBox::critical(this, QStringLiteral("Configuration Error"), QStringLiteral("Your password was changed successfully, but the Central configuration could not be saved.\n\nThe Viewer will be opened for this session. Automatic connection on the next launch may not work."));
-            }
-            if (guardedDialog) guardedDialog->accept();
-            openViewer(accessToken, username);
-        }, accessToken);
-    });
-    dialog->show();
-    newPasswordEdit->setFocus();
+
+void InvitationWindow::login(const QString &username)
+{
+    setBusy(true, QObject::tr("Signing in..."));
+    m_api->request("POST", "/api/v1/auth/login", [this, username](const ApiClient::Response &response)
+                   {
+                       if (!response.ok)
+                           return setBusy(false, response.error);
+                       if (response.object.value("token").toString().isEmpty())
+                           return setBusy(false, QObject::tr("Server did not return an authorization token."));
+                       const QJsonObject admin = response.object.value("administrator").toObject();
+                       const QString role = admin.value("role").toString().trimmed().toLower();
+                       if (role.isEmpty())
+                           return setBusy(false, QObject::tr("Server did not return the administrator role."));
+
+                       AuthSession::instance().start(m_config, response.object);
+                       if (!admin.value("must_change_password").toBool())
+                           return openMainWindow(role, username);
+
+                       QDialog *dialog = ChangePasswordDialog::start(m_api, ui->m_passwordEdit->text(), this);
+                       connect(dialog, &QDialog::accepted, this, [this, role, username]() { openMainWindow(role, username); });
+                       connect(dialog, &QDialog::rejected, this, [this]()
+                               {
+                                   AuthSession::instance().finish();
+                                   setBusy(false, QObject::tr("The temporary password must be changed."));
+                               });
+                   },
+                   QJsonObject{{"username", username},
+                               {"password", ui->m_passwordEdit->text()},
+                               {"device", AuthSession::device()}},
+                   ApiClient::Auth::None);
 }
-void InvitationWindow::openViewer(const QString &accessToken, const QString &username) {
-    auto *viewer = new ViewerWindow(m_apiUrl, accessToken, username);
-    viewer->setAttribute(Qt::WA_DeleteOnClose);
-    viewer->show();
-    close();
+
+void InvitationWindow::openMainWindow(const QString &role, const QString &username)
+{
+    ui->m_passwordEdit->clear();
+
+    QString error;
+    if (SecureConfig::saveCentral(m_config, error))
+        AuthSession::instance().updateTrustedCertificates();
+    else
+        QMessageBox::critical(this, QObject::tr("Configuration Error"),
+                              QObject::tr(
+                                        "You are signed in, but the Central configuration could not be saved:\n%1\n\nAutomatic "
+                                        "connection on the next launch may not work.").arg(error));
+
+    // The same windows as after signing in (LoginWindow).
+    QWidget *mainWindow = nullptr;
+    if (role == QLatin1String("viewer"))
+        mainWindow = new ViewerWindow(m_config, username);
+    else
+        mainWindow = new MainWindow(m_config, username, QUrl(m_config.apiBaseUrl).host(), 22, QString());
+    mainWindow->setAttribute(Qt::WA_DeleteOnClose);
+    AuthSession::instance().bind(mainWindow);
+    connect(&AuthSession::instance(), &AuthSession::ended, mainWindow, [](const QString &reason)
+            {
+                auto *box = new QMessageBox(QMessageBox::Warning, QStringLiteral("ServerGuard"), reason);
+                box->setAttribute(Qt::WA_DeleteOnClose);
+                box->setModal(false);
+                box->show();
+            });
+    // This window goes only after the main one: then StartWindow returns.
+    connect(mainWindow, &QObject::destroyed, this, &QObject::deleteLater);
+    mainWindow->show();
+    hide();
 }
-void InvitationWindow::postJson(const QString &path, const QJsonObject &body, ResponseHandler handler, const QString &accessToken) {
-    QUrl url(m_apiUrl);
-    QString basePath = url.path();
-    while (basePath.endsWith('/')) basePath.chop(1);
-    url.setPath(basePath + path);
-    url.setQuery(QString());
-    QNetworkRequest request(url);
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    request.setRawHeader("Accept", "application/json");
-    if (!accessToken.isEmpty()) request.setRawHeader("Authorization", QByteArray("Bearer ") + accessToken.toUtf8());
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
-    request.setTransferTimeout(15000);
-    QNetworkReply *reply = m_network->post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
-    const QString expectedPin = m_certificatePin;
-    ServerGuardNet::configureCertificatePinning(reply, expectedPin, this);
-    connect(reply, &QNetworkReply::encrypted, this, [reply]() {
-        qDebug() << "[Invitation] TLS encrypted";
-        qDebug() << "[Invitation] Handshake PIN property:" << reply->property("serverguardPinVerified").toBool();
-    });
-    connect(reply, &QNetworkReply::sslErrors, this, [](const QList<QSslError> &errors) {
-        for (const QSslError &error : errors) qWarning() << "[Invitation] SSL:" << error.errorString();
-    });
-    connect(reply, &QNetworkReply::finished, this, [reply, handler, expectedPin]() {
-        const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        const QNetworkReply::NetworkError networkError = reply->error();
-        const QString errorString = reply->errorString();
-        const bool pinVerified = ServerGuardNet::isReplyCertificatePinned(reply, expectedPin);
-        const QByteArray responseData = reply->readAll();
-        const QJsonDocument document = QJsonDocument::fromJson(responseData);
-        const QJsonObject json = document.isObject() ? document.object() : QJsonObject();
-        qDebug() << "[Invitation] HTTP:" << httpStatus;
-        if (networkError != QNetworkReply::NoError) qWarning() << "[Invitation] Network error:" << networkError << errorString;
-        else qDebug() << "[Invitation] Network request completed successfully";
-        qDebug() << "[Invitation] Response certificate PIN:" << (pinVerified ? "VERIFIED" : "NOT VERIFIED");
-        reply->deleteLater();
-        if (!pinVerified) { qWarning() << "[Invitation] Request rejected: certificate PIN check failed."; handler(0, QJsonObject()); return; }
-        if (httpStatus == 0) { qWarning() << "[Invitation] Request failed without HTTP response."; handler(0, QJsonObject()); return; }
-        handler(httpStatus, json);
-    });
-}
-void InvitationWindow::setBusy(bool busy, const QString &message) {
+
+void InvitationWindow::setBusy(bool busy, const QString &message)
+{
     ui->m_continueButton->setEnabled(!busy);
     ui->m_linkEdit->setEnabled(!busy);
     ui->m_passwordEdit->setEnabled(!busy);
-    ui->m_statusLabel->setStyleSheet(busy ? "color: #77736C; font-size: 11px; background: transparent;" : "color: #B94335; font-size: 11px; background: transparent;");
+    ui->m_statusLabel->setStyleSheet(QStringLiteral("color: %1; font-size: 11px; background: transparent;")
+                                         .arg(busy ? QStringLiteral("#77736C") : QStringLiteral("#B94335")));
     ui->m_statusLabel->setText(message);
 }

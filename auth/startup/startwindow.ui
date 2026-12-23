@@ -107,7 +107,7 @@ QLabel#descriptionLabel {
 }
 
 QLabel#footerLabel {
-    color: #A09C93;
+    color: #77746D;
     font-size: 10px;
 }
 
@@ -162,6 +162,17 @@ QPushButton#invitationButton {
 QPushButton#invitationButton:hover {
     background-color: #EAE7E0;
     border-color: #D66C35;
+    color: #B95B2E;
+}
+
+QPushButton#languageButton {
+    background-color: transparent;
+    border: none;
+    min-height: 28px;
+    color: #555149;
+}
+
+QPushButton#languageButton:hover {
     color: #B95B2E;
 }
 

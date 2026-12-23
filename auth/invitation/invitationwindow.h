@@ -1,14 +1,13 @@
 #ifndef INVITATIONWINDOW_H
 #define INVITATIONWINDOW_H
 
-#include <QWidget>
-#include <QJsonObject>
-#include <QString>
+#include "common/secureconfig.h"
 
-#include <functional>
+#include <QString>
+#include <QWidget>
 
 namespace Ui { class InvitationWindow; }
-class QNetworkAccessManager;
+class ApiClient;
 
 class InvitationWindow : public QWidget
 {
@@ -18,54 +17,17 @@ public:
     explicit InvitationWindow(QWidget *parent = nullptr);
     ~InvitationWindow() override;
 
-private slots:
-    void onContinueClicked();
-
 private:
-    using ResponseHandler =
-        std::function<void(int status, const QJsonObject &json)>;
-
-    bool saveCentralConfiguration();
-
-    void postJson(
-        const QString &path,
-        const QJsonObject &body,
-        ResponseHandler handler,
-        const QString &accessToken = QString()
-        );
-
-    void verifyInvitation(
-        const QString &token,
-        const QString &password
-        );
-
-    void login(
-        const QString &username,
-        const QString &password
-        );
-
-    void showPasswordChangeDialog(
-        const QString &accessToken,
-        const QString &username,
-        const QString &temporaryPassword
-        );
-
-    void openViewer(
-        const QString &accessToken,
-        const QString &username
-        );
-
-    void setBusy(
-        bool busy,
-        const QString &message = QString()
-        );
+    void onContinueClicked();
+    bool mayReplaceConfiguration();
+    void verifyInvitation(const QString &token);
+    void login(const QString &username);
+    void openMainWindow(const QString &role, const QString &username);
+    void setBusy(bool busy, const QString &message = QString());
 
     Ui::InvitationWindow *ui;
-    QNetworkAccessManager *m_network = nullptr;
-
-    QString m_apiUrl;
-    QString m_invitationToken;
-    QString m_certificatePin;
+    ApiClient *m_api = nullptr;
+    CentralConfig m_config;
 };
 
 #endif // INVITATIONWINDOW_H

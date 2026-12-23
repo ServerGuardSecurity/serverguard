@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import importlib
 import inspect
+import logging
 import pkgutil
-import sys
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any, ClassVar
+from collections.abc import Callable
 
 from sg_agent.core import storage
 from sg_agent.core.central import Central
 from sg_agent.core.events import EventQueue
+
+logger = logging.getLogger("sg_agent.modules")
 
 
 @dataclass
@@ -25,7 +28,7 @@ class Module:
     # Shown to administrators in the client.
     title = ""
     # Extra switches inside the module: {"failed": "Неудачные входы"}.
-    options: dict[str, str] = {}
+    options: ClassVar[dict[str, str]] = {}
     # config.json key and default for the number of seconds between runs.
     interval_key = "security_scan_interval"
     interval_default = 15
@@ -65,11 +68,11 @@ def discover() -> tuple[dict[str, type[Module]], dict[str, str]]:
     switches: dict[str, str] = {}
     prefix = package.__name__ + "."
     for info in pkgutil.walk_packages(package.__path__, prefix, onerror=lambda name: None):
-        name = info.name[len(prefix):]
+        name = info.name[len(prefix) :]
         try:
             imported = importlib.import_module(info.name)
-        except Exception as error:  # one broken module must not stop the agent
-            print(f"Module {name} was not loaded: {error!r}", file=sys.stderr, flush=True)
+        except Exception:  # one broken module must not stop the agent
+            logger.exception("Module %s was not loaded", name)
             continue
         if info.ispkg:
             switches[name] = getattr(imported, "TITLE", name)

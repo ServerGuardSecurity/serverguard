@@ -419,13 +419,6 @@ void MainWindow::createManagedServer()
                                   const QString testHost = publicIp.text().trimmed();
                                   const unsigned int testPort = static_cast<unsigned int>(port.value());
                                   const QString testUser = apiUsername.text().trimmed();
-                                  bool sshAccepted = false;
-                                  const QString sshPassword = QInputDialog::getText(
-                                      this, QStringLiteral("SSH connectivity test"),
-                                      QStringLiteral("Enter SSH password for %1@%2:%3 to verify connectivity:")
-                                          .arg(testUser, testHost).arg(testPort),
-                                      QLineEdit::Password, QString(), &sshAccepted);
-                                  if (!sshAccepted || sshPassword.isEmpty()) return;
 
                                   auto *testDialog = new QDialog(this);
                                   testDialog->setWindowTitle(QStringLiteral("Testing SSH connection..."));
@@ -440,7 +433,7 @@ void MainWindow::createManagedServer()
                                   QCoreApplication::processEvents();
 
                                   QString sshError;
-                                  bool sshOk = testSshConnection(testHost, testPort, testUser, sshPassword, sshError);
+                                  bool sshOk = testSshConnection(testHost, testPort, testUser, sshError);
                                   testDialog->close();
                                   testDialog->deleteLater();
 
@@ -503,7 +496,7 @@ void MainWindow::createManagedServer()
         &dialog
         );
     note->setWordWrap(true);
-    note->setStyleSheet(QStringLiteral("color: #7F93AA;"));
+    note->setStyleSheet(QStringLiteral("color: #77766E;"));
     form.addRow(note);
 
     QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);

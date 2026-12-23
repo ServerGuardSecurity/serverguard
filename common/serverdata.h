@@ -2,6 +2,7 @@
 #define SERVERDATA_H
 
 #include <QColor>
+#include <QObject>
 #include <QString>
 #include <QtGlobal>
 
@@ -43,7 +44,7 @@ struct ManagedServer
 inline QString formatByteSize(qint64 bytes)
 {
     if (bytes < 0)
-        return QStringLiteral("Unknown");
+        return QObject::tr("Unknown");
 
     static const char *units[] = {"B", "KB", "MB", "GB", "TB"};
     double value = static_cast<double>(bytes);
@@ -67,12 +68,13 @@ inline QColor serverStatusColor(const QString& status)
 {
     const QString s = status.trimmed().toLower();
     if (s == "online" || s == "active" || s == "ready")
-        return QColor("#49D2B5");
+        return QColor("#237A4A");
     if (s == "pending")
-        return QColor("#F0B35A");
-    if (s == "offline")
-        return QColor("#E06C75");
-    return QColor("#A9B8CC");
+        return QColor("#9A6A22");
+    if (s == "offline" || s == "timeout" || s == "auth_failed" || s == "config_error"
+        || s == "certificate_invalid" || s.endsWith(QLatin1String("_error")))
+        return QColor("#B64236");
+    return QColor("#69675F");
 }
 
 #endif // SERVERDATA_H

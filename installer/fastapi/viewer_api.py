@@ -105,36 +105,35 @@ def register_viewer_routes(app: FastAPI, *, get_database_connection, verify_toke
             )
 
         try:
-            with get_database_connection() as conn:
-                with conn.cursor() as cur:
-                    role_code, is_super = _load_user_role(cur, user_id)
+            with get_database_connection() as conn, conn.cursor() as cur:
+                role_code, is_super = _load_user_role(cur, user_id)
 
-                    if role_code is None:
-                        return JSONResponse(
-                            status_code=401,
-                            content={
-                                "success": False,
-                                "message": "User account is no longer active.",
-                            },
-                        )
-
-                    if is_super or role_code != VIEWER_ROLE_CODE:
-                        return JSONResponse(
-                            status_code=403,
-                            content={
-                                "success": False,
-                                "message": "This endpoint is available only for the viewer role.",
-                            },
-                        )
-
-                    cur.execute(
-                        VIEWER_SERVERS_QUERY,
-                        {
-                            "user_id": user_id,
-                            "stale_minutes": STALE_AFTER_MINUTES,
+                if role_code is None:
+                    return JSONResponse(
+                        status_code=401,
+                        content={
+                            "success": False,
+                            "message": "User account is no longer active.",
                         },
                     )
-                    rows = cur.fetchall()
+
+                if is_super or role_code != VIEWER_ROLE_CODE:
+                    return JSONResponse(
+                        status_code=403,
+                        content={
+                            "success": False,
+                            "message": "This endpoint is available only for the viewer role.",
+                        },
+                    )
+
+                cur.execute(
+                    VIEWER_SERVERS_QUERY,
+                    {
+                        "user_id": user_id,
+                        "stale_minutes": STALE_AFTER_MINUTES,
+                    },
+                )
+                rows = cur.fetchall()
 
         except (psycopg.Error, RuntimeError, OSError, ValueError):
             logger.exception("Viewer server list request failed")
