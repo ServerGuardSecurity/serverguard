@@ -279,6 +279,25 @@ private slots:
         QCOMPARE(choice.method, Method::Automatic);
     }
 
+    void userOfCentralIsRemembered()
+    {
+        const QString path = directory_.filePath(QStringLiteral("account/ssh_access.dat"));
+        const QString host = QStringLiteral("Central.example.com");
+        SshAccess::Account account{QStringLiteral("root"), 22};
+        QString error;
+        QVERIFY(SshAccess::loadAccount(host, account, error, path));
+        QCOMPARE(account.user, QStringLiteral("root"));  // nothing remembered: unchanged
+
+        QVERIFY2(SshAccess::saveAccount(host, {QStringLiteral("admin"), 2222}, error, path), qPrintable(error));
+        QVERIFY(SshAccess::save(host, 2222, QStringLiteral("admin"), {SshAccess::Method::Password, {}}, error, path));
+        QVERIFY(SshAccess::loadAccount(host.toLower(), account, error, path));
+        QCOMPARE(account.user, QStringLiteral("admin"));
+        QCOMPARE(account.port, 2222u);
+        SshAccess::Choice choice;
+        QVERIFY(SshAccess::load(host, 2222, account.user, choice, error, path));
+        QCOMPARE(choice.method, SshAccess::Method::Password);
+    }
+
     void sudoRuleIsPlacedOnlyAfterItsCheck()
     {
         if (shell().isEmpty())

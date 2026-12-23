@@ -38,6 +38,7 @@ PRODUCTION_CONFIG = Path("/etc/serverguard/database.env")
 # Module -> markers. Prerequisites of integration tests are in their skip reasons.
 MODULE_MARKERS = {
     "test_agent": ("unit",),
+    "test_agent_ports": ("unit", "security"),
     "test_agent_tls": ("integration", "security"),
     "test_connection_map": ("unit",),
     "test_invitations": ("unit", "security"),

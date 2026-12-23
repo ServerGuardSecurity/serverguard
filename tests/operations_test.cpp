@@ -14,6 +14,8 @@
 #include "common/theme/theme.h"
 #include "super_admin/access/administratorsview.h"
 #include "super_admin/assets/agentcontrolpanel.h"
+#include "super_admin/assets/portsview.h"
+#include "super_admin/assets/serverdetaildialog.h"
 #include "super_admin/operations/operationsview.h"
 #include "super_admin/operations/protectedoperationdialog.h"
 #include "super_admin/operations/securitykeysview.h"
@@ -29,6 +31,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPointer>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QTabWidget>
@@ -137,23 +140,38 @@ QPushButton *buttonWithText(const QWidget *widget, const QString& text)
     return nullptr;
 }
 
+// Buttons and titles are looked up through tr(): the program is translated.
 void workOnDialogs()
 {
+    static QPointer<QDialog> last;
+    static QElapsedTimer open;
     auto *dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if (dialog != last || !dialog)
+    {
+        last = dialog;
+        open.start();
+    }
     if (!dialog)
         return;
     const QString title = dialog->windowTitle();
-    if (title == QLatin1String("Administrator details") && !adminButton.isEmpty())
+    // A dialog nobody answers would stop the whole test without a word.
+    if (open.elapsed() > 20000)
+    {
+        check(false, qPrintable(QStringLiteral("the dialog \"%1\" was not answered").arg(title)));
+        dialog->reject();
+        return;
+    }
+    if (title == QObject::tr("Administrator details") && !adminButton.isEmpty())
     {
         if (QPushButton *item = buttonWithText(dialog, std::exchange(adminButton, QString())))
             QTimer::singleShot(0, item, &QPushButton::click);
     }
-    else if (title == QLatin1String("Edit access"))
+    else if (title == QObject::tr("Edit access"))
     {
         dialog->findChild<QCheckBox*>()->setChecked(true);
         dialog->accept();
     }
-    else if (title == QLatin1String("Create administrator"))
+    else if (title == QObject::tr("Create administrator"))
     {
         for (const QComboBox *box : dialog->findChildren<QComboBox*>())
             for (int i = 0; i < box->count(); ++i)
@@ -312,6 +330,48 @@ void testAgent(const QJsonObject& place)
     check(waitFor([&]() { return button(&panel, "revokeAgent")->isEnabled(); }), "the agent is loaded");
     button(&panel, "revokeAgent")->click();
     check(waitFor([&]() { return hasText(&panel, QStringLiteral("Доступ агента отозван")); }), "the agent is revoked");
+}
+
+void testPorts(const QJsonObject& place)
+{
+    const QString server = place.value("server").toString();
+    {
+        PortsView view(config.apiBaseUrl, config.trusted(), server);
+        view.show();
+        check(waitFor([&]() { return hasText(&view, QStringLiteral("Агент не подключён")); }), "without an agent the reason is shown");
+    }
+    const ApiClient::Response seeded = call(QStringLiteral("/test/ports"), {});
+    check(seeded.ok, "the agent sends its ports");
+    if (!seeded.ok)
+        std::printf("%s\n", qPrintable(seeded.error));
+
+    ServerDetailDialog dialog(QStringLiteral("s0"), QStringLiteral("s0"), server, QStringLiteral("127.0.0.1"), QString(),
+                              QStringLiteral("root"), 22, config.apiBaseUrl, config.trusted());
+    auto *view = dialog.findChild<PortsView*>();
+    dialog.findChild<QTabWidget*>()->setCurrentWidget(view);
+    auto *list = view->findChild<QTreeWidget*>();
+    check(waitFor([&]() { return list->topLevelItemCount() == 6; }), "the ports are listed");
+    check(hasText(view, QStringLiteral("Открыто портов: 6")), "the ports are counted");
+    if (list->topLevelItemCount() != 6)
+        return;
+    check(list->topLevelItem(0)->text(0) == QStringLiteral("31337 / TCP"), "the most dangerous port is the first");
+    list->setCurrentItem(list->topLevelItem(0));
+    check(hasText(view, QStringLiteral("/tmp/.x")), "the details of a port are shown");
+    picture(&dialog, QStringLiteral("ports"));
+    dialog.resize(dialog.minimumSize());
+    picture(&dialog, QStringLiteral("ports_small"));
+    dialog.findChild<QTabWidget*>()->setCurrentIndex(0);
+    picture(&dialog, QStringLiteral("server_small"));
+    dialog.findChild<QTabWidget*>()->setCurrentWidget(view);
+
+    auto *filter = view->findChild<QComboBox*>();
+    filter->setCurrentIndex(1);
+    check(list->topLevelItemCount() == 3, "only ports that need attention");
+    filter->setCurrentIndex(3);
+    check(list->topLevelItemCount() == 2, "only ports nobody knows");
+    filter->setCurrentIndex(0);
+    view->findChild<QLineEdit*>()->setText(QStringLiteral("redis"));
+    check(list->topLevelItemCount() == 1, "a port is found by its program");
 }
 
 void testSecondPerson(const QJsonObject& place)
@@ -477,9 +537,9 @@ void testAdministrators()
         call(QStringLiteral("/api/v1/operations/%1/cancel").arg(first.value("id").toString()),
              {{"reason", QStringLiteral("next test")}}, ApiClient::Auth::Session);
     };
-    work(QStringLiteral("Make Super Administrator"), QStringLiteral("administrator.promote_super"), "promotion is requested");
-    work(QStringLiteral("Edit access"), QStringLiteral("administrator.grant_global"), "full access is requested");
-    work(QStringLiteral("Delete administrator"), QStringLiteral("administrator.delete"), "deletion of an administrator is requested");
+    work(QObject::tr("Make Super Administrator"), QStringLiteral("administrator.promote_super"), "promotion is requested");
+    work(QObject::tr("Edit access"), QStringLiteral("administrator.grant_global"), "full access is requested");
+    work(QObject::tr("Delete administrator"), QStringLiteral("administrator.delete"), "deletion of an administrator is requested");
 
     emit view->createRequested();
     waitFor([]() { return !offeredRoles.isEmpty(); });
@@ -553,6 +613,7 @@ int main(int argc, char *argv[])
     std::printf("security keys are %srequired\n", keys ? "" : "not ");
     if (keys)
         testKeys();
+    testPorts(places.at(0).toObject());
     testAgent(places.at(1).toObject());
     testDeletion(places.at(0).toObject());
     testSecondPerson(places.at(1).toObject());

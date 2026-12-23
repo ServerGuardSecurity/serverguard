@@ -55,6 +55,7 @@ private slots:
     void lookForUpdate();
     void openUpdates();
     void updateCentral();
+    std::function<bool(const QString&, QString&)> otherKeyFile(const QString& host, unsigned int port, const QString& user);
 
     void openServerItem(QTreeWidgetItem* item);
 

@@ -425,8 +425,8 @@ void AgentControlPanel::onToggled(const QString& name, const QString& title, boo
         && QMessageBox::question(
                this,
                QObject::tr("Turning off security"),
-               QObject::tr("Turn off “%1” completely? SSH sign-ins and changes of keys and users on this server will "
-                           "not be tracked.").arg(title))
+               QObject::tr("Turn off “%1” completely? SSH sign-ins, open ports and changes of keys and users on "
+                           "this server will not be tracked.").arg(title))
                != QMessageBox::Yes)
     {
         const QSignalBlocker blocker(m_rows.value(name).toggle);

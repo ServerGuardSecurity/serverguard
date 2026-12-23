@@ -1,5 +1,6 @@
 #include "eventsview.h"
 
+#include "super_admin/assets/porttexts.h"
 #include "common/i18n/centraltexts.h"
 #include "common/apiclient.h"
 
@@ -166,6 +167,22 @@ QString detailKeyTitle(const QString& key)
         {QStringLiteral("interval_seconds"), QObject::tr("Telemetry interval, s")},
         {QStringLiteral("security_scan_interval"), QObject::tr("Security check interval, s")},
         {QStringLiteral("new"), QObject::tr("After")},
+        {QStringLiteral("protocol"), QObject::tr("Protocol")},
+        {QStringLiteral("addresses"), QObject::tr("Addresses")},
+        {QStringLiteral("exposure"), QObject::tr("Who can reach it")},
+        {QStringLiteral("program"), QObject::tr("Program")},
+        {QStringLiteral("path"), QObject::tr("Program file")},
+        {QStringLiteral("previous_path"), QObject::tr("Previous program file")},
+        {QStringLiteral("unit"), QObject::tr("Service of the system")},
+        {QStringLiteral("service"), QObject::tr("Service")},
+        {QStringLiteral("reasons"), QObject::tr("Reasons")},
+        {QStringLiteral("kind"), QObject::tr("Kind")},
+        {QStringLiteral("connections"), QObject::tr("Number of connections")},
+        {QStringLiteral("pid"), QObject::tr("Process number (PID)")},
+        {QStringLiteral("local_port"), QObject::tr("Port on the server")},
+        {QStringLiteral("remote_port"), QObject::tr("Port of the other side")},
+        {QStringLiteral("count"), QObject::tr("Count")},
+        {QStringLiteral("ports"), QObject::tr("Ports")},
         {QStringLiteral("public_id"), QObject::tr("Public ID")}
     };
 
@@ -211,6 +228,10 @@ QString detailValueText(const QString& key, const QJsonValue& value)
     if (value.isString())
     {
         QString text = value.toString();
+        if (key == QStringLiteral("exposure"))
+            return PortTexts::exposure(text);
+        if (key == QStringLiteral("kind"))
+            return PortTexts::flood(text);
         if (key == QStringLiteral("success"))
         {
             const QString normalized = text.trimmed().toLower();
@@ -268,7 +289,9 @@ void appendReadableObject(
                     else
                     {
                         lines.append(indent + QStringLiteral("  • ") +
-                                     jsonValueToText(child));
+                                     (key == QStringLiteral("reasons")
+                                          ? PortTexts::risk(child.toString()).title
+                                          : jsonValueToText(child)));
                     }
                 }
             }
@@ -392,6 +415,20 @@ QString actionTitle(const QString& action)
         return QObject::tr("Agent module failure");
     if (value == QStringLiteral("agent_module_ok"))
         return QObject::tr("Agent modules are working again");
+    if (value == QStringLiteral("port_opened"))
+        return QObject::tr("New open port");
+    if (value == QStringLiteral("port_closed"))
+        return QObject::tr("Port closed");
+    if (value == QStringLiteral("port_owner_changed"))
+        return QObject::tr("Port taken by another program");
+    if (value == QStringLiteral("port_exposed"))
+        return QObject::tr("Risky port is reachable from the network");
+    if (value == QStringLiteral("port_suspicious"))
+        return QObject::tr("Suspicious program on a port");
+    if (value == QStringLiteral("reverse_shell"))
+        return QObject::tr("Command shell controlled over the network");
+    if (value == QStringLiteral("connection_flood"))
+        return QObject::tr("Too many connections");
     if (value == QStringLiteral("user_created"))
         return QObject::tr("Linux user created");
     if (value == QStringLiteral("user_deleted"))

@@ -154,6 +154,10 @@ qt_add_executable(Server WIN32
     super_admin/assets/assetsview.h
     super_admin/assets/installagent.cpp
     super_admin/assets/installagent.h
+    super_admin/assets/portsview.cpp
+    super_admin/assets/portsview.h
+    super_admin/assets/porttexts.cpp
+    super_admin/assets/porttexts.h
     super_admin/assets/serverdetaildialog.cpp
     super_admin/assets/serverdetaildialog.h
 
@@ -192,6 +196,8 @@ qt_add_executable(Server WIN32
 
     super_admin/updates/programupdate.cpp
     super_admin/updates/programupdate.h
+    super_admin/updates/centralaccessdialog.cpp
+    super_admin/updates/centralaccessdialog.h
     super_admin/updates/updatesdialog.cpp
     super_admin/updates/updatesdialog.h
 

@@ -570,7 +570,8 @@ bool updateCentral(
     const QString& user,
     const SshPrompts& prompts,
     QString& errorMessage,
-    std::function<void(const QString&)> live)
+    std::function<void(const QString&)> live,
+    const SshAccess::Choice& access)
 {
     const QDir root(findInstallerRoot() + "/fastapi");
 
@@ -615,7 +616,7 @@ bool updateCentral(
 
     SshClient ssh;
 
-    if (!ssh.open(host, port, user, prompts, errorMessage))
+    if (!ssh.open(host, port, user, prompts, errorMessage, access))
         return false;
 
     RootShell root_(ssh);
