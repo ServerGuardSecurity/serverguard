@@ -287,6 +287,7 @@ const QHash<QString, const char*>& titles()
     QT_TRANSLATE_NOOP("Central", "Enter a subject of up to 200 characters on one line."),
     QT_TRANSLATE_NOOP("Central", "Enter a message of up to 20000 characters."),
     QT_TRANSLATE_NOOP("Central", "The recipient was not found."),
+    QT_TRANSLATE_NOOP("Central", "Choose who receives the message."),
     QT_TRANSLATE_NOOP("Central", "The request is invalid."),
     QT_TRANSLATE_NOOP("Central", "Only a Super Administrator may use email."),
     QT_TRANSLATE_NOOP("Central", "The database is not updated to 1.8.0. Run migrate.py on Central."),

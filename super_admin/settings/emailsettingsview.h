@@ -2,6 +2,7 @@
 #define EMAILSETTINGSVIEW_H
 
 #include <QByteArray>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QWidget>
 
@@ -10,6 +11,7 @@
 #include "common/apiclient.h"
 
 class QComboBox;
+class QFormLayout;
 class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
@@ -31,6 +33,10 @@ private:
     void show(const QJsonObject& answer);
     void load();
     void loadRecipients();
+    void showTargets();
+    void showHelp();
+    void applyService();
+    QStringList recipientNames() const;
     void save();
     void send(const QByteArray& method, const QString& path, QJsonObject payload, QLabel *status,
               const QString& progress, const std::function<void(const ApiClient::Response&)>& done);
@@ -44,6 +50,11 @@ private:
     QWidget *companyRow_ = nullptr;
     QComboBox *company_ = nullptr;
     QWidget *serverBox_ = nullptr;
+    QComboBox *service_ = nullptr;
+    QPushButton *helpButton_ = nullptr;
+    QLabel *help_ = nullptr;
+    QLabel *warning_ = nullptr;  // a setting that the chosen service will not accept
+    QString previousSender_;
     QLineEdit *sender_ = nullptr;
     QLineEdit *host_ = nullptr;
     QSpinBox *port_ = nullptr;
@@ -56,7 +67,12 @@ private:
     QLabel *serverStatus_ = nullptr;
 
     QWidget *messageBox_ = nullptr;
-    QComboBox *recipient_ = nullptr;
+    QFormLayout *messageForm_ = nullptr;
+    QComboBox *mode_ = nullptr;       // one administrator, a role or everyone
+    QComboBox *recipient_ = nullptr;  // the administrator or the role
+    QLabel *chosen_ = nullptr;        // who will receive the message
+    QJsonArray people_;
+    QJsonArray roles_;
     QLineEdit *subject_ = nullptr;
     QPlainTextEdit *body_ = nullptr;
     QPushButton *send_ = nullptr;

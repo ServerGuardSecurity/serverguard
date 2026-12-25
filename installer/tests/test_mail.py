@@ -37,6 +37,7 @@ class FakeSmtp:
 
     sessions: ClassVar[list] = []
     failure: ClassVar[Exception | None] = None
+    refused: ClassVar[set] = set()
 
     def __init__(self, host, port, timeout=None, context=None):
         self.log = {"host": host, "port": port, "encrypted": context is not None, "messages": []}
@@ -54,6 +55,8 @@ class FakeSmtp:
         pass
 
     def send_message(self, message):
+        if message["To"] in FakeSmtp.refused:
+            raise smtplib.SMTPRecipientsRefused({message["To"]: (550, b"no")})
         self.log["messages"].append(message)
 
     def quit(self):
@@ -64,7 +67,7 @@ class FakeSmtp:
 
 
 def fake_smtp(failure=None):
-    FakeSmtp.sessions, FakeSmtp.failure = [], failure
+    FakeSmtp.sessions, FakeSmtp.failure, FakeSmtp.refused = [], failure, set()
     return mock.patch.multiple(mail_api.smtplib, SMTP=FakeSmtp, SMTP_SSL=FakeSmtp)
 
 
@@ -93,7 +96,7 @@ class MailSecretsTest(unittest.TestCase):
                 self.assertLogs("serverguard.mail") as logs,
                 self.assertRaises(mail_api.Refused) as refused,
             ):
-                mail_api.deliver(VALUES, SECRET, None)
+                mail_api.deliver(VALUES, SECRET, [])
             text = json.dumps(refused.exception.content) + " ".join(logs.output)
             self.assertIn(part, text)
             self.assertNotIn(SECRET, text)
@@ -190,6 +193,32 @@ class MailApiTest(CentralTest):
         self.assertEqual(message.get_content().strip(), "Текст")
         for change in ({"subject": "a\r\nBcc: x@y.z"}, {"subject": " "}, {"body": ""}):
             self.assertEqual(self.post(SEND, {**body, **change}, token=self.boss).status_code, 422, change)
+
+    def test_message_to_a_role_and_to_everyone(self):
+        self.assertEqual(self.put(VALUES).status_code, 200)
+        listed = self.get(RECIPIENTS, self.boss).json()
+        roles = {role["code"] for role in listed["roles"]}
+        self.assertIn("super_admin", roles)
+        role_of_olga = next(person["roles"] for person in listed["recipients"] if person["name"] == "olga")[0]
+        message = {"subject": "s", "body": "b"}
+        for target, expected in (
+            ({"role": role_of_olga}, ["olga@example.com"]),
+            ({"everyone": True}, ["boss@example.com", "olga@example.com"]),
+        ):
+            with fake_smtp():
+                sent = self.post(SEND, {**message, **target}, token=self.boss)
+            self.assertEqual(sent.status_code, 200, sent.text)
+            self.assertEqual((sorted(sent.json()["sent"]), sent.json()["failed"]), (expected, []))
+            # Nobody sees the addresses of the others.
+            self.assertEqual(sorted(m["To"] for m in FakeSmtp.sessions[0]["messages"]), expected)
+
+        with fake_smtp():
+            FakeSmtp.refused = {"olga@example.com"}
+            sent = self.post(SEND, {**message, "everyone": True}, token=self.boss).json()
+        self.assertEqual((sent["sent"], sent["failed"]), (["boss@example.com"], ["olga@example.com"]))
+
+        for target, status in (({}, 422), ({"everyone": True, "role": "super_admin"}, 422), ({"role": "nobody"}, 404)):
+            self.assertEqual(self.post(SEND, {**message, **target}, token=self.boss).status_code, status, target)
 
     def test_smtp_failure_is_reported_without_the_password(self):
         self.assertEqual(self.put(VALUES).status_code, 200)

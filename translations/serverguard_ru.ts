@@ -887,6 +887,10 @@
             <translation>Получатель не найден.</translation>
         </message>
         <message>
+            <source>Choose who receives the message.</source>
+            <translation>Выберите, кому отправить сообщение.</translation>
+        </message>
+        <message>
             <source>The request is invalid.</source>
             <translation>Некорректный запрос.</translation>
         </message>
@@ -7804,6 +7808,76 @@ The password of the user %2 on the server is needed, not the one of ServerGuard.
         <message>
             <source>This program contains other files of this version. The database is copied first.</source>
             <translation>В программе другие файлы этой же версии. Сначала будет сделана копия базы.</translation>
+        </message>
+        <message>
+            <source>&lt;ol&gt;&lt;li&gt;Use or create a Gmail mailbox for the company.&lt;/li&gt;&lt;li&gt;Turn on 2-Step Verification: &lt;a href=&quot;https://myaccount.google.com/security&quot;&gt;myaccount.google.com/security&lt;/a&gt;.&lt;/li&gt;&lt;li&gt;Create an app password: &lt;a href=&quot;https://myaccount.google.com/apppasswords&quot;&gt;myaccount.google.com/apppasswords&lt;/a&gt;. Google shows 16 letters once.&lt;/li&gt;&lt;li&gt;Sender address and SMTP login: the full address of this mailbox.&lt;/li&gt;&lt;li&gt;Paste the 16 letters into “Application password”. The usual password of the mailbox does not work.&lt;/li&gt;&lt;/ol&gt;</source>
+            <translation>&lt;ol&gt;&lt;li&gt;Возьмите или создайте ящик Gmail для компании.&lt;/li&gt;&lt;li&gt;Включите двухэтапную аутентификацию: &lt;a href=&quot;https://myaccount.google.com/security&quot;&gt;myaccount.google.com/security&lt;/a&gt;.&lt;/li&gt;&lt;li&gt;Создайте пароль приложения: &lt;a href=&quot;https://myaccount.google.com/apppasswords&quot;&gt;myaccount.google.com/apppasswords&lt;/a&gt;. Google покажет 16 букв один раз.&lt;/li&gt;&lt;li&gt;Адрес отправителя и логин SMTP: полный адрес этого ящика.&lt;/li&gt;&lt;li&gt;Вставьте эти 16 букв в поле «Пароль приложения». Обычный пароль от почты не подойдёт.&lt;/li&gt;&lt;/ol&gt;</translation>
+        </message>
+        <message>
+            <source>&lt;ol&gt;&lt;li&gt;In Yandex Mail open Settings → Mail programs and allow access for mail programs with app passwords.&lt;/li&gt;&lt;li&gt;Create an app password for mail: &lt;a href=&quot;https://id.yandex.ru/security/app-passwords&quot;&gt;id.yandex.ru/security/app-passwords&lt;/a&gt;.&lt;/li&gt;&lt;li&gt;Sender address and SMTP login: the full address of this mailbox.&lt;/li&gt;&lt;li&gt;Paste the app password into “Application password”.&lt;/li&gt;&lt;/ol&gt;</source>
+            <translation>&lt;ol&gt;&lt;li&gt;В Яндекс Почте откройте «Настройки» → «Почтовые программы» и разрешите доступ почтовым программам с паролями приложений.&lt;/li&gt;&lt;li&gt;Создайте пароль приложения для почты: &lt;a href=&quot;https://id.yandex.ru/security/app-passwords&quot;&gt;id.yandex.ru/security/app-passwords&lt;/a&gt;.&lt;/li&gt;&lt;li&gt;Адрес отправителя и логин SMTP: полный адрес этого ящика.&lt;/li&gt;&lt;li&gt;Вставьте пароль приложения в поле «Пароль приложения».&lt;/li&gt;&lt;/ol&gt;</translation>
+        </message>
+        <message>
+            <source>&lt;ol&gt;&lt;li&gt;Open &lt;a href=&quot;https://account.mail.ru/user/2-step-auth/passwords&quot;&gt;passwords for external applications&lt;/a&gt; in the Mail.ru account.&lt;/li&gt;&lt;li&gt;Create a password with access to sending mail (SMTP).&lt;/li&gt;&lt;li&gt;Sender address and SMTP login: the full address of this mailbox.&lt;/li&gt;&lt;li&gt;Paste this password into “Application password”.&lt;/li&gt;&lt;/ol&gt;</source>
+            <translation>&lt;ol&gt;&lt;li&gt;Откройте &lt;a href=&quot;https://account.mail.ru/user/2-step-auth/passwords&quot;&gt;пароли для внешних приложений&lt;/a&gt; в аккаунте Mail.ru.&lt;/li&gt;&lt;li&gt;Создайте пароль с доступом к отправке писем (SMTP).&lt;/li&gt;&lt;li&gt;Адрес отправителя и логин SMTP: полный адрес этого ящика.&lt;/li&gt;&lt;li&gt;Вставьте этот пароль в поле «Пароль приложения».&lt;/li&gt;&lt;/ol&gt;</translation>
+        </message>
+        <message>
+            <source>&lt;ol&gt;&lt;li&gt;Ask the mail hosting or the administrator of your domain for the SMTP host, port, encryption, login and password.&lt;/li&gt;&lt;li&gt;Usually it is port 465 with SSL/TLS or port 587 with STARTTLS. Unencrypted connections are not used.&lt;/li&gt;&lt;li&gt;If the service has app passwords, create one and use it instead of the usual password.&lt;/li&gt;&lt;/ol&gt;</source>
+            <translation>&lt;ol&gt;&lt;li&gt;Узнайте у почтового хостинга или администратора вашего домена SMTP-хост, порт, шифрование, логин и пароль.&lt;/li&gt;&lt;li&gt;Обычно это порт 465 с SSL/TLS или порт 587 с STARTTLS. Соединения без шифрования не используются.&lt;/li&gt;&lt;li&gt;Если у сервиса есть пароли приложений, создайте такой пароль и используйте его вместо обычного.&lt;/li&gt;&lt;/ol&gt;</translation>
+        </message>
+        <message>
+            <source>&lt;p&gt;Then press “Save”, “Check connection” and “Send test message”. The test message comes to the email of your ServerGuard account.&lt;/p&gt;</source>
+            <translation>&lt;p&gt;Затем нажмите «Сохранить», «Проверить подключение» и «Отправить тестовое письмо». Тестовое письмо придёт на email вашей учётной записи ServerGuard.&lt;/p&gt;</translation>
+        </message>
+        <message>
+            <source>Other</source>
+            <translation>Другой</translation>
+        </message>
+        <message>
+            <source>How to set up</source>
+            <translation>Как настроить</translation>
+        </message>
+        <message>
+            <source>Mail service</source>
+            <translation>Почтовый сервис</translation>
+        </message>
+        <message>
+            <source>One administrator</source>
+            <translation>Один администратор</translation>
+        </message>
+        <message>
+            <source>Everyone with a role</source>
+            <translation>Все с выбранной ролью</translation>
+        </message>
+        <message>
+            <source>All administrators</source>
+            <translation>Все администраторы</translation>
+        </message>
+        <message>
+            <source>Send to</source>
+            <translation>Кому</translation>
+        </message>
+        <message>
+            <source> and %1 more</source>
+            <translation> и ещё %1</translation>
+        </message>
+        <message>
+            <source>
+Not sent to: %1.</source>
+            <translation>
+Не отправлено: %1.</translation>
+        </message>
+        <message>
+            <source>Recipients: %1</source>
+            <translation>Получатели: %1</translation>
+        </message>
+        <message>
+            <source>This service uses port 465 with SSL/TLS or port 587 with STARTTLS.</source>
+            <translation>У этого сервиса порт 465 с SSL/TLS или порт 587 с STARTTLS.</translation>
+        </message>
+        <message>
+            <source>For this service the SMTP login is the full email address.</source>
+            <translation>У этого сервиса логин SMTP — полный адрес почты.</translation>
         </message>
     </context>
     <context>

@@ -14,6 +14,7 @@ import re
 import smtplib
 import socket
 import ssl
+import time
 from collections.abc import Callable
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
@@ -39,6 +40,8 @@ logger = logging.getLogger("serverguard.mail")
 PREFIX = "/api/v1/admin/mail"
 # Per network operation. The client and nginx wait 60 seconds for the whole request.
 SMTP_TIMEOUT = 10
+# A message to many stops here, so that the answer still reaches the client.
+SENDING_TIME = 40
 ADDRESS = re.compile(r"[^@\s<>()\[\],;:\"\\]+@[^@\s<>()\[\],;:\"\\]+\.[^@\s<>()\[\],;:\"\\]+")
 HOST = re.compile(r"[A-Za-z0-9._:-]{1,253}")
 PRINTABLE_ASCII = re.compile(r"[\x20-\x7e]+")
@@ -54,6 +57,9 @@ MEMBER = """(
 )"""
 ACTIVE_USER = "u.is_active AND u.status='active' AND u.deleted_at IS NULL"
 ACTIVE_ORGANIZATION = "o.deleted_at IS NULL AND o.status='active'"
+ROLES = """ARRAY(SELECT LOWER(r.code) FROM user_roles ur JOIN roles r ON r.id=ur.role_id
+                 WHERE ur.user_id=u.id AND (ur.expires_at IS NULL OR ur.expires_at > NOW())
+                 UNION SELECT 'super_admin' WHERE u.is_super_admin)"""
 
 
 class CompanyRequest(BaseModel):
@@ -71,7 +77,10 @@ class MailSettings(CompanyRequest):
 
 
 class MailMessage(CompanyRequest):
-    recipient_id: UUID
+    # Exactly one of the three says who receives the message.
+    recipient_id: UUID | None = None
+    role: str = ""  # code of a role: everybody who has it
+    everyone: bool = False
     subject: str = ""
     body: str = ""
 
@@ -153,11 +162,16 @@ def smtp_refusal(error: Exception) -> Refused:
     return Refused(502, message, **({"smtp_code": code} if isinstance(code, int) and code > 0 else {}))
 
 
-def deliver(settings: dict[str, Any], password: str, message: EmailMessage | None) -> None:
-    """Connect, encrypt, sign in and, if there is a message, send it."""
+def deliver(settings: dict[str, Any], password: str, messages: list[EmailMessage]) -> list[str]:
+    """Connect, encrypt, sign in and send each message. Returns who did not get one.
+
+    Raises Refused only when nothing was sent: then it says why.
+    """
     context = ssl.create_default_context()
     host, port = settings["smtp_host"], settings["smtp_port"]
     server: smtplib.SMTP
+    sent, failed = 0, []
+    refusal: Exception | None = None
     try:
         if settings["security"] == "ssl":
             server = smtplib.SMTP_SSL(host, port, timeout=SMTP_TIMEOUT, context=context)
@@ -167,17 +181,33 @@ def deliver(settings: dict[str, Any], password: str, message: EmailMessage | Non
             if settings["security"] == "starttls":
                 server.starttls(context=context)  # raises instead of continuing unencrypted
             server.login(settings["login"], password)
-            if message is None:
+            if not messages:
                 server.noop()
-            else:
-                server.send_message(message)
+            deadline = time.monotonic() + SENDING_TIME
+            for message in messages:
+                if time.monotonic() > deadline:
+                    failed.append(message["To"])
+                    continue
+                try:
+                    server.send_message(message)
+                    sent += 1
+                except (smtplib.SMTPRecipientsRefused, smtplib.SMTPDataError) as error:
+                    refusal = error  # the others may still get theirs
+                    failed.append(message["To"])
         finally:
             try:
                 server.quit()
             except (smtplib.SMTPException, OSError):
                 server.close()  # the result is already known
     except (OSError, ValueError) as error:  # SMTPException is an OSError
-        raise smtp_refusal(error) from None
+        if not sent:
+            raise smtp_refusal(error) from None
+        smtp_refusal(error)  # only journalled: some messages have gone
+        left = messages[sent + len(failed) :]
+        return [str(address) for address in failed + [message["To"] for message in left]]
+    if messages and not sent:
+        raise smtp_refusal(refusal or TimeoutError())
+    return [str(address) for address in failed]
 
 
 def compose(sender: str, recipient: str, subject: str, body: str) -> EmailMessage:
@@ -317,27 +347,48 @@ def register_mail_routes(
 
         return answer(authorization, action)
 
-    def use_server(user, organization: UUID | None, action_name: str, recipient: str | None, subject: str, body: str):
-        """Connect with the stored settings; with a recipient also send a message."""
+    def use_server(user, organization: UUID | None, action_name: str, recipients: list[str], subject: str, body: str):
+        """Connect with the stored settings; send each recipient a message of their own."""
         with get_database_connection() as conn, conn.cursor() as cur:
             organization_id, public_id, _ = company(cur, user["id"], organization)
             settings, password = ready_settings(cur, organization_id)
         # No database connection is held while the SMTP server is slow.
-        message = None if recipient is None else compose(settings["sender_address"], recipient, subject, body)
+        messages = [compose(settings["sender_address"], address, subject, body) for address in recipients]
         details: dict[str, Any] = {"smtp_host": settings["smtp_host"]}
-        if recipient is not None:
-            details["recipient"] = recipient
+        if recipients:
+            details["recipients"] = recipients
         try:
-            deliver(settings, password, message)
+            failed = deliver(settings, password, messages)
         except Refused:
             record(user, action_name, public_id, False, details)
             raise
-        record(user, action_name, public_id, True, details)
+        record(user, action_name, public_id, True, {**details, "not_sent": failed} if failed else details)
+        return failed
+
+    def people(cur, organization_id: int) -> list[dict[str, Any]]:
+        """Administrators of the company who can receive mail."""
+        cur.execute(
+            f"""SELECT u.public_id::text, u.first_name, u.last_name, u.username, u.email, {ROLES}
+            FROM users u JOIN organizations o ON o.id=%s
+            WHERE {ACTIVE_USER} AND {MEMBER}
+            ORDER BY u.first_name, u.last_name, u.username""",
+            (organization_id,),
+        )
+        return [
+            {
+                "id": public_id,
+                "name": f"{first or ''} {last or ''}".strip() or username,
+                "email": email.strip(),
+                "roles": sorted(roles),
+            }
+            for public_id, first, last, username, email, roles in cur.fetchall()
+            if ADDRESS.fullmatch((email or "").strip())
+        ]
 
     @app.post(PREFIX + "/check")
     def check_connection(data: CompanyRequest, authorization: str | None = Header(default=None)):
         def action(user):
-            use_server(user, data.organization_id, "connection_checked", None, "", "")
+            use_server(user, data.organization_id, "connection_checked", [], "", "")
             return {"message": "Connection successful: the server accepted the login and password."}
 
         return answer(authorization, action)
@@ -354,7 +405,7 @@ def register_mail_routes(
                 user,
                 data.organization_id,
                 "test_sent",
-                address,
+                [address],
                 "ServerGuard: тестовое письмо",
                 "Это тестовое письмо ServerGuard. Настройки почты компании работают.",
             )
@@ -366,20 +417,14 @@ def register_mail_routes(
     def list_recipients(organization: UUID | None = None, authorization: str | None = Header(default=None)):
         def action(user):
             with get_database_connection() as conn, conn.cursor() as cur:
-                organization_id = company(cur, user["id"], organization)[0]
-                cur.execute(
-                    f"""SELECT u.public_id::text, u.first_name, u.last_name, u.username, u.email
-                    FROM users u JOIN organizations o ON o.id=%s
-                    WHERE {ACTIVE_USER} AND COALESCE(u.email,'')<>'' AND {MEMBER}
-                    ORDER BY u.first_name, u.last_name, u.username""",
-                    (organization_id,),
-                )
-                rows = cur.fetchall()
+                found = people(cur, company(cur, user["id"], organization)[0])
+                cur.execute("SELECT LOWER(code), name FROM roles ORDER BY id")
+                names = dict(cur.fetchall())
+            # Only roles that somebody of this company has.
+            held = {code for person in found for code in person["roles"]}
             return {
-                "recipients": [
-                    {"id": public_id, "name": f"{first or ''} {last or ''}".strip() or username, "email": email}
-                    for public_id, first, last, username, email in rows
-                ]
+                "recipients": found,
+                "roles": [{"code": code, "name": name} for code, name in names.items() if code in held],
             }
 
         return answer(authorization, action)
@@ -392,17 +437,24 @@ def register_mail_routes(
                 raise Refused(422, "Enter a subject of up to 200 characters on one line.")
             if not data.body.strip() or len(data.body) > 20000 or "\x00" in data.body:
                 raise Refused(422, "Enter a message of up to 20000 characters.")
+            role = data.role.strip().lower()
+            if (data.recipient_id is not None) + bool(role) + data.everyone != 1:
+                raise Refused(422, "Choose who receives the message.")
             with get_database_connection() as conn, conn.cursor() as cur:
                 organization_id, public_id, _ = company(cur, user["id"], data.organization_id)
-                cur.execute(
-                    f"""SELECT u.email FROM users u JOIN organizations o ON o.id=%s
-                    WHERE u.public_id=%s AND {ACTIVE_USER} AND {MEMBER}""",
-                    (organization_id, data.recipient_id),
-                )
-                row = cur.fetchone()
-            if row is None or not ADDRESS.fullmatch((row[0] or "").strip()):
+                chosen = [
+                    person["email"]
+                    for person in people(cur, organization_id)
+                    if data.everyone or role in person["roles"] or person["id"] == str(data.recipient_id)
+                ]
+            if not chosen:
                 raise Refused(404, "The recipient was not found.")
-            use_server(user, UUID(public_id), "message_sent", row[0].strip(), subject, data.body)
-            return {"message": "Message sent.", "recipient": row[0].strip()}
+            chosen = list(dict.fromkeys(chosen))  # one message per address
+            failed = use_server(user, UUID(public_id), "message_sent", chosen, subject, data.body)
+            return {
+                "message": "Message sent.",
+                "sent": [address for address in chosen if address not in failed],
+                "failed": failed,
+            }
 
         return answer(authorization, action)
