@@ -31,7 +31,7 @@ struct Choice
     QString keyFile;
 };
 
-// %APPDATA%\ServerGuard\Central\ssh_access.dat
+// <AppPaths::configDirectory()>/ssh_access.dat
 QString defaultPath();
 
 // Automatic when nothing was chosen for this server. False: the file cannot be read.

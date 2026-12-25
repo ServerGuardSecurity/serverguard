@@ -35,6 +35,9 @@ public:
 
     ApiClient(QString baseUrl, QString trustedFingerprints, QObject *parent = nullptr);
 
+    // For requests that Central needs longer than usual to answer.
+    void setTransferTimeout(int milliseconds) { timeout_ = milliseconds; }
+
     void request(const QByteArray& method, const QString& path, const Callback& callback,
                  const QJsonObject& payload = QJsonObject(), Auth auth = Auth::Session);
 
@@ -59,6 +62,7 @@ private:
     QNetworkAccessManager *network_ = nullptr;
     QString baseUrl_;
     QString trusted_;
+    int timeout_ = 15000;
 };
 
 #endif // APICLIENT_H

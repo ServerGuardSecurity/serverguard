@@ -1,0 +1,52 @@
+{
+    "version": 3,
+    "cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
+    "configurePresets": [
+        {
+            "name": "base",
+            "hidden": true,
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "SERVERGUARD_TESTS": "ON"
+            }
+        },
+        {
+            "name": "windows-mingw",
+            "displayName": "Windows, Qt 6.12 MinGW",
+            "inherits": "base",
+            "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+            "cacheVariables": {
+                "CMAKE_PREFIX_PATH": "C:/Qt/6.12.0/mingw_64",
+                "CMAKE_CXX_COMPILER": "g++"
+            },
+            "environment": {
+                "PATH": "C:/Qt/Tools/mingw1310_64/bin;C:/Qt/Tools/Ninja;C:/Qt/Tools/CMake_64/bin;$penv{PATH}"
+            }
+        },
+        {
+            "name": "linux-gcc",
+            "displayName": "Linux, Qt 6.12 gcc_64",
+            "inherits": "base",
+            "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
+            "cacheVariables": {
+                "CMAKE_PREFIX_PATH": "$penv{HOME}/Qt/6.12.0/gcc_64",
+                "CMAKE_CXX_COMPILER": "g++"
+            }
+        }
+    ],
+    "buildPresets": [
+        { "name": "windows-mingw", "configurePreset": "windows-mingw" },
+        { "name": "linux-gcc", "configurePreset": "linux-gcc" }
+    ],
+    "testPresets": [
+        { "name": "windows-mingw", "configurePreset": "windows-mingw", "output": { "outputOnFailure": true } },
+        {
+            "name": "linux-gcc",
+            "configurePreset": "linux-gcc",
+            "output": { "outputOnFailure": true },
+            "environment": { "QT_QPA_PLATFORM": "offscreen" }
+        }
+    ]
+}

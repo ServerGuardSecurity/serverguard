@@ -38,6 +38,9 @@ public:
 
     ConnectionMapView(Request request, const QString& centralAddress, QWidget *parent = nullptr);
 
+    // Shown instead of the map when there are no servers. The default speaks to
+    // whoever can add them.
+    void setEmptyText(const QString& text) { emptyText_ = text; }
     void reload();
     void showNodes(const QJsonArray& nodes);
     void selectNode(const QString& id);
@@ -55,6 +58,7 @@ private:
 
     Request request_;
     QString centralAddress_;
+    QString emptyText_;
 
     QJsonArray nodes_;                   // as received
     QHash<QString, QJsonObject> byId_;   // including "central"

@@ -25,6 +25,8 @@ public:
         QString trustedFingerprints,
         QWidget* parent = nullptr);
 
+    // For a role that only looks: Central would refuse the confirmation.
+    void hideConfirmation();
     void reload();
     void openNotification(const QString& id);
 

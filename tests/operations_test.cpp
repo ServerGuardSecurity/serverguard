@@ -10,6 +10,7 @@
 #include "auth/invitation/invitationwindow.h"
 #include "common/authsession.h"
 #include "common/i18n/language.h"
+#include "common/keyprotector.h"
 #include "common/securitykey.h"
 #include "common/theme/theme.h"
 #include "super_admin/access/administratorsview.h"
@@ -401,7 +402,7 @@ void testMainWindow()
     window->resize(1500, 850);
     window->show();
     button(window, "operationsButton")->click();
-    auto *tabs = window->findChild<QTabWidget*>();
+    auto *tabs = window->findChild<QWidget*>(QStringLiteral("operationsPage"))->findChild<QTabWidget*>();
     check(tabs && tabs->count() == 2 && tabs->isVisible(), "the page Operations is in the main window");
     if (keys)
         check(waitFor([&]() { return tabs->isTabVisible(1); }), "the page with the keys is shown");
@@ -586,8 +587,12 @@ int main(int argc, char *argv[])
 {
     // The invitation saves the address of Central: not into the real configuration.
     QTemporaryDir settings;
-    if (!settings.isValid() || !qputenv("APPDATA", settings.path().toLocal8Bit()))
+    if (!settings.isValid() || !qputenv("APPDATA", settings.path().toLocal8Bit())
+        || !qputenv("XDG_CONFIG_HOME", settings.path().toLocal8Bit()))
         return 2;
+#ifndef Q_OS_WIN
+    KeyProtector::useTestProtector(true);  // no keyring of the user yet, see keyprotector.h
+#endif
     QApplication application(argc, argv);
     QApplication::setQuitOnLastWindowClosed(false);
     Theme::install(application);

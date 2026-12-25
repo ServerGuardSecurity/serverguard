@@ -131,7 +131,7 @@ void NotificationSettings::addPersonalPage(QTabWidget* tabs, const QJsonObject& 
     auto* deliveryLayout = new QVBoxLayout(delivery);
     auto* inApp = new QCheckBox(QObject::tr("Show in the notification center"));
     inApp->setChecked(current.value("in_app").toBool());
-    auto* push = new QCheckBox(QObject::tr("Push: Windows pop-up messages while the program is running"));
+    auto* push = new QCheckBox(QObject::tr("Push: pop-up messages of the system while the program is running"));
     push->setChecked(current.value("push").toBool());
     deliveryLayout->addWidget(inApp);
     deliveryLayout->addWidget(push);

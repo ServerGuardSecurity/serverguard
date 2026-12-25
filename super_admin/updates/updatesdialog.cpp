@@ -1,6 +1,7 @@
 #include "updatesdialog.h"
 
 #include "common/apiclient.h"
+#include "common/centralbuild.h"
 #include "common/installerpath.h"
 
 #include <QCoreApplication>
@@ -12,6 +13,7 @@
 #include <QMessageBox>
 #include <QObject>
 #include <QPointer>
+#include <QProcess>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QTimer>
@@ -115,6 +117,14 @@ UpdatesDialog::UpdatesDialog(ApiClient *api, const ProgramUpdate::Release& relea
     reload();
 }
 
+// Closing the window ends a still running "gh". It reports while the window is
+// being destroyed, when its labels are already gone.
+UpdatesDialog::~UpdatesDialog()
+{
+    for (QProcess *process : findChildren<QProcess *>())
+        process->disconnect(this);
+}
+
 void UpdatesDialog::showProgram(const ProgramUpdate::Release& release)
 {
     release_ = release;
@@ -148,12 +158,19 @@ void UpdatesDialog::showServers(const QJsonObject& answer)
 {
     const QString central = answer.value(QStringLiteral("central_version")).toString(), offered = bundledCentral();
     const bool older = isOlder(central, offered);
+    // The same number with other files, for example a feature not yet released.
+    // A newer Central is never replaced by an older program.
+    const bool changed = !older && !offered.isEmpty() && !isOlder(offered, central)
+                         && answer.value(QStringLiteral("central_build")).toString()
+                                != centralBuild(findInstallerRoot() + QStringLiteral("/fastapi"));
     central_->setText(QObject::tr("Installed: %1. %2").arg(central.isEmpty() ? QObject::tr("old version") : central,
                           offered.isEmpty() ? QObject::tr(
                                         "There is no installer folder next to the program, nothing to update from.")
                           : older ? QObject::tr("This program contains %1. The database is copied first.").arg(offered)
-                                : QObject::tr("No update is needed.")));
-    centralButton_->setEnabled(older);
+                          : changed ? QObject::tr("This program contains other files of this version. "
+                                                  "The database is copied first.")
+                                    : QObject::tr("No update is needed.")));
+    centralButton_->setEnabled(older || changed);
 
     const QString agent = bundledAgent();
     agents_->clear();

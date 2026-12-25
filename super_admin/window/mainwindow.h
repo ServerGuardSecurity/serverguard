@@ -13,10 +13,13 @@
 #include <functional>
 
 class QEvent;
+class QLabel;
 class QPushButton;
+class QTabWidget;
 class QTreeWidget;
 class QTreeWidgetItem;
 class AdministratorManager;
+class ApiClient;
 class DashboardView;
 class EventsView;
 class InfrastructureManager;
@@ -80,6 +83,9 @@ private:
     void setupUi();
     void applyStyle();
     void connectNavigation();
+    void setupSettingsPage();
+    void offerEmailSettings();
+    void explainMissingEmail(const QString& reason);
     void showError(const QString& message);
     void updateNotificationsButton(int unreadCount);
 
@@ -102,6 +108,10 @@ private:
     NotificationCenter* notificationCenter_ = nullptr;
     NotificationsView* notificationsDialog_ = nullptr;
     QPushButton* notificationsButton_ = nullptr;
+    QTabWidget* settingsTabs_ = nullptr;
+    ApiClient* mailApi_ = nullptr;
+    QLabel* emailNotice_ = nullptr;  // the Email tab while Central cannot serve it
+    bool askingForEmail_ = false;
 
     QString username;
     QString apiBaseUrl;

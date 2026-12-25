@@ -24,6 +24,7 @@
 #include "super_admin/access/administratormanager.h"
 #include "super_admin/operations/operationsview.h"
 #include "super_admin/operations/securitykeysview.h"
+#include "super_admin/settings/emailsettingsview.h"
 #include "super_admin/updates/centralaccessdialog.h"
 #include "super_admin/updates/updatesdialog.h"
 
@@ -38,6 +39,7 @@
 #include <QFileInfo>
 #include <QHeaderView>
 #include <QJsonObject>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
@@ -48,6 +50,8 @@
 #include <QTreeWidgetItem>
 #include <QUrl>
 #include <QVariant>
+
+#include <utility>
 
 namespace
 {
@@ -195,15 +199,7 @@ void MainWindow::setupUi()
             });
     ui->operationsPageLayout->addWidget(operationTabs);
 
-    ui->settingsPageText->setText(
-        QObject::tr("Computers that are signed in to your account. If you do not recognize a session, end it and "
-                    "change your password."));
-    ui->settingsPageLayout->insertWidget(1, Language::createButton(ui->settingsPage, true), 0, Qt::AlignLeft);
-    delete ui->settingsPageLayout->takeAt(ui->settingsPageLayout->indexOf(ui->settingsPageSpacer));
-    ui->settingsPageLayout->addWidget(
-        new SessionsView(new ApiClient(apiBaseUrl, trustedFingerprints, this),
-                         "/api/v1/auth/sessions"_s, ui->settingsPage), 1);
-    ui->settingsPageLayout->addWidget(new SshKeyView(ui->settingsPage));
+    setupSettingsPage();
 
     // The top bar stays readable in every language, if the screen is wide enough.
     for (QWidget *widget : ui->sidebarFrame->findChildren<QWidget*>())
@@ -221,6 +217,95 @@ void MainWindow::setupUi()
     connect(updates, &QTimer::timeout, this, &MainWindow::lookForUpdate);
     updates->start(6 * 60 * 60 * 1000);
     QTimer::singleShot(5000, this, &MainWindow::lookForUpdate);
+}
+
+void MainWindow::setupSettingsPage()
+{
+    auto* general = new QWidget;
+    auto* generalLayout = new QVBoxLayout(general);
+    ui->settingsPageText->setText(
+        QObject::tr("Computers that are signed in to your account. If you do not recognize a session, end it and "
+                    "change your password."));
+    generalLayout->addWidget(ui->settingsPageText);
+    generalLayout->addWidget(Language::createButton(general, true), 0, Qt::AlignLeft);
+    generalLayout->addWidget(
+        new SessionsView(new ApiClient(apiBaseUrl, trustedFingerprints, this),
+                         "/api/v1/auth/sessions"_s, general), 1);
+    generalLayout->addWidget(new SshKeyView(general));
+    delete ui->settingsPageLayout->takeAt(ui->settingsPageLayout->indexOf(ui->settingsPageSpacer));
+
+    // The tab bar appears together with a second tab.
+    settingsTabs_ = new QTabWidget(ui->settingsPage);
+    settingsTabs_->setObjectName(QStringLiteral("settingsTabs"));
+    settingsTabs_->setTabBarAutoHide(true);
+    settingsTabs_->addTab(general, QObject::tr("General"));
+    ui->settingsPageLayout->addWidget(settingsTabs_, 1);
+
+    mailApi_ = new ApiClient(apiBaseUrl, trustedFingerprints, this);
+    // Central waits for the SMTP server before it answers.
+    mailApi_->setTransferTimeout(60000);
+    connect(ui->settingsButton, &QPushButton::clicked, this, &MainWindow::offerEmailSettings);
+}
+
+// The Email tab is for Super Administrators: Central lets nobody else use mail.
+// If it cannot serve them, for example before its update, the tab says why.
+void MainWindow::offerEmailSettings()
+{
+    if (askingForEmail_ || (settingsTabs_->count() > 1 && !emailNotice_))
+        return;
+
+    askingForEmail_ = true;
+    mailApi_->request("GET", "/api/v1/admin/mail/settings"_s, [this](const ApiClient::Response& response)
+                      {
+                          // No answer or no permission: nothing to say about mail.
+                          if (!response.ok && (response.statusCode == 0 || response.statusCode == 401
+                                               || response.statusCode == 403))
+                          {
+                              askingForEmail_ = false;
+                              return;
+                          }
+                          if (!response.ok)
+                          {
+                              // An unknown address has no message of Central.
+                              const bool outdated = response.statusCode == 404
+                                                    && !response.object.contains("message"_s);
+                              explainMissingEmail(
+                                  outdated ? QObject::tr("Central does not support email yet. Update it with the "
+                                                         "“Updates” button and open Settings again.")
+                                           : response.error);
+                              return;
+                          }
+                          askingForEmail_ = false;
+                          delete std::exchange(emailNotice_, nullptr);  // removes its tab
+                          auto* email = new EmailSettingsView(mailApi_, response.object);
+                          email->onRefused = [this, email]()
+                          {
+                              settingsTabs_->removeTab(settingsTabs_->indexOf(email));
+                              email->deleteLater();
+                          };
+                          settingsTabs_->addTab(email, QObject::tr("Email"));
+                      });
+}
+
+void MainWindow::explainMissingEmail(const QString& reason)
+{
+    // Who may not list the administrators is not a Super Administrator.
+    mailApi_->request("GET", "/api/v1/admin/administrators"_s, [this, reason](const ApiClient::Response& response)
+                      {
+                          askingForEmail_ = false;
+                          if (!response.ok)
+                              return;
+                          if (!emailNotice_)
+                          {
+                              emailNotice_ = new QLabel;
+                              emailNotice_->setWordWrap(true);
+                              emailNotice_->setTextFormat(Qt::PlainText);
+                              emailNotice_->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+                              emailNotice_->setMargin(12);
+                              settingsTabs_->addTab(emailNotice_, QObject::tr("Email"));
+                          }
+                          emailNotice_->setText(reason);
+                      });
 }
 
 void MainWindow::connectNavigation()

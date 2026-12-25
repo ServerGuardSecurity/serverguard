@@ -32,6 +32,7 @@ from audit_logger import audit, configure_console_logging, request_id
 from certificate import certificate_pins
 from network_monitor import collect_network_statistics
 from infrastructure_api import register_infrastructure_routes
+from mail_api import register_mail_routes
 from viewer_api import register_viewer_routes
 from admin_management_api import load_registrations, register_admin_management_routes
 from notifications import record_event, record_login, register_notification_routes
@@ -62,7 +63,7 @@ ROUTINE_PATHS = frozenset(
 
 app = FastAPI(
     title="ServerGuard Central Authentication API",
-    version="1.7.3",
+    version="1.8.0",
     # The description of all routes is of no use to clients, only to attackers.
     docs_url=None,
     redoc_url=None,
@@ -2055,6 +2056,13 @@ register_notification_routes(
     app,
     get_database_connection=get_database_connection,
     verify_token=verify_token,
+)
+
+register_mail_routes(
+    app,
+    get_database_connection=get_database_connection,
+    require_super_admin=require_super_admin,
+    secret=lambda: load_database_config()["SERVERGUARD_AUTH_SECRET"],
 )
 
 register_admin_management_routes(

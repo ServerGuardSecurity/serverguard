@@ -502,6 +502,11 @@ void NotificationsView::loadServers()
                   });
 }
 
+void NotificationsView::hideConfirmation()
+{
+    acknowledgeButton_->hide();
+}
+
 void NotificationsView::updateButtons()
 {
     const int index = list_->currentRow();

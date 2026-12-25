@@ -393,15 +393,17 @@ class ProtectedOperationsTest(CentralTest):
                         token=olga,
                     )
                     self.assertEqual((refused.status_code, refused.json()["code"]), (403, "not_permitted"))
+                # A Viewer is refused before the operation is even looked up.
+                code, status = ("not_permitted", 403) if role == "viewer" else ("not_found", 404)
                 for operation in (own, critical):
-                    with self.refused("not_found"):
+                    with self.refused(code):
                         self.approve(olga, operation, key)
                     for end in ("cancel", "reject"):
                         self.assertEqual(
                             self.post(
                                 f"{OPERATIONS}/{operation}/{end}", {"reason": "not mine"}, token=olga
                             ).status_code,
-                            404,
+                            status,
                         )
                 self.assertEqual(self.get(OPERATIONS, olga).json()["total"], 0)
         self.assertEqual((self.status(own), self.status(critical)), ("PENDING_APPROVAL", "PENDING_APPROVAL"))
@@ -1055,18 +1057,16 @@ class ProtectedOperationsTest(CentralTest):
 
     def test_retention_is_separate(self):
         place = self.infrastructure()
+        with self.connect_app() as conn:
+            self.assertEqual(conn.execute("SELECT sg_apply_retention()").fetchone()[0], 0)  # nothing is old
         self.sql(
-            "UPDATE server_telemetry_history SET collected_at=NOW() - INTERVAL '2 years' WHERE server_id=%s",
+            "UPDATE server_telemetry_history SET received_at=NOW() - INTERVAL '8 days' WHERE server_id=%s",
             place["ids"]["server_id"],
         )
         with self.connect_app() as conn:
-            self.assertEqual(conn.execute("SELECT sg_apply_retention()").fetchone()[0], 0)  # no limit was set
-        self.sql("UPDATE retention_policies SET keep_days=365 WHERE data_class='telemetry'")
-        try:
-            with self.connect_app() as conn:
-                self.assertEqual(conn.execute("SELECT sg_apply_retention()").fetchone()[0], 1)
-        finally:
-            self.sql("UPDATE retention_policies SET keep_days=NULL")
+            self.assertEqual(conn.execute("SELECT sg_apply_retention()").fetchone()[0], 1)
+        # The archived or running object stays, only its old records go.
+        self.assertEqual(self.scalar("SELECT COUNT(*) FROM servers WHERE id=%s", place["ids"]["server_id"]), 1)
 
 
 class WithKeysTest(ProtectedOperationsTest):
@@ -1206,6 +1206,25 @@ class MigrationTest(unittest.TestCase):
             conn.execute("""INSERT INTO users (username, email, password_hash, is_super_admin, is_active, status)
                          VALUES ('boss','b@example.com','x',TRUE,TRUE,'active')""")
             conn.execute("INSERT INTO audit_logs (action, resource_type) VALUES ('old','x')")
+            # Collected before the retention of 1.9.0 existed.
+            for kind, severity in (("port_closed", "info"), ("reverse_shell", "critical")):
+                conn.execute(
+                    """INSERT INTO security_events (event_type, severity, title, occurred_at)
+                       VALUES (%s,%s,'old',NOW() - INTERVAL '30 days')""",
+                    (kind, severity),
+                )
+            server = conn.execute("""WITH o AS (INSERT INTO organizations (name, slug) VALUES ('O','o') RETURNING id),
+                d AS (INSERT INTO data_centers (organization_id, name) SELECT id,'D' FROM o RETURNING id, organization_id),
+                z AS (INSERT INTO network_zones (organization_id, data_center_id, name)
+                      SELECT organization_id, id, 'Z' FROM d RETURNING id, organization_id, data_center_id)
+                INSERT INTO servers (organization_id, data_center_id, network_zone_id, name)
+                SELECT organization_id, data_center_id, id, 'S' FROM z RETURNING id""").fetchone()[0]
+            for _ in range(2):
+                conn.execute(
+                    """INSERT INTO server_telemetry_history (server_id, collected_at, telemetry)
+                       VALUES (%s,'2026-01-01','{}')""",
+                    (server,),
+                )
 
         def state():
             with connect() as conn:
@@ -1215,7 +1234,7 @@ class MigrationTest(unittest.TestCase):
         before = state()
         connection = connect()  # migrate.py --check
         with connection.cursor() as cur:
-            self.assertEqual(migrate.apply(cur), ["1.7.0"])
+            self.assertEqual(migrate.apply(cur), ["1.7.0", "1.8.0", "1.9.0"])
         migrate.self_check(connection)
         connection.rollback()
         connection.close()
@@ -1223,6 +1242,11 @@ class MigrationTest(unittest.TestCase):
 
         with connect() as conn, conn.cursor() as cur:
             migrate.apply(cur)
+        with connect() as conn:  # the old routine event goes, the important one stays
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM server_telemetry_history").fetchone()[0], 1)
+            conn.execute("SELECT sg_apply_retention()")
+            left = conn.execute("SELECT event_type FROM security_events WHERE title='old'").fetchall()
+            self.assertEqual(left, [("reverse_shell",)])
         with connect("serverguard_app") as conn, self.assertRaises(psycopg.errors.InsufficientPrivilege):
             conn.execute("DELETE FROM audit_logs")
         with connect() as conn, conn.cursor() as cur:
@@ -1252,7 +1276,7 @@ class MigrationTest(unittest.TestCase):
             conn.execute("CREATE TABLE later (id int)")
             conn.rollback()
         with connect() as conn, conn.cursor() as cur:
-            self.assertEqual(migrate.apply(cur), ["1.7.0"])
+            self.assertEqual(migrate.apply(cur), ["1.7.0", "1.8.0", "1.9.0"])
 
 
 if __name__ == "__main__":

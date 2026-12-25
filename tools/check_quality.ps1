@@ -84,11 +84,15 @@ try {
         $vcpkgBin = Join-Path $ProjectRoot 'vcpkg\installed\x64-mingw-dynamic\bin'
         $env:PATH = "$vcpkgBin;$(Join-Path $qt 'bin');$env:PATH"
         Invoke-Check 'C++ tests (Qt Test)' {
-            $result = Join-Path $reports 'sshidentity_test.txt'
-            $process = Start-Process -FilePath 'build\quality\sshidentity_test.exe' -NoNewWindow -Wait -PassThru `
-                -ArgumentList @('-o', "$result,txt", '-o', "$(Join-Path $reports 'sshidentity_test.xml'),junitxml")
-            Get-Content $result
-            $global:LASTEXITCODE = $process.ExitCode
+            $failed = 0
+            foreach ($test in 'sshidentity_test', 'secureconfig_test') {
+                $result = Join-Path $reports "$test.txt"
+                $process = Start-Process -FilePath "build\quality\$test.exe" -NoNewWindow -Wait -PassThru `
+                    -ArgumentList @('-o', "$result,txt", '-o', "$(Join-Path $reports "$test.xml"),junitxml")
+                Get-Content $result
+                if ($process.ExitCode -ne 0) { $failed = $process.ExitCode }
+            }
+            $global:LASTEXITCODE = $failed
         }
 
         $buildLog = Join-Path $reports 'C_build_and_warnings.log'

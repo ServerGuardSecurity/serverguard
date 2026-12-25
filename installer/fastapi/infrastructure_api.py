@@ -23,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import logging
+from pathlib import Path
 import math
 import secrets
 import time
@@ -39,6 +40,7 @@ from psycopg.types.json import Jsonb
 
 from connection_map import register_connection_map_routes
 from ports_api import register_port_routes
+from relay_api import agent_configuration, register_relay_routes, write_outage_log
 
 
 # --------------------------------------------------------------------------
@@ -52,8 +54,21 @@ from ports_api import register_port_routes
 # (protected_operations.py), whatever this table says.
 # --------------------------------------------------------------------------
 ALL_PERMISSIONS = {"view", "operate", "manage", "security"}
+# How to sign in to a server: of no use to whoever may only look.
+MANAGEMENT_FIELDS = ("management_url", "management_username", "management_port")
 
 logger = logging.getLogger("serverguard.infrastructure")
+
+
+def _installed_build() -> str:
+    """The fingerprint of these files, stored by the update from the Desktop."""
+    try:
+        return Path(__file__).with_name("build.txt").read_text(encoding="ascii").strip()
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+CENTRAL_BUILD = _installed_build()
 
 ROLE_PERMISSIONS: dict[str, set[str]] = {
     "super_admin": {"view", "operate", "manage", "security"},
@@ -194,13 +209,26 @@ SECURITY_EVENT_TYPES: dict[str, tuple[str, str]] = {
     "connection_flood": ("high", "Слишком много подключений"),
     "agent_settings_changed": ("info", "Изменены настройки агента"),
     "agent_revoked": ("high", "Доступ агента отозван"),
+    "central_outage_log": ("medium", "Журнал потери связи с Central"),
 }
 # From this many failures in one report the event looks like a brute force.
 FAILED_LOGIN_WARNING_ATTEMPTS = 10
 # Written by Central only: an agent must not be able to imitate them.
-CENTRAL_EVENT_PREFIXES = ("operation_", "protected_operation_", "security_key_")
+CENTRAL_EVENT_PREFIXES = (
+    "operation_",
+    "protected_operation_",
+    "security_key_",
+    "server_lost",
+    "server_back",
+    "controller_",
+    "connection_restored",
+    "connection_warning",
+    "central_unreachable",
+)
+# What a controller says about another server: it reaches Central through an intermediary.
+RELAYED_EVENT_TYPES = ("connection_restored", "connection_warning", "central_unreachable")
 SEVERITY_LEVELS = {"info": "INFO", "low": "INFO", "medium": "WARNING", "high": "WARNING", "critical": "CRITICAL"}
-EVENT_TIME_KEYS = ("occurred_at", "first_at", "last_at")
+EVENT_TIME_KEYS = ("occurred_at", "first_at", "last_at", "no_answer_since", "since")
 
 
 def _storable(value: Any) -> Any:
@@ -256,7 +284,7 @@ def _event_row(event: AgentSecurityEvent) -> dict[str, Any]:
 
 def _json_event(row: tuple[Any, ...]) -> dict[str, Any]:
     """One event in the format of the client's event journal (EventsView)."""
-    public_id, event_type, severity, source_ip, title, details, occurred_at, server = row
+    public_id, event_type, severity, source_ip, title, details, occurred_at, server, source = row
     details = dict(details or {})
     for internal in ("affected_server_ids", "initiator_id"):  # numbers for notifications
         details.pop(internal, None)
@@ -268,8 +296,13 @@ def _json_event(row: tuple[Any, ...]) -> dict[str, Any]:
         username = ", ".join(str(name) for name in details["usernames"])
     if server:
         details["server"] = server
+    # "direct": the server's own agent said it; "relayed": another server said it about
+    # this one; "central": Central noticed it itself.
+    seen_by_central = "relayed" if event_type in RELAYED_EVENT_TYPES else "central"
+    delivery = "direct" if source == "agent" else seen_by_central
     return {
         "public_id": str(public_id),
+        "delivery": delivery,
         "category": "security",
         "action": event_type,
         "severity": severity,
@@ -358,6 +391,12 @@ class Access:
 
     def can(self, action: str) -> bool:
         return action in self.permissions
+
+    def shown(self, server: dict[str, Any]) -> dict[str, Any]:
+        """A server as this administrator may see it."""
+        if self.permissions == {"view"}:
+            return server | {field: None for field in MANAGEMENT_FIELDS if field in server}
+        return server
 
     def dc_ok(self, node_id: int) -> bool:
         return self.full or node_id in self.acc_dc
@@ -708,7 +747,7 @@ def register_infrastructure_routes(
         if not access.full:
             allowed_ids = sorted(access.acc_server)
             if not allowed_ids:
-                return {"success": True, "central_version": app.version, "servers": []}
+                return {"success": True, "central_version": app.version, "central_build": CENTRAL_BUILD, "servers": []}
             query += " AND id = ANY(%s)"
             params = (allowed_ids,)
 
@@ -720,7 +759,8 @@ def register_infrastructure_routes(
         return {
             "success": True,
             "central_version": app.version,
-            "servers": [_json_server(r[:-1]) | {"agent_version": r[-1]} for r in rows],
+            "central_build": CENTRAL_BUILD,
+            "servers": [access.shown(_json_server(r[:-1]) | {"agent_version": r[-1]}) for r in rows],
         }
 
     @app.get("/api/v1/infrastructure/servers/{server_public_id}/telemetry")
@@ -1154,6 +1194,11 @@ def register_infrastructure_routes(
     )
     app.state.connection_map = connections
 
+    # Reports of servers that lost Central, brought by others (relay_api.py).
+    register_relay_routes(
+        app, get_database_connection=get_database_connection, agent_from_token=agent_from_token, error=_error
+    )
+
     # Open ports of the servers (ports_api.py).
     register_port_routes(
         app,
@@ -1250,6 +1295,9 @@ def register_infrastructure_routes(
         watch = connections.watch_for(server_id)
         if watch is not None:
             answer["watch"] = watch
+        if connections.relay_lists is not None and data.state is not None:
+            with get_database_connection() as conn, conn.cursor() as cur:
+                answer["relay"] = agent_configuration(cur, agent_id, connections.relay_lists.get(server_id))
         return answer
 
     def exchange_agent_state(cur, agent_id: int, state: AgentState) -> dict[str, Any] | None:
@@ -1315,7 +1363,7 @@ def register_infrastructure_routes(
             cur.execute(
                 """INSERT INTO server_telemetry_history
                 (server_id, agent_id, collected_at, telemetry)
-                VALUES (%s,%s,to_timestamp(%s),%s)""",
+                VALUES (%s,%s,to_timestamp(%s),%s) ON CONFLICT DO NOTHING""",
                 (server_id, agent_id, collected_at, Jsonb(telemetry)),
             )
             cur.execute(
@@ -1346,12 +1394,21 @@ def register_infrastructure_routes(
                 """INSERT INTO security_events
                 (public_id, organization_id, server_id, agent_id, event_type, severity,
                  source, source_ip, title, details, occurred_at)
-                VALUES (%(public_id)s,%(organization_id)s,%(server_id)s,%(agent_id)s,%(event_type)s,
-                 %(severity)s,'agent',%(source_ip)s,%(title)s,%(details)s,to_timestamp(%(occurred_at)s))
+                SELECT %(public_id)s::uuid,%(organization_id)s::bigint,%(server_id)s::bigint,%(agent_id)s::bigint,
+                 %(event_type)s,%(severity)s,'agent',%(source_ip)s::inet,%(title)s,%(details)s::jsonb,
+                 to_timestamp(%(occurred_at)s)
+                WHERE NOT EXISTS (SELECT 1 FROM purged_event_ids WHERE public_id=%(public_id)s::uuid)
                 ON CONFLICT (public_id) DO NOTHING""",
                 [{**owner, **_event_row(event)} for event in data.events],
             )
             stored = cur.rowcount
+            outages = [e for e in data.events if e.event_type == "central_outage_log"]
+            if stored and outages:
+                cur.execute("SELECT name FROM servers WHERE id=%s", (server_id,))
+                name = cur.fetchone()[0]
+        if stored and outages:
+            for outage in outages:
+                write_outage_log(name, _storable(outage.details))
         return {"success": True, "received": len(data.events), "stored": stored}
 
     # ======================================================================
@@ -1374,7 +1431,7 @@ def register_infrastructure_routes(
             total = cur.fetchone()[0]
             cur.execute(
                 f"""SELECT e.public_id, e.event_type, e.severity, e.source_ip, e.title,
-                             e.details, e.occurred_at, s.name
+                             e.details, e.occurred_at, s.name, e.source
                           FROM security_events e LEFT JOIN servers s ON s.id=e.server_id
                           WHERE {condition} ORDER BY e.occurred_at DESC, e.id DESC
                           LIMIT %(limit)s OFFSET %(offset)s""",
@@ -1418,17 +1475,19 @@ def register_infrastructure_routes(
         return {
             "success": True,
             "servers": [
-                {
-                    "public_id": str(r[0]),
-                    "name": r[1],
-                    "hostname": r[2],
-                    "management_ip": str(r[3]) if r[3] else None,
-                    "management_port": r[4],
-                    "status": r[5],
-                    "last_seen_at": r[6],
-                    "public_ip": str(r[7]) if r[7] else None,
-                    "management_username": r[8],
-                }
+                access.shown(
+                    {
+                        "public_id": str(r[0]),
+                        "name": r[1],
+                        "hostname": r[2],
+                        "management_ip": str(r[3]) if r[3] else None,
+                        "management_port": r[4],
+                        "status": r[5],
+                        "last_seen_at": r[6],
+                        "public_ip": str(r[7]) if r[7] else None,
+                        "management_username": r[8],
+                    }
+                )
                 for r in rows
             ],
         }

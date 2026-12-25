@@ -20,6 +20,7 @@ class UpdatesDialog final : public QDialog
 {
 public:
     UpdatesDialog(ApiClient *api, const ProgramUpdate::Release& release, QWidget *parent = nullptr);
+    ~UpdatesDialog() override;
 
     // Set by the main window, which knows how to reach the servers.
     std::function<void()> onUpdateCentral;

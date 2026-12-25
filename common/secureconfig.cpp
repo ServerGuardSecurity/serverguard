@@ -1,6 +1,9 @@
 #include "secureconfig.h"
 
+#include "aesgcm.h"
+#include "apppaths.h"
 #include "certificatepinning.h"
+#include "keyprotector.h"
 
 #include <QDir>
 #include <QFile>
@@ -11,43 +14,33 @@
 #include <QSaveFile>
 #include <QUrl>
 
-#include <openssl/crypto.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-
-#ifdef Q_OS_WIN
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#include <wincrypt.h>
-#endif
-
-// Формат файла:
-//   "SGCFG1"                 6 байт, метка формата
+// Формат файла (версия 2):
+//   "SGCFG2"                 6 байт, метка формата
+//   способ защиты ключа      1 байт, KeyProtector::Kind
 //   длина wrapped key        4 байта, big-endian
-//   wrapped key              DPAPI-блоб с ключом AES
+//   wrapped key              ключ AES, защищённый KeyProtector
 //   nonce                    12 байт
 //   тег GCM                  16 байт
 //   шифротекст               остаток файла
 // Заголовок до nonce включительно передаётся в GCM как AAD,
-// поэтому его подмена приводит к ошибке расшифровки.
+// поэтому подмена любой его части, включая способ защиты, приводит к ошибке
+// расшифровки.
+//
+// Версия 1 ("SGCFG1", 1.8.0 и раньше) — то же без байта способа защиты, ключ всегда
+// под DPAPI. Такие файлы читаются; при следующем сохранении пишется версия 2.
 
 namespace
 {
 
-const char MAGIC[] = "SGCFG1";
+const QByteArray FORMAT_PREFIX("SGCFG");      // общее начало всех версий
+const QByteArray MAGIC_V1("SGCFG1");
+const QByteArray MAGIC_V2("SGCFG2");
 constexpr int MAGIC_SIZE = 6;
-constexpr int KEY_SIZE = 32;      // AES-256
-constexpr int NONCE_SIZE = 12;    // рекомендуемый размер nonce для GCM
-constexpr int TAG_SIZE = 16;      // полный тег GCM
+constexpr int KEY_SIZE = AesGcm::KEY_SIZE;
+constexpr int NONCE_SIZE = AesGcm::NONCE_SIZE;
+constexpr int TAG_SIZE = AesGcm::TAG_SIZE;
 constexpr quint32 MAX_WRAPPED_KEY_SIZE = 4096;
 constexpr qint64 MAX_FILE_SIZE = 1024 * 1024;
-
-QByteArray magicBytes()
-{
-    return QByteArray(MAGIC, MAGIC_SIZE);
-}
 
 QByteArray encodeUInt32(quint32 value)
 {
@@ -59,9 +52,9 @@ QByteArray encodeUInt32(quint32 value)
     return bytes;
 }
 
-quint32 decodeUInt32(const QByteArray &bytes, int offset)
+quint32 decodeUInt32(const QByteArray &bytes, qsizetype offset)
 {
-    const auto byteAt = [&bytes, offset](int index)
+    const auto byteAt = [&bytes, offset](qsizetype index)
     {
         return static_cast<quint32>(
             static_cast<quint8>(bytes[offset + index]));
@@ -71,255 +64,27 @@ quint32 decodeUInt32(const QByteArray &bytes, int offset)
            | (byteAt(2) << 8) | byteAt(3);
 }
 
-bool randomBytes(QByteArray &buffer)
+// Каталог и файлы с секретами доступны только владельцу. На Windows это уже
+// так: %APPDATA% закрыт ACL профиля.
+void restrictToOwner(QFileDevice &file)
 {
-    return RAND_bytes(
-               reinterpret_cast<unsigned char *>(buffer.data()),
-               buffer.size()) == 1;
-}
-
-void wipe(QByteArray &secret)
-{
-    OPENSSL_cleanse(secret.data(), secret.size());
-}
-
-#ifdef Q_OS_WIN
-
-bool protectWithDpapi(
-    const QByteArray &input,
-    QByteArray &output,
-    QString &errorMessage)
-{
-    DATA_BLOB in{};
-    in.cbData = static_cast<DWORD>(input.size());
-    in.pbData = reinterpret_cast<BYTE *>(
-        const_cast<char *>(input.constData()));
-
-    DATA_BLOB out{};
-
-    if (!CryptProtectData(
-            &in,
-            L"ServerGuard Central configuration",
-            nullptr,
-            nullptr,
-            nullptr,
-            CRYPTPROTECT_UI_FORBIDDEN,
-            &out))
-    {
-        errorMessage = QObject::tr("DPAPI could not protect the key (error %1).")
-                           .arg(static_cast<qulonglong>(GetLastError()));
-        return false;
-    }
-
-    output = QByteArray(
-        reinterpret_cast<const char *>(out.pbData),
-        static_cast<int>(out.cbData));
-
-    LocalFree(out.pbData);
-    return true;
-}
-
-bool unprotectWithDpapi(
-    const QByteArray &input,
-    QByteArray &output,
-    QString &errorMessage)
-{
-    DATA_BLOB in{};
-    in.cbData = static_cast<DWORD>(input.size());
-    in.pbData = reinterpret_cast<BYTE *>(
-        const_cast<char *>(input.constData()));
-
-    DATA_BLOB out{};
-
-    if (!CryptUnprotectData(
-            &in,
-            nullptr,
-            nullptr,
-            nullptr,
-            nullptr,
-            CRYPTPROTECT_UI_FORBIDDEN,
-            &out))
-    {
-        errorMessage = QObject::tr("DPAPI could not unprotect the key (error %1). The file may belong to another Windows user.")
-                           .arg(static_cast<qulonglong>(GetLastError()));
-        return false;
-    }
-
-    output = QByteArray(
-        reinterpret_cast<const char *>(out.pbData),
-        static_cast<int>(out.cbData));
-
-    SecureZeroMemory(out.pbData, out.cbData);
-    LocalFree(out.pbData);
-    return true;
-}
-
+#ifndef Q_OS_WIN
+    file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
 #else
-
-bool protectWithDpapi(
-    const QByteArray &,
-    QByteArray &,
-    QString &errorMessage)
-{
-    errorMessage = QObject::tr("DPAPI is available only on Windows.");
-    return false;
-}
-
-bool unprotectWithDpapi(
-    const QByteArray &,
-    QByteArray &,
-    QString &errorMessage)
-{
-    errorMessage = QObject::tr("DPAPI is available only on Windows.");
-    return false;
-}
-
+    Q_UNUSED(file);
 #endif
-
-bool aesGcmEncrypt(
-    const QByteArray &key,
-    const QByteArray &nonce,
-    const QByteArray &aad,
-    const QByteArray &plaintext,
-    QByteArray &ciphertext,
-    QByteArray &tag)
-{
-    EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
-
-    if (!ctx)
-        return false;
-
-    ciphertext.resize(plaintext.size());
-    tag.resize(TAG_SIZE);
-
-    bool ok = false;
-    int length = 0;
-    unsigned char finalBlock[16];
-
-    do
-    {
-        if (EVP_EncryptInit_ex(
-                ctx, EVP_aes_256_gcm(), nullptr, nullptr, nullptr) != 1)
-            break;
-
-        if (EVP_CIPHER_CTX_ctrl(
-                ctx, EVP_CTRL_GCM_SET_IVLEN, NONCE_SIZE, nullptr) != 1)
-            break;
-
-        if (EVP_EncryptInit_ex(
-                ctx,
-                nullptr,
-                nullptr,
-                reinterpret_cast<const unsigned char *>(key.constData()),
-                reinterpret_cast<const unsigned char *>(nonce.constData())) != 1)
-            break;
-
-        if (!aad.isEmpty()
-            && EVP_EncryptUpdate(
-                   ctx,
-                   nullptr,
-                   &length,
-                   reinterpret_cast<const unsigned char *>(aad.constData()),
-                   aad.size()) != 1)
-            break;
-
-        if (!plaintext.isEmpty()
-            && EVP_EncryptUpdate(
-                   ctx,
-                   reinterpret_cast<unsigned char *>(ciphertext.data()),
-                   &length,
-                   reinterpret_cast<const unsigned char *>(plaintext.constData()),
-                   plaintext.size()) != 1)
-            break;
-
-        if (EVP_EncryptFinal_ex(ctx, finalBlock, &length) != 1)
-            break;
-
-        if (EVP_CIPHER_CTX_ctrl(
-                ctx, EVP_CTRL_GCM_GET_TAG, TAG_SIZE, tag.data()) != 1)
-            break;
-
-        ok = true;
-    } while (false);
-
-    EVP_CIPHER_CTX_free(ctx);
-    return ok;
 }
 
-// tag передаётся по значению, потому что OpenSSL требует изменяемый буфер.
-bool aesGcmDecrypt(
-    const QByteArray &key,
-    const QByteArray &nonce,
-    const QByteArray &aad,
-    const QByteArray &ciphertext,
-    QByteArray tag,
-    QByteArray &plaintext)
+bool makeDirectory(const QString &path)
 {
-    EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
-
-    if (!ctx)
+    if (!QDir().mkpath(path))
         return false;
-
-    plaintext.resize(ciphertext.size());
-
-    bool ok = false;
-    int length = 0;
-    unsigned char finalBlock[16];
-
-    do
-    {
-        if (EVP_DecryptInit_ex(
-                ctx, EVP_aes_256_gcm(), nullptr, nullptr, nullptr) != 1)
-            break;
-
-        if (EVP_CIPHER_CTX_ctrl(
-                ctx, EVP_CTRL_GCM_SET_IVLEN, NONCE_SIZE, nullptr) != 1)
-            break;
-
-        if (EVP_DecryptInit_ex(
-                ctx,
-                nullptr,
-                nullptr,
-                reinterpret_cast<const unsigned char *>(key.constData()),
-                reinterpret_cast<const unsigned char *>(nonce.constData())) != 1)
-            break;
-
-        if (!aad.isEmpty()
-            && EVP_DecryptUpdate(
-                   ctx,
-                   nullptr,
-                   &length,
-                   reinterpret_cast<const unsigned char *>(aad.constData()),
-                   aad.size()) != 1)
-            break;
-
-        if (!ciphertext.isEmpty()
-            && EVP_DecryptUpdate(
-                   ctx,
-                   reinterpret_cast<unsigned char *>(plaintext.data()),
-                   &length,
-                   reinterpret_cast<const unsigned char *>(ciphertext.constData()),
-                   ciphertext.size()) != 1)
-            break;
-
-        if (EVP_CIPHER_CTX_ctrl(
-                ctx, EVP_CTRL_GCM_SET_TAG, TAG_SIZE, tag.data()) != 1)
-            break;
-
-        // Ошибка здесь означает, что тег не совпал: данные изменены.
-        if (EVP_DecryptFinal_ex(ctx, finalBlock, &length) != 1)
-            break;
-
-        ok = true;
-    } while (false);
-
-    EVP_CIPHER_CTX_free(ctx);
-
-    if (!ok)
-        plaintext.clear();
-
-    return ok;
+#ifndef Q_OS_WIN
+    QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+#endif
+    return true;
 }
+
 
 bool readSmallFile(const QString &path, QByteArray &data, QString &errorMessage)
 {
@@ -346,10 +111,14 @@ bool readSmallFile(const QString &path, QByteArray &data, QString &errorMessage)
 
 QString SecureConfig::centralConfigPath()
 {
-    const QString appData = qEnvironmentVariable("APPDATA").trimmed();
-    return appData.isEmpty()
-               ? QString()
-               : QDir(appData).filePath(QStringLiteral("ServerGuard/Central/central_config.dat"));
+    const QString directory = AppPaths::configDirectory();
+    return directory.isEmpty() ? QString() : QDir(directory).filePath(QStringLiteral("central_config.dat"));
+}
+
+
+bool SecureConfig::isProtectedData(const QByteArray &data)
+{
+    return data.startsWith(FORMAT_PREFIX);
 }
 
 
@@ -419,7 +188,7 @@ SecureConfig::LoadState SecureConfig::loadCentral(CentralConfig &config, QString
 
     if (path.isEmpty())
     {
-        errorMessage = QObject::tr("Windows APPDATA directory could not be determined.");
+        errorMessage = QObject::tr("The folder for the settings of the program could not be determined.");
         return LoadState::Invalid;
     }
 
@@ -434,7 +203,7 @@ SecureConfig::LoadState SecureConfig::loadCentral(CentralConfig &config, QString
     if (!readSmallFile(path, data, errorMessage))
         return LoadState::Invalid;
 
-    const bool isProtected = data.startsWith(magicBytes());
+    const bool isProtected = isProtectedData(data);
 
     if (isProtected && !loadDecrypted(path, data, errorMessage))
         return LoadState::Invalid;
@@ -452,7 +221,7 @@ bool SecureConfig::saveCentral(const CentralConfig &config, QString &errorMessag
 
     if (path.isEmpty())
     {
-        errorMessage = QObject::tr("Windows APPDATA directory could not be determined.");
+        errorMessage = QObject::tr("The folder for the settings of the program could not be determined.");
         return false;
     }
 
@@ -481,32 +250,41 @@ bool SecureConfig::saveEncrypted(
 {
     QByteArray key(KEY_SIZE, '\0');
 
-    if (!randomBytes(key))
+    if (!AesGcm::randomBytes(key))
     {
         errorMessage = QObject::tr("Could not generate an encryption key.");
         return false;
     }
 
+    const KeyProtector::Kind kind = KeyProtector::platformDefault();
     QByteArray wrappedKey;
 
-    if (!protectWithDpapi(key, wrappedKey, errorMessage))
+    if (!KeyProtector::wrap(kind, key, wrappedKey, errorMessage))
     {
-        wipe(key);
+        AesGcm::wipe(key);
+        return false;
+    }
+
+    if (wrappedKey.isEmpty() || wrappedKey.size() > static_cast<qsizetype>(MAX_WRAPPED_KEY_SIZE))
+    {
+        AesGcm::wipe(key);
+        errorMessage = QObject::tr("The protected key has an invalid size.");
         return false;
     }
 
     QByteArray nonce(NONCE_SIZE, '\0');
 
-    if (!randomBytes(nonce))
+    if (!AesGcm::randomBytes(nonce))
     {
-        wipe(key);
+        AesGcm::wipe(key);
         errorMessage = QObject::tr("Could not generate a nonce.");
         return false;
     }
 
     // Заголовок вместе с nonce идёт в AAD: он защищён тегом GCM.
     const QByteArray header =
-        magicBytes()
+        MAGIC_V2
+        + QByteArray(1, static_cast<char>(kind))
         + encodeUInt32(static_cast<quint32>(wrappedKey.size()))
         + wrappedKey
         + nonce;
@@ -514,7 +292,7 @@ bool SecureConfig::saveEncrypted(
     QByteArray ciphertext;
     QByteArray tag;
 
-    const bool encrypted = aesGcmEncrypt(
+    const bool encrypted = AesGcm::encrypt(
         key,
         nonce,
         header,
@@ -522,7 +300,7 @@ bool SecureConfig::saveEncrypted(
         ciphertext,
         tag);
 
-    wipe(key);
+    AesGcm::wipe(key);
 
     if (!encrypted)
     {
@@ -532,7 +310,7 @@ bool SecureConfig::saveEncrypted(
 
     const QByteArray fileData = header + tag + ciphertext;
 
-    if (!QDir().mkpath(QFileInfo(path).absolutePath()))
+    if (!makeDirectory(QFileInfo(path).absolutePath()))
     {
         errorMessage = QObject::tr("Could not create the configuration directory.");
         return false;
@@ -545,6 +323,9 @@ bool SecureConfig::saveEncrypted(
         errorMessage = QObject::tr("Could not create the configuration file:\n") + file.errorString();
         return false;
     }
+
+    // До записи: временный файл не должен быть виден другим даже на миг.
+    restrictToOwner(file);
 
     if (file.write(fileData) != fileData.size())
     {
@@ -559,6 +340,8 @@ bool SecureConfig::saveEncrypted(
         return false;
     }
 
+    QFile saved(path);
+    restrictToOwner(saved);
     return true;
 }
 
@@ -568,18 +351,32 @@ bool SecureConfig::loadDecrypted(
     QByteArray &plaintext,
     QString &errorMessage)
 {
+    // Nothing of an earlier value stays when the file cannot be read.
+    AesGcm::wipe(plaintext);
+    plaintext.clear();
+
     QByteArray fileData;
 
     if (!readSmallFile(path, fileData, errorMessage))
         return false;
 
-    if (!fileData.startsWith(magicBytes()))
+    if (!isProtectedData(fileData))
     {
         errorMessage = QObject::tr("The file is not protected by this program.");
         return false;
     }
 
-    const qsizetype headerFixedSize = MAGIC_SIZE + 4;
+    const bool version1 = fileData.startsWith(MAGIC_V1);
+
+    if (!version1 && !fileData.startsWith(MAGIC_V2))
+    {
+        errorMessage = QObject::tr("The file was saved by a newer version of the program. Update the program.");
+        return false;
+    }
+
+    // Версия 1: ключ всегда под DPAPI, байта способа защиты нет.
+    const qsizetype kindSize = version1 ? 0 : 1;
+    const qsizetype headerFixedSize = MAGIC_SIZE + kindSize + 4;
 
     if (fileData.size() < headerFixedSize)
     {
@@ -587,7 +384,16 @@ bool SecureConfig::loadDecrypted(
         return false;
     }
 
-    const quint32 wrappedKeySize = decodeUInt32(fileData, MAGIC_SIZE);
+    const quint8 kindByte = version1 ? static_cast<quint8>(KeyProtector::Kind::Dpapi)
+                                     : static_cast<quint8>(fileData[MAGIC_SIZE]);
+
+    if (!KeyProtector::isKnown(kindByte))
+    {
+        errorMessage = QObject::tr("The file is protected in a way this version of the program does not know. Update the program.");
+        return false;
+    }
+
+    const quint32 wrappedKeySize = decodeUInt32(fileData, MAGIC_SIZE + kindSize);
 
     if (wrappedKeySize == 0 || wrappedKeySize > MAX_WRAPPED_KEY_SIZE)
     {
@@ -619,17 +425,17 @@ bool SecureConfig::loadDecrypted(
 
     QByteArray key;
 
-    if (!unprotectWithDpapi(wrappedKey, key, errorMessage))
+    if (!KeyProtector::unwrap(static_cast<KeyProtector::Kind>(kindByte), wrappedKey, key, errorMessage))
         return false;
 
     if (key.size() != KEY_SIZE)
     {
-        wipe(key);
+        AesGcm::wipe(key);
         errorMessage = QObject::tr("The unwrapped key has an invalid size.");
         return false;
     }
 
-    const bool decrypted = aesGcmDecrypt(
+    const bool decrypted = AesGcm::decrypt(
         key,
         nonce,
         aad,
@@ -637,12 +443,11 @@ bool SecureConfig::loadDecrypted(
         tag,
         plaintext);
 
-    wipe(key);
+    AesGcm::wipe(key);
 
     if (!decrypted)
     {
-        errorMessage = QObject::tr("The configuration could not be decrypted. It was modified or belongs to another Windows "
-                                   "user.");
+        errorMessage = QObject::tr("The configuration could not be decrypted. It was modified or belongs to another user.");
         return false;
     }
 

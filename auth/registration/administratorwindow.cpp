@@ -876,7 +876,7 @@ bool AdministratorWindow::downloadCentralConfig(
         return false;
     }
 
-    // The file is written only in encrypted form (AES-256-GCM, key wrapped by DPAPI).
+    // The file is written only in encrypted form (AES-256-GCM, key wrapped by KeyProtector).
     QString saveError;
 
     if (!SecureConfig::saveCentral(config, saveError))

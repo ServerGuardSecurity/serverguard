@@ -1,7 +1,7 @@
 
 cmake_minimum_required(VERSION 3.21)
 
-project(Server VERSION 1.7.3 LANGUAGES CXX)
+project(Server VERSION 1.8.0 LANGUAGES CXX)
 
 # ==================================================
 # GENERAL SETTINGS
@@ -19,35 +19,46 @@ set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
 
 # ==================================================
-# VCPKG
+# VCPKG (Windows)
 # ==================================================
 
-set(VCPKG_ROOT
-    "${CMAKE_CURRENT_SOURCE_DIR}/vcpkg"
-    CACHE PATH "vcpkg clone with the installed packages (see README)"
-)
+# Windows: libssh and OpenSSL come from vcpkg (see README).
+# Linux: from the system (libssh-dev, libssl-dev) or from CMAKE_PREFIX_PATH.
 
-set(VCPKG_INSTALLED_DIR
-    "${VCPKG_ROOT}/installed/x64-mingw-dynamic"
-)
+set(SERVERGUARD_EXTRA_INCLUDE_DIRS)
 
-if(NOT IS_DIRECTORY "${VCPKG_INSTALLED_DIR}")
+if(WIN32)
 
-    message(FATAL_ERROR
-        "vcpkg directory not found: ${VCPKG_INSTALLED_DIR}"
+    set(VCPKG_ROOT
+        "${CMAKE_CURRENT_SOURCE_DIR}/vcpkg"
+        CACHE PATH "vcpkg clone with the installed packages (see README)"
     )
 
-endif()
-
-set(VCPKG_BIN_DIR
-    "${VCPKG_INSTALLED_DIR}/bin"
-)
-
-if(NOT IS_DIRECTORY "${VCPKG_BIN_DIR}")
-
-    message(FATAL_ERROR
-        "vcpkg bin directory not found: ${VCPKG_BIN_DIR}"
+    set(VCPKG_INSTALLED_DIR
+        "${VCPKG_ROOT}/installed/x64-mingw-dynamic"
     )
+
+    if(NOT IS_DIRECTORY "${VCPKG_INSTALLED_DIR}")
+
+        message(FATAL_ERROR
+            "vcpkg directory not found: ${VCPKG_INSTALLED_DIR}"
+        )
+
+    endif()
+
+    set(VCPKG_BIN_DIR
+        "${VCPKG_INSTALLED_DIR}/bin"
+    )
+
+    if(NOT IS_DIRECTORY "${VCPKG_BIN_DIR}")
+
+        message(FATAL_ERROR
+            "vcpkg bin directory not found: ${VCPKG_BIN_DIR}"
+        )
+
+    endif()
+
+    list(APPEND SERVERGUARD_EXTRA_INCLUDE_DIRS "${VCPKG_INSTALLED_DIR}/include")
 
 endif()
 
@@ -69,33 +80,82 @@ qt_standard_project_setup()
 # OPENSSL
 # ==================================================
 
-set(OPENSSL_ROOT_DIR
-    "${VCPKG_INSTALLED_DIR}"
-)
+if(WIN32)
 
-set(OPENSSL_INCLUDE_DIR
-    "${VCPKG_INSTALLED_DIR}/include"
-)
+    set(OPENSSL_ROOT_DIR
+        "${VCPKG_INSTALLED_DIR}"
+    )
 
-set(OPENSSL_CRYPTO_LIBRARY
-    "${VCPKG_INSTALLED_DIR}/lib/libcrypto.dll.a"
-)
+    set(OPENSSL_INCLUDE_DIR
+        "${VCPKG_INSTALLED_DIR}/include"
+    )
 
-set(OPENSSL_SSL_LIBRARY
-    "${VCPKG_INSTALLED_DIR}/lib/libssl.dll.a"
-)
+    set(OPENSSL_CRYPTO_LIBRARY
+        "${VCPKG_INSTALLED_DIR}/lib/libcrypto.dll.a"
+    )
 
-find_package(OpenSSL REQUIRED)
+    set(OPENSSL_SSL_LIBRARY
+        "${VCPKG_INSTALLED_DIR}/lib/libssl.dll.a"
+    )
+
+endif()
+
+find_package(OpenSSL 3.0 REQUIRED)
 
 # ==================================================
 # LIBSSH
 # ==================================================
 
-set(libssh_DIR
-    "${VCPKG_INSTALLED_DIR}/share/libssh"
-)
+if(WIN32)
 
-find_package(libssh CONFIG REQUIRED)
+    set(libssh_DIR
+        "${VCPKG_INSTALLED_DIR}/share/libssh"
+    )
+
+    find_package(libssh CONFIG REQUIRED)
+
+else()
+
+    # Not every distribution ships the CMake files of libssh; pkg-config is
+    # always there with libssh-dev.
+    find_package(libssh CONFIG QUIET)
+
+    if(NOT TARGET ssh)
+        find_package(PkgConfig REQUIRED)
+        pkg_check_modules(LIBSSH REQUIRED IMPORTED_TARGET GLOBAL libssh>=0.10)
+        add_library(ssh ALIAS PkgConfig::LIBSSH)
+    endif()
+
+endif()
+
+# ==================================================
+# PLATFORM
+# ==================================================
+
+# Parts that differ by system: security keys (FIDO2) and protection of the
+# keys of encrypted files, see docs/CROSS_PLATFORM_PLAN.md.
+if(WIN32)
+    set(SERVERGUARD_PLATFORM_SOURCES
+        common/keyprotector_windows.cpp
+        common/securitykeydevice.cpp
+    )
+    set(SERVERGUARD_PLATFORM_LIBS Crypt32)
+else()
+    # The keyring of the user (Secret Service). QtKeychain has to be built
+    # against the same Qt as the program, see README.md.
+    find_package(Qt6Keychain CONFIG REQUIRED)
+    set(SERVERGUARD_PLATFORM_SOURCES
+        common/keyprotector_unix.cpp
+        common/securitykeydevice_unsupported.cpp
+    )
+    set(SERVERGUARD_PLATFORM_LIBS Qt6Keychain::Qt6Keychain)
+endif()
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    set(SERVERGUARD_WARNINGS -Wall -Wextra)
+else()
+    set(SERVERGUARD_WARNINGS)
+endif()
 
 # ==================================================
 # APPLICATION SOURCES
@@ -201,10 +261,19 @@ qt_add_executable(Server WIN32
     super_admin/updates/updatesdialog.cpp
     super_admin/updates/updatesdialog.h
 
+    # Settings
+    super_admin/settings/emailsettingsview.cpp
+    super_admin/settings/emailsettingsview.h
+
     # --------------------------------------------------
     # Viewer
     # --------------------------------------------------
 
+    viewer/infrastructureview.cpp
+    viewer/infrastructureview.h
+    viewer/responsibleview.cpp
+    viewer/responsibleview.h
+    viewer/viewerformat.h
     viewer/viewerwindow.cpp
     viewer/viewerwindow.h
 
@@ -253,18 +322,26 @@ qt_add_executable(Server WIN32
 
     common/apiclient.cpp
     common/apiclient.h
+    common/apppaths.h
     common/authsession.cpp
     common/authsession.h
+    common/centralbuild.h
     common/certificatepinning.h
     common/connectionstate.h
     common/consolewindow.cpp
     common/consolewindow.h
     common/installerpath.h
+    common/aesgcm.cpp
+    common/aesgcm.h
+    common/keyprotector.cpp
+    common/keyprotector.h
+    common/masterkeyprotector.cpp
+    common/masterkeyprotector.h
     common/secureconfig.cpp
     common/secureconfig.h
     common/securitykey.cpp
     common/securitykey.h
-    common/securitykeydevice.cpp
+    ${SERVERGUARD_PLATFORM_SOURCES}
     common/serverdata.h
     common/sessionsview.cpp
     common/sessionsview.h
@@ -312,7 +389,7 @@ target_include_directories(Server PRIVATE
 
     "${CMAKE_CURRENT_SOURCE_DIR}"
 
-    "${VCPKG_INSTALLED_DIR}/include"
+    ${SERVERGUARD_EXTRA_INCLUDE_DIRS}
 )
 
 # ==================================================
@@ -331,7 +408,7 @@ target_link_libraries(Server PRIVATE
     OpenSSL::SSL
     OpenSSL::Crypto
 
-    Crypt32
+    ${SERVERGUARD_PLATFORM_LIBS}
 
 )
 
@@ -345,13 +422,12 @@ target_compile_definitions(Server PRIVATE
     SERVERGUARD_RELEASES="${SERVERGUARD_RELEASES}"
 )
 
-if(MINGW)
+target_compile_options(Server PRIVATE ${SERVERGUARD_WARNINGS})
 
-    target_compile_options(Server PRIVATE
-        -Wall
-        -Wextra
-    )
-
+# Installed on Linux, the program finds the Qt libraries that
+# qt_generate_deploy_app_script puts next to it (bin/../lib).
+if(UNIX AND NOT APPLE)
+    set_target_properties(Server PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
 endif()
 
 # ==================================================
@@ -364,15 +440,26 @@ if(SERVERGUARD_TESTS)
 
     # The same program with another main() and without a real security key.
     get_target_property(SERVERGUARD_TEST_SOURCES Server SOURCES)
-    list(FILTER SERVERGUARD_TEST_SOURCES EXCLUDE REGEX "(^|/)(main|securitykeydevice)\\.cpp$")
+    list(FILTER SERVERGUARD_TEST_SOURCES EXCLUDE REGEX "(^|/)(main|securitykeydevice|securitykeydevice_unsupported)\\.cpp$")
 
     qt_add_executable(operations_test tests/operations_test.cpp ${SERVERGUARD_TEST_SOURCES})
     target_include_directories(operations_test PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}" "${VCPKG_INSTALLED_DIR}/include")
+        "${CMAKE_CURRENT_SOURCE_DIR}" ${SERVERGUARD_EXTRA_INCLUDE_DIRS})
     target_link_libraries(operations_test PRIVATE
-        Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network ssh OpenSSL::SSL OpenSSL::Crypto Crypt32)
+        Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network ssh OpenSSL::SSL OpenSSL::Crypto ${SERVERGUARD_PLATFORM_LIBS})
     target_compile_definitions(operations_test PRIVATE SERVERGUARD_VERSION="${PROJECT_VERSION}"
-        SERVERGUARD_RELEASES="${SERVERGUARD_RELEASES}")
+        SERVERGUARD_RELEASES="${SERVERGUARD_RELEASES}" SERVERGUARD_TEST_PROTECTOR)
+
+    # Encrypted files of the tests: KeyProtector of the system, or Kind::Test
+    # where the system has none yet (see keyprotector.h).
+    set(SERVERGUARD_SECURECONFIG_SOURCES
+        common/aesgcm.cpp common/aesgcm.h
+        common/apppaths.h
+        common/keyprotector.cpp common/keyprotector.h
+        common/masterkeyprotector.cpp common/masterkeyprotector.h
+        common/secureconfig.cpp common/secureconfig.h)
+    list(FILTER SERVERGUARD_PLATFORM_SOURCES INCLUDE REGEX "keyprotector_")
+    list(APPEND SERVERGUARD_SECURECONFIG_SOURCES ${SERVERGUARD_PLATFORM_SOURCES})
 
     # The SSH key of this computer; runs on its own (ctest, or sshidentity_test.exe).
     find_package(Qt6 6.12 REQUIRED COMPONENTS Test)
@@ -380,19 +467,32 @@ if(SERVERGUARD_TESTS)
         tests/sshidentity_test.cpp
         common/sshaccess.cpp common/sshaccess.h
         common/sshidentity.cpp common/sshidentity.h
-        common/secureconfig.cpp common/secureconfig.h)
-    set_target_properties(sshidentity_test PROPERTIES WIN32_EXECUTABLE OFF)
-    target_include_directories(sshidentity_test PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}" "${VCPKG_INSTALLED_DIR}/include")
-    target_link_libraries(sshidentity_test PRIVATE
-        Qt6::Core Qt6::Gui Qt6::Network Qt6::Test ssh OpenSSL::Crypto Crypt32)
-    if(MINGW)
-        target_compile_options(sshidentity_test PRIVATE -Wall -Wextra)
-    endif()
+        ${SERVERGUARD_SECURECONFIG_SOURCES})
+
+    # Format of the encrypted files, KeyProtector, the master key of the keyring
+    # (with a store in memory) and the folder of the settings.
+    qt_add_executable(secureconfig_test
+        tests/secureconfig_test.cpp
+        ${SERVERGUARD_SECURECONFIG_SOURCES})
+
     enable_testing()
-    add_test(NAME sshidentity COMMAND sshidentity_test)
-    set_tests_properties(sshidentity PROPERTIES ENVIRONMENT
-        "PATH=${VCPKG_BIN_DIR}\\;${Qt6_DIR}/../../../bin\\;$ENV{PATH}")
+
+    foreach(QT_TEST IN ITEMS sshidentity secureconfig)
+        set_target_properties(${QT_TEST}_test PROPERTIES WIN32_EXECUTABLE OFF)
+        target_include_directories(${QT_TEST}_test PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}" ${SERVERGUARD_EXTRA_INCLUDE_DIRS})
+        target_link_libraries(${QT_TEST}_test PRIVATE
+            Qt6::Core Qt6::Gui Qt6::Network Qt6::Test ssh OpenSSL::Crypto ${SERVERGUARD_PLATFORM_LIBS})
+        target_compile_definitions(${QT_TEST}_test PRIVATE SERVERGUARD_TEST_PROTECTOR)
+        target_compile_options(${QT_TEST}_test PRIVATE ${SERVERGUARD_WARNINGS})
+        add_test(NAME ${QT_TEST} COMMAND ${QT_TEST}_test)
+        if(WIN32)
+            set_tests_properties(${QT_TEST} PROPERTIES ENVIRONMENT
+                "PATH=${VCPKG_BIN_DIR}\\;${Qt6_DIR}/../../../bin\\;$ENV{PATH}")
+        else()
+            set_tests_properties(${QT_TEST} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        endif()
+    endforeach()
 
 endif()
 
@@ -445,8 +545,10 @@ if(SERVERGUARD_QT_TRANSLATIONS)
 endif()
 
 # ==================================================
-# VCPKG RUNTIME DLLS
+# VCPKG RUNTIME DLLS (Windows)
 # ==================================================
+
+if(WIN32)
 
 file(GLOB SERVERGUARD_VCPKG_RUNTIME_DLLS
     CONFIGURE_DEPENDS
@@ -534,6 +636,8 @@ add_custom_command(TARGET Server POST_BUILD
 
 )
 
+endif() # WIN32
+
 if(MINGW)
 
     add_custom_command(TARGET Server POST_BUILD
@@ -575,7 +679,7 @@ add_custom_target(installer_files ALL
         "${SERVERGUARD_INSTALLER_SOURCE}"
         "$<TARGET_FILE_DIR:Server>/installer"
 
-    COMMENT "Copying installer files next to Server.exe..."
+    COMMENT "Copying installer files next to the program..."
 
     VERBATIM
 
@@ -618,13 +722,17 @@ install(DIRECTORY
 # INSTALL VCPKG DLLS
 # ==================================================
 
-install(
+if(WIN32)
 
-    FILES ${SERVERGUARD_VCPKG_RUNTIME_DLLS}
+    install(
 
-    DESTINATION "${CMAKE_INSTALL_BINDIR}"
+        FILES ${SERVERGUARD_VCPKG_RUNTIME_DLLS}
 
-)
+        DESTINATION "${CMAKE_INSTALL_BINDIR}"
+
+    )
+
+endif()
 
 # ==================================================
 # QT DEPLOYMENT
@@ -673,12 +781,13 @@ message(STATUS "Version: ${PROJECT_VERSION}")
 message(STATUS "C++: ${CMAKE_CXX_STANDARD}")
 message(STATUS "Qt: ${Qt6_VERSION}")
 
-message(STATUS "vcpkg: ${VCPKG_INSTALLED_DIR}")
-message(STATUS "vcpkg DLL: ${VCPKG_BIN_DIR}")
+if(WIN32)
+    message(STATUS "vcpkg: ${VCPKG_INSTALLED_DIR}")
+    message(STATUS "vcpkg DLL: ${VCPKG_BIN_DIR}")
+    message(STATUS "vcpkg runtime DLL count: ${SERVERGUARD_VCPKG_RUNTIME_DLLS}")
+endif()
 
-message(STATUS "vcpkg runtime DLL count: ${SERVERGUARD_VCPKG_RUNTIME_DLLS}")
-
-message(STATUS "Executable: Server.exe")
+message(STATUS "Executable: Server${CMAKE_EXECUTABLE_SUFFIX}")
 message(STATUS "Install directory: ${CMAKE_INSTALL_BINDIR}")
 
 message(STATUS "======================================")

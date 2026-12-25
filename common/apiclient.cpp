@@ -78,7 +78,7 @@ void ApiClient::send(const Request& request)
 
     QNetworkRequest networkRequest(url);
     networkRequest.setRawHeader("Accept", "application/json");
-    networkRequest.setTransferTimeout(15000);
+    networkRequest.setTransferTimeout(timeout_);
     networkRequest.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
 
     if (request.auth == Auth::Session)

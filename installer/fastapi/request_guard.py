@@ -3,11 +3,13 @@
 
 * ``Idempotency-Key``: a request with the same key is carried out only once.
   The answer itself is not stored, because it may contain one-time secrets.
+* A Viewer only looks: of the changing requests, only those about their own
+  sign-in and messages are accepted. A new route is refused until listed.
 * The actions in operation_policy.py need a recently entered password
   (POST /api/v1/auth/confirm) and a key. Signing in does not count, and there is
   no exception for old clients: anybody can pretend to be one.
 
-Agents and the authentication routes have their own protection.
+Agents and the authentication routes have their own protection from the last two.
 """
 
 from __future__ import annotations
@@ -28,6 +30,22 @@ logger = logging.getLogger("serverguard.guard")
 
 KEY_PATTERN = re.compile(r"[A-Za-z0-9_-]{16,128}")
 UNGUARDED = ("/api/v1/agents/", "/api/v1/auth/")
+SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
+# The changing requests a Viewer may send. Acknowledging a critical message is
+# deliberately not here: it is an action of whoever handles the alarm.
+VIEWER_ALLOWED = re.compile(
+    r"/api/v1/(agents|auth)/.*"  # agents have their own tokens; auth is about the caller alone
+    r"|/api/v1/notifications/(push|push/confirm|preferences)"
+    r"|/api/v1/(admin/)?notifications/(read-all|[^/]+/read)"
+)
+# A viewer role that has expired still allows nothing: it must not open the way.
+READ_ONLY_USER = """SELECT NOT u.is_super_admin
+        AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
+                    WHERE ur.user_id=u.id AND LOWER(r.code)='viewer')
+        AND NOT EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
+                        WHERE ur.user_id=u.id AND LOWER(r.code)<>'viewer'
+                          AND (ur.expires_at IS NULL OR ur.expires_at > NOW()))
+    FROM users u WHERE u.id=%s"""
 
 
 def is_critical(method: str, path: str) -> bool:
@@ -46,6 +64,22 @@ def clean_up(cur) -> None:
 def register_request_guard(
     app: FastAPI, *, get_database_connection: Callable[[], Any], verify_token: Callable[[str | None], Any]
 ) -> None:
+    def refuse_viewer(authorization: str | None):
+        """The refusal for a Viewer, or None for everybody else."""
+        payload = verify_token(authorization)
+        if payload is None:
+            return None  # the route answers 401
+        try:
+            with get_database_connection() as conn, conn.cursor() as cur:
+                cur.execute(READ_ONLY_USER, (int(payload["sub"]),))
+                row = cur.fetchone()
+        except (psycopg.Error, RuntimeError, OSError):
+            logger.exception("The role could not be checked")
+            return _refuse(503, "unavailable", "The service is temporarily unavailable.")
+        if row and row[0]:
+            return _refuse(403, "not_permitted", "Your role does not permit this action.")
+        return None
+
     def check(method: str, path: str, key: str | None, authorization: str | None):
         """Return (refusal or None, user id if the key was taken)."""
         payload = verify_token(authorization)
@@ -92,8 +126,12 @@ def register_request_guard(
     async def guard(request: Request, call_next):
         path = request.url.path
         key = request.headers.get("idempotency-key")
+        if request.method not in SAFE_METHODS and not VIEWER_ALLOWED.fullmatch(path):
+            refusal = await run_in_threadpool(refuse_viewer, request.headers.get("authorization"))
+            if refusal is not None:
+                return refusal
         if (
-            request.method in ("GET", "HEAD", "OPTIONS")
+            request.method in SAFE_METHODS
             or path.startswith(UNGUARDED)
             or (key is None and not is_critical(request.method, path))
         ):

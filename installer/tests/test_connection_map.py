@@ -224,5 +224,33 @@ class SweepTest(unittest.TestCase):
         self.assertEqual(self.watched(), {3: ["p4"]})
 
 
+@unittest.skipUnless(cm, "fastapi and psycopg are not installed")
+class IntermediaryTest(unittest.TestCase):
+    """What a controller says never counts as the server's own answer."""
+
+    def describe(self, ok, **controller):
+        first = node(1, checks={"p2": {"ok": ok, "ever": True}}, **controller)
+        silent = node(2, offline=True)
+        store([first, silent], {1: cm.CENTRAL, 2: 1})
+        entries = cm.describe_map([first, silent], cm.MapSettings(central_limit=1), lambda _: True)
+        return {entry["id"]: entry for entry in entries}["p2"]
+
+    def test_silent_server_stays_offline_although_the_controller_sees_it(self):
+        entry = self.describe(ok=True)
+        self.assertEqual(entry["status"], "offline")
+        self.assertEqual(entry["link"], {"state": "lost", "reason": "agent_silent_ping_ok"})
+        self.assertEqual(entry["relayed"], {"by": "s1", "reachable": True})
+
+    def test_word_of_a_lost_controller_is_not_shown(self):
+        self.assertIsNone(self.describe(ok=True, offline=True)["relayed"])
+
+    def test_only_the_heartbeat_restores_a_server(self):
+        cursor = mock.Mock()
+        silent = node(2, offline=True, connection={"lost_at": 10.0})
+        cm.ConnectionMap._update_presence(cursor, silent, 100.0, [])
+        self.assertIn("lost_at", silent.connection)
+        cursor.execute.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

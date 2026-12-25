@@ -1,4 +1,5 @@
 #include "installagent.h"
+#include "common/centralbuild.h"
 #include "common/sshaccess.h"
 
 #include "common/installerpath.h"
@@ -527,6 +528,7 @@ if python3 -B setup_https.py; then
 fi
 if grep -q "already up to date" "$stage/migration"; then
     echo @7@
+    rm -f "$live/build.txt"
     cp -R "$previous/." "$live/"
     systemctl restart serverguard-auth-api
 else
@@ -590,7 +592,7 @@ bool updateCentral(
         const QString path = iterator.next(), relative = root.relativeFilePath(path);
         const QStringList parts = relative.split('/');
 
-        if (parts.contains("__pycache__") || parts.contains(".venv"))
+        if (parts.contains("__pycache__") || parts.contains(".venv") || relative == "build.txt")
             continue;
 
         QString directory = "fastapi";
@@ -613,6 +615,8 @@ bool updateCentral(
 
         files.append({"fastapi/" + relative, file.readAll(), 0644});
     }
+
+    files.append({"fastapi/build.txt", centralBuild(root.path()).toLatin1() + '\n', 0644});
 
     SshClient ssh;
 

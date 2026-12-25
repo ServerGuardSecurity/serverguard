@@ -1,4 +1,8 @@
 #include "viewerwindow.h"
+#include "infrastructureview.h"
+#include "responsibleview.h"
+#include "viewerformat.h"
+#include "super_admin/map/connectionmapview.h"
 #include "common/i18n/language.h"
 #include "common/notifications/notificationcenter.h"
 #include "common/notifications/notificationsview.h"
@@ -15,7 +19,9 @@
 #include <QObject>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QTabWidget>
 #include <QTimer>
+#include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -28,27 +34,9 @@ constexpr int REFRESH_INTERVAL_MS = 30000;
 const QString SERVERS_API_PATH =
     QStringLiteral("/api/v1/viewer/servers");
 
-QString orDash(const QString &text)
-{
-    return text.isEmpty() ? QStringLiteral("-") : text;
-}
-
-QString formatLastSeen(const QJsonValue &value)
-{
-    const QString iso = value.toString();
-
-    if (iso.isEmpty())
-        return QStringLiteral("never");
-
-    const QDateTime dateTime =
-        QDateTime::fromString(iso, Qt::ISODate).toLocalTime();
-
-    return dateTime.isValid()
-               ? dateTime.toString(QStringLiteral("dd.MM.yyyy HH:mm:ss"))
-               : iso;
-}
-
 } // namespace
+
+using ViewerFormat::orDash;
 
 
 ViewerWindow::ViewerWindow(
@@ -72,7 +60,7 @@ ViewerWindow::ViewerWindow(
         m_refreshButton,
         &QPushButton::clicked,
         this,
-        &ViewerWindow::loadServers);
+        &ViewerWindow::refresh);
 
     loadServers();
     m_refreshTimer->start();
@@ -128,6 +116,7 @@ void ViewerWindow::openNotifications(const QString &id)
     {
         m_notificationsView = new NotificationsView(
             m_config.apiBaseUrl, m_config.trusted(), this);
+        m_notificationsView->hideConfirmation();
         m_notificationsView->setAttribute(Qt::WA_DeleteOnClose);
 
         connect(
@@ -162,7 +151,7 @@ void ViewerWindow::setupUi()
 
     QHBoxLayout *header = new QHBoxLayout();
 
-    QLabel *title = new QLabel(QObject::tr("Server status"), central);
+    QLabel *title = new QLabel(QObject::tr("Monitoring"), central);
     title->setObjectName(QStringLiteral("pageTitle"));
 
     m_refreshButton = new QPushButton(QObject::tr("Refresh"), central);
@@ -194,11 +183,31 @@ void ViewerWindow::setupUi()
     subtitle->setObjectName(QStringLiteral("subtitleLabel"));
     root->addWidget(subtitle);
 
-    m_summaryLabel = new QLabel(central);
-    m_summaryLabel->setObjectName(QStringLiteral("summaryLabel"));
-    root->addWidget(m_summaryLabel);
+    m_tabs = new QTabWidget(central);
+    m_tabs->addTab(createServersTab(), QObject::tr("Servers"));
+    createMapTab();
+    m_infrastructure = new InfrastructureView(m_api);
+    m_tabs->addTab(m_infrastructure, QObject::tr("Data centers"));
+    m_responsible = new ResponsibleView(m_api);
+    m_tabs->addTab(m_responsible, QObject::tr("Responsible"));
+    root->addWidget(m_tabs, 1);
 
-    QScrollArea *scroll = new QScrollArea(central);
+    m_refreshTimer = new QTimer(this);
+    m_refreshTimer->setInterval(REFRESH_INTERVAL_MS);
+    connect(m_refreshTimer, &QTimer::timeout, this, &ViewerWindow::loadServers);
+}
+
+
+QWidget *ViewerWindow::createServersTab()
+{
+    QWidget *page = new QWidget();
+    QVBoxLayout *layout = new QVBoxLayout(page);
+
+    m_summaryLabel = new QLabel(page);
+    m_summaryLabel->setObjectName(QStringLiteral("summaryLabel"));
+    layout->addWidget(m_summaryLabel);
+
+    QScrollArea *scroll = new QScrollArea(page);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
 
@@ -210,17 +219,49 @@ void ViewerWindow::setupUi()
     m_cardsLayout->setSpacing(12);
 
     scroll->setWidget(m_cardsContainer);
-    root->addWidget(scroll, 1);
+    layout->addWidget(scroll, 1);
 
-    m_statusLabel = new QLabel(central);
+    m_statusLabel = new QLabel(page);
     m_statusLabel->setObjectName(QStringLiteral("statusLabel"));
     m_statusLabel->setAlignment(Qt::AlignCenter);
     m_statusLabel->setWordWrap(true);
-    root->addWidget(m_statusLabel);
+    layout->addWidget(m_statusLabel);
 
-    m_refreshTimer = new QTimer(this);
-    m_refreshTimer->setInterval(REFRESH_INTERVAL_MS);
-    connect(m_refreshTimer, &QTimer::timeout, this, &ViewerWindow::loadServers);
+    return page;
+}
+
+
+// The same map as the administrators have. Central sends "can_manage": false to
+// a Viewer, so the map offers no settings.
+void ViewerWindow::createMapTab()
+{
+    m_map = new ConnectionMapView(
+        [this](const QString &method, const QString &path, const QJsonObject &payload,
+               const ConnectionMapView::Callback &callback)
+        {
+            m_api->request(method.toUtf8(), path,
+                           [callback](const ApiClient::Response &response)
+                           {
+                               callback({response.ok, response.statusCode, response.object, response.error});
+                           },
+                           payload);
+        },
+        QUrl(m_config.apiBaseUrl).host());
+    m_map->setEmptyText(QObject::tr("No servers are available for your account."));
+    m_tabs->addTab(m_map, QObject::tr("Connection map"));
+}
+
+
+void ViewerWindow::refresh()
+{
+    // A hidden tab reloads by itself when it is opened.
+    loadServers();
+    if (m_tabs->currentWidget() == m_map)
+        m_map->reload();
+    else if (m_tabs->currentWidget() == m_infrastructure)
+        m_infrastructure->reload();
+    else if (m_tabs->currentWidget() == m_responsible)
+        m_responsible->reload();
 }
 
 
@@ -411,7 +452,7 @@ QWidget *ViewerWindow::createServerCard(const QJsonObject &server)
         card);
 
     QLabel *badge = new QLabel(
-        working ? QStringLiteral("WORKING") : QObject::tr("NOT WORKING"),
+        working ? QObject::tr("WORKING") : QObject::tr("NOT WORKING"),
         card);
     badge->setAlignment(Qt::AlignCenter);
     badge->setStyleSheet(
@@ -422,7 +463,7 @@ QWidget *ViewerWindow::createServerCard(const QJsonObject &server)
 
     QLabel *seenLabel = new QLabel(
         QObject::tr("Last signal: %1").arg(
-            formatLastSeen(server.value(QStringLiteral("last_seen_at")))),
+            ViewerFormat::lastSeen(server.value(QStringLiteral("last_seen_at")))),
         card);
     seenLabel->setObjectName(QStringLiteral("cardMuted"));
     seenLabel->setWordWrap(true);

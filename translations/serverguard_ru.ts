@@ -766,6 +766,154 @@
             <source>Open ports</source>
             <translation>Открытые порты</translation>
         </message>
+        <message>
+            <source>Could not send the message.</source>
+            <translation>Не удалось отправить письмо.</translation>
+        </message>
+        <message>
+            <source>Enter a valid sender address.</source>
+            <translation>Укажите корректный адрес отправителя.</translation>
+        </message>
+        <message>
+            <source>Enter a valid SMTP host.</source>
+            <translation>Укажите корректный SMTP-хост.</translation>
+        </message>
+        <message>
+            <source>Enter a port from 1 to 65535.</source>
+            <translation>Укажите порт от 1 до 65535.</translation>
+        </message>
+        <message>
+            <source>Choose the encryption type.</source>
+            <translation>Выберите тип шифрования.</translation>
+        </message>
+        <message>
+            <source>Enter the SMTP login in Latin characters.</source>
+            <translation>Укажите логин SMTP латиницей.</translation>
+        </message>
+        <message>
+            <source>The application password may contain only Latin characters.</source>
+            <translation>Пароль приложения может содержать только латинские символы.</translation>
+        </message>
+        <message>
+            <source>The SMTP server rejected the login or application password.</source>
+            <translation>SMTP-сервер не принял логин или пароль приложения.</translation>
+        </message>
+        <message>
+            <source>The SMTP server rejected the sender address.</source>
+            <translation>SMTP-сервер отклонил адрес отправителя.</translation>
+        </message>
+        <message>
+            <source>The SMTP server rejected the recipient address.</source>
+            <translation>SMTP-сервер отклонил адрес получателя.</translation>
+        </message>
+        <message>
+            <source>The SMTP server rejected the message.</source>
+            <translation>SMTP-сервер отклонил письмо.</translation>
+        </message>
+        <message>
+            <source>The SMTP server does not support the selected encryption or sign-in.</source>
+            <translation>SMTP-сервер не поддерживает выбранное шифрование или способ входа.</translation>
+        </message>
+        <message>
+            <source>The SMTP server closed the connection. Check the encryption type and port.</source>
+            <translation>SMTP-сервер разорвал соединение. Проверьте тип шифрования и порт.</translation>
+        </message>
+        <message>
+            <source>The SMTP server refused the request.</source>
+            <translation>SMTP-сервер отклонил запрос.</translation>
+        </message>
+        <message>
+            <source>The certificate of the SMTP server is not trusted.</source>
+            <translation>Сертификат SMTP-сервера не является доверенным.</translation>
+        </message>
+        <message>
+            <source>The encrypted connection failed. Check the encryption type and port.</source>
+            <translation>Не удалось установить защищённое соединение. Проверьте тип шифрования и порт.</translation>
+        </message>
+        <message>
+            <source>The SMTP server name was not found.</source>
+            <translation>Имя SMTP-сервера не найдено.</translation>
+        </message>
+        <message>
+            <source>The SMTP server did not answer in time.</source>
+            <translation>SMTP-сервер не ответил вовремя.</translation>
+        </message>
+        <message>
+            <source>Could not connect to the SMTP server. Check the host and port.</source>
+            <translation>Не удалось подключиться к SMTP-серверу. Проверьте хост и порт.</translation>
+        </message>
+        <message>
+            <source>The company was not found.</source>
+            <translation>Компания не найдена.</translation>
+        </message>
+        <message>
+            <source>The saved password cannot be read. Enter it again and save.</source>
+            <translation>Сохранённый пароль не читается. Введите его заново и сохраните.</translation>
+        </message>
+        <message>
+            <source>Save the mail settings of the company first.</source>
+            <translation>Сначала сохраните настройки почты компании.</translation>
+        </message>
+        <message>
+            <source>Mail settings saved.</source>
+            <translation>Настройки почты сохранены.</translation>
+        </message>
+        <message>
+            <source>Connection successful: the server accepted the login and password.</source>
+            <translation>Подключение успешно: сервер принял логин и пароль.</translation>
+        </message>
+        <message>
+            <source>Test message sent.</source>
+            <translation>Тестовое письмо отправлено.</translation>
+        </message>
+        <message>
+            <source>Message sent.</source>
+            <translation>Письмо отправлено.</translation>
+        </message>
+        <message>
+            <source>Your account has no valid email address.</source>
+            <translation>В вашей учётной записи нет корректного адреса почты.</translation>
+        </message>
+        <message>
+            <source>Enter a subject of up to 200 characters on one line.</source>
+            <translation>Введите тему в одну строку, не длиннее 200 символов.</translation>
+        </message>
+        <message>
+            <source>Enter a message of up to 20000 characters.</source>
+            <translation>Введите текст не длиннее 20000 символов.</translation>
+        </message>
+        <message>
+            <source>The recipient was not found.</source>
+            <translation>Получатель не найден.</translation>
+        </message>
+        <message>
+            <source>Choose who receives the message.</source>
+            <translation>Выберите, кому отправить сообщение.</translation>
+        </message>
+        <message>
+            <source>The request is invalid.</source>
+            <translation>Некорректный запрос.</translation>
+        </message>
+        <message>
+            <source>Only a Super Administrator may use email.</source>
+            <translation>Работать с почтой может только главный администратор.</translation>
+        </message>
+        <message>
+            <source>The database is not updated to 1.8.0. Run migrate.py on Central.</source>
+            <translation>База данных не обновлена до 1.8.0. Запустите migrate.py на Central.</translation>
+        </message>
+        <message>
+            <source>Enter the application password.</source>
+            <translation>Введите пароль приложения.</translation>
+        </message>
+        <message>
+            <source>The server cannot reach Central</source>
+            <translation>Сервер не может связаться с Central</translation>
+        </message>
+        <message>
+            <source>Log of the time without Central</source>
+            <translation>Журнал потери связи с Central</translation>
+        </message>
     </context>
     <context>
         <name>ChangePasswordDialog</name>
@@ -2667,8 +2815,8 @@ More notifications: %1</source>
             <translation>Показывать в центре уведомлений</translation>
         </message>
         <message>
-            <source>Push: Windows pop-up messages while the program is running</source>
-            <translation>Push: всплывающие сообщения Windows, пока программа запущена</translation>
+            <source>Push: pop-up messages of the system while the program is running</source>
+            <translation>Push: всплывающие сообщения системы, пока программа запущена</translation>
         </message>
         <message>
             <source>Categories</source>
@@ -3081,10 +3229,6 @@ More notifications: %1</source>
             <translation>DPAPI не смог расшифровать ключ (ошибка %1). Возможно, файл принадлежит другому пользователю Windows.</translation>
         </message>
         <message>
-            <source>DPAPI is available only on Windows.</source>
-            <translation>DPAPI доступен только в Windows.</translation>
-        </message>
-        <message>
             <source>The configuration file could not be opened.</source>
             <translation>Не удалось открыть файл настроек.</translation>
         </message>
@@ -3109,8 +3253,8 @@ More notifications: %1</source>
             <translation>Отпечаток сертификата в настройках неверен.</translation>
         </message>
         <message>
-            <source>Windows APPDATA directory could not be determined.</source>
-            <translation>Не удалось определить папку APPDATA в Windows.</translation>
+            <source>The folder for the settings of the program could not be determined.</source>
+            <translation>Не удалось определить папку для настроек программы.</translation>
         </message>
         <message>
             <source>central_config.dat was not found.</source>
@@ -3167,8 +3311,8 @@ More notifications: %1</source>
             <translation>Расшифрованный ключ имеет неверный размер.</translation>
         </message>
         <message>
-            <source>The configuration could not be decrypted. It was modified or belongs to another Windows user.</source>
-            <translation>Не удалось расшифровать настройки. Они изменены или принадлежат другому пользователю Windows.</translation>
+            <source>The configuration could not be decrypted. It was modified or belongs to another user.</source>
+            <translation>Не удалось расшифровать настройки. Они изменены или принадлежат другому пользователю.</translation>
         </message>
         <message>
             <source>The action was cancelled or the time for the key ran out.</source>
@@ -3265,8 +3409,8 @@ If this is expected, delete the file: the server keys will be requested again.</
             <translation>Сервер не сообщил свой текущий ключ SSH.</translation>
         </message>
         <message>
-            <source>The APPDATA directory was not found: there is nowhere to keep the keys of SSH servers.</source>
-            <translation>Не найден каталог APPDATA: ключи SSH-серверов негде хранить.</translation>
+            <source>The folder for the settings of the program was not found: there is nowhere to keep the keys of SSH servers.</source>
+            <translation>Не найдена папка для настроек программы: ключи SSH-серверов негде хранить.</translation>
         </message>
         <message>
             <source>The SSH server did not present a key. The password was not sent.</source>
@@ -5771,10 +5915,6 @@ Remote: %2
             <translation>Временно заменён на</translation>
         </message>
         <message>
-            <source>Last agent signal</source>
-            <translation>Последний сигнал агента</translation>
-        </message>
-        <message>
             <source>Agent version</source>
             <translation>Версия агента</translation>
         </message>
@@ -6552,8 +6692,8 @@ Key number: %2</source>
             <translation>Выпусков ещё нет.</translation>
         </message>
         <message>
-            <source>Not signed in to GitHub. Run in PowerShell: gh auth login</source>
-            <translation>Нет входа в GitHub. Выполните в PowerShell: gh auth login</translation>
+            <source>Not signed in to GitHub. Run in a terminal: gh auth login</source>
+            <translation>Нет входа в GitHub. Выполните в терминале: gh auth login</translation>
         </message>
         <message>
             <source>Your GitHub account does not have access to the project repository.</source>
@@ -6816,10 +6956,6 @@ Agent uploaded, configured and started successfully.
             <translation>Уведомления</translation>
         </message>
         <message>
-            <source>Server status</source>
-            <translation>Состояние серверов</translation>
-        </message>
-        <message>
             <source>My sessions</source>
             <translation>Мои сеансы</translation>
         </message>
@@ -6872,12 +7008,12 @@ Agent uploaded, configured and started successfully.
 
 Add the SSH key of this computer on the server? Next time the program signs in with the key and does not ask for the password.
 
-The private key stays on this computer, encrypted for your Windows account. On the server it can only run commands: forwarding of ports and agents is switched off. You can remove it in Settings &gt; SSH key.</source>
+The private key stays on this computer, encrypted for your account on this computer. On the server it can only run commands: forwarding of ports and agents is switched off. You can remove it in Settings &gt; SSH key.</source>
             <translation>Вход на %1 выполнен по паролю.
 
 Добавить SSH-ключ этого компьютера на сервер? В следующий раз программа войдёт по ключу и не будет спрашивать пароль.
 
-Закрытый ключ остаётся на этом компьютере и зашифрован для вашей учётной записи Windows. На сервере с ним можно только выполнять команды: перенаправление портов и агента отключено. Удалить ключ можно в «Настройки &gt; SSH-ключ».</translation>
+Закрытый ключ остаётся на этом компьютере и зашифрован для вашей учётной записи на нём. На сервере с ним можно только выполнять команды: перенаправление портов и агента отключено. Удалить ключ можно в «Настройки &gt; SSH-ключ».</translation>
         </message>
         <message>
             <source>The user name %1 has unusual characters.</source>
@@ -7533,7 +7669,421 @@ The password of the user %2 on the server is needed, not the one of ServerGuard.
             <source> Many servers do not let root sign in with a password at all: use an SSH key or another user.</source>
             <translation> Многие серверы вообще не пускают root по паролю: используйте SSH-ключ или другого пользователя.</translation>
         </message>
-    </context>
+        <message>
+            <source>Connection map</source>
+            <translation>Карта соединений</translation>
+        </message>
+        <message>
+            <source>Working: %1 of %2</source>
+            <translation>Работает: %1 из %2</translation>
+        </message>
+        <message>
+            <source>Monitoring</source>
+            <translation>Мониторинг</translation>
+        </message>
+        <message>
+            <source>WORKING</source>
+            <translation>РАБОТАЕТ</translation>
+        </message>
+        <message>
+            <source>Responsible</source>
+            <translation>Ответственные</translation>
+        </message>
+        <message>
+            <source>Responsible for</source>
+            <translation>Отвечает за</translation>
+        </message>
+        <message>
+            <source>Whole infrastructure</source>
+            <translation>Вся инфраструктура</translation>
+        </message>
+        <message>
+            <source>Nobody is assigned to your servers.</source>
+            <translation>За вашими серверами никто не закреплён.</translation>
+        </message>
+        <message>
+            <source>Central does not support this list yet. Update Central.</source>
+            <translation>Central ещё не умеет отдавать этот список. Обновите Central.</translation>
+        </message>
+        <message>
+            <source>General</source>
+            <translation>Общие</translation>
+        </message>
+        <message>
+            <source>Company</source>
+            <translation>Компания</translation>
+        </message>
+        <message>
+            <source>Sender address</source>
+            <translation>Адрес отправителя</translation>
+        </message>
+        <message>
+            <source>SMTP host</source>
+            <translation>SMTP-хост</translation>
+        </message>
+        <message>
+            <source>Encryption</source>
+            <translation>Шифрование</translation>
+        </message>
+        <message>
+            <source>Application password</source>
+            <translation>Пароль приложения</translation>
+        </message>
+        <message>
+            <source>Check connection</source>
+            <translation>Проверить подключение</translation>
+        </message>
+        <message>
+            <source>Send test message</source>
+            <translation>Отправить тестовое письмо</translation>
+        </message>
+        <message>
+            <source>Send a message</source>
+            <translation>Отправить сообщение</translation>
+        </message>
+        <message>
+            <source>Subject</source>
+            <translation>Тема</translation>
+        </message>
+        <message>
+            <source>Text</source>
+            <translation>Текст</translation>
+        </message>
+        <message>
+            <source>Connecting…</source>
+            <translation>Подключение…</translation>
+        </message>
+        <message>
+            <source>Connection successful: the server accepted the login and password.</source>
+            <translation>Подключение успешно: сервер принял логин и пароль.</translation>
+        </message>
+        <message>
+            <source>Test message sent to %1.</source>
+            <translation>Тестовое письмо отправлено на %1.</translation>
+        </message>
+        <message>
+            <source>Send the message to %1?</source>
+            <translation>Отправить сообщение получателю %1?</translation>
+        </message>
+        <message>
+            <source>Message sent to %1.</source>
+            <translation>Письмо отправлено на %1.</translation>
+        </message>
+        <message>
+            <source>Saved. Leave empty to keep it.</source>
+            <translation>Сохранён. Оставьте пустым, чтобы не менять.</translation>
+        </message>
+        <message>
+            <source>Save the mail settings first.</source>
+            <translation>Сначала сохраните настройки почты.</translation>
+        </message>
+        <message>
+            <source>Saving…</source>
+            <translation>Сохранение…</translation>
+        </message>
+        <message>
+            <source>Mail settings saved.</source>
+            <translation>Настройки почты сохранены.</translation>
+        </message>
+        <message>
+            <source> (SMTP code %1)</source>
+            <translation> (код SMTP %1)</translation>
+        </message>
+        <message>
+            <source>Send message</source>
+            <translation>Отправить</translation>
+        </message>
+        <message>
+            <source>SMTP login</source>
+            <translation>Логин</translation>
+        </message>
+        <message>
+            <source>Outgoing mail server</source>
+            <translation>Сервер исходящей почты</translation>
+        </message>
+        <message>
+            <source>Central does not support email yet. Update it with the “Updates” button and open Settings again.</source>
+            <translation>Central пока не поддерживает почту. Обновите его кнопкой «Обновления» и откройте «Настройки» снова.</translation>
+        </message>
+        <message>
+            <source>This program contains other files of this version. The database is copied first.</source>
+            <translation>В программе другие файлы этой же версии. Сначала будет сделана копия базы.</translation>
+        </message>
+        <message>
+            <source>&lt;ol&gt;&lt;li&gt;Use or create a Gmail mailbox for the company.&lt;/li&gt;&lt;li&gt;Turn on 2-Step Verification: &lt;a href=&quot;https://myaccount.google.com/security&quot;&gt;myaccount.google.com/security&lt;/a&gt;.&lt;/li&gt;&lt;li&gt;Create an app password: &lt;a href=&quot;https://myaccount.google.com/apppasswords&quot;&gt;myaccount.google.com/apppasswords&lt;/a&gt;. Google shows 16 letters once.&lt;/li&gt;&lt;li&gt;Sender address and SMTP login: the full address of this mailbox.&lt;/li&gt;&lt;li&gt;Paste the 16 letters into “Application password”. The usual password of the mailbox does not work.&lt;/li&gt;&lt;/ol&gt;</source>
+            <translation>&lt;ol&gt;&lt;li&gt;Возьмите или создайте ящик Gmail для компании.&lt;/li&gt;&lt;li&gt;Включите двухэтапную аутентификацию: &lt;a href=&quot;https://myaccount.google.com/security&quot;&gt;myaccount.google.com/security&lt;/a&gt;.&lt;/li&gt;&lt;li&gt;Создайте пароль приложения: &lt;a href=&quot;https://myaccount.google.com/apppasswords&quot;&gt;myaccount.google.com/apppasswords&lt;/a&gt;. Google покажет 16 букв один раз.&lt;/li&gt;&lt;li&gt;Адрес отправителя и логин SMTP: полный адрес этого ящика.&lt;/li&gt;&lt;li&gt;Вставьте эти 16 букв в поле «Пароль приложения». Обычный пароль от почты не подойдёт.&lt;/li&gt;&lt;/ol&gt;</translation>
+        </message>
+        <message>
+            <source>&lt;ol&gt;&lt;li&gt;In Yandex Mail open Settings → Mail programs and allow access for mail programs with app passwords.&lt;/li&gt;&lt;li&gt;Create an app password for mail: &lt;a href=&quot;https://id.yandex.ru/security/app-passwords&quot;&gt;id.yandex.ru/security/app-passwords&lt;/a&gt;.&lt;/li&gt;&lt;li&gt;Sender address and SMTP login: the full address of this mailbox.&lt;/li&gt;&lt;li&gt;Paste the app password into “Application password”.&lt;/li&gt;&lt;/ol&gt;</source>
+            <translation>&lt;ol&gt;&lt;li&gt;В Яндекс Почте откройте «Настройки» → «Почтовые программы» и разрешите доступ почтовым программам с паролями приложений.&lt;/li&gt;&lt;li&gt;Создайте пароль приложения для почты: &lt;a href=&quot;https://id.yandex.ru/security/app-passwords&quot;&gt;id.yandex.ru/security/app-passwords&lt;/a&gt;.&lt;/li&gt;&lt;li&gt;Адрес отправителя и логин SMTP: полный адрес этого ящика.&lt;/li&gt;&lt;li&gt;Вставьте пароль приложения в поле «Пароль приложения».&lt;/li&gt;&lt;/ol&gt;</translation>
+        </message>
+        <message>
+            <source>&lt;ol&gt;&lt;li&gt;Open &lt;a href=&quot;https://account.mail.ru/user/2-step-auth/passwords&quot;&gt;passwords for external applications&lt;/a&gt; in the Mail.ru account.&lt;/li&gt;&lt;li&gt;Create a password with access to sending mail (SMTP).&lt;/li&gt;&lt;li&gt;Sender address and SMTP login: the full address of this mailbox.&lt;/li&gt;&lt;li&gt;Paste this password into “Application password”.&lt;/li&gt;&lt;/ol&gt;</source>
+            <translation>&lt;ol&gt;&lt;li&gt;Откройте &lt;a href=&quot;https://account.mail.ru/user/2-step-auth/passwords&quot;&gt;пароли для внешних приложений&lt;/a&gt; в аккаунте Mail.ru.&lt;/li&gt;&lt;li&gt;Создайте пароль с доступом к отправке писем (SMTP).&lt;/li&gt;&lt;li&gt;Адрес отправителя и логин SMTP: полный адрес этого ящика.&lt;/li&gt;&lt;li&gt;Вставьте этот пароль в поле «Пароль приложения».&lt;/li&gt;&lt;/ol&gt;</translation>
+        </message>
+        <message>
+            <source>&lt;ol&gt;&lt;li&gt;Ask the mail hosting or the administrator of your domain for the SMTP host, port, encryption, login and password.&lt;/li&gt;&lt;li&gt;Usually it is port 465 with SSL/TLS or port 587 with STARTTLS. Unencrypted connections are not used.&lt;/li&gt;&lt;li&gt;If the service has app passwords, create one and use it instead of the usual password.&lt;/li&gt;&lt;/ol&gt;</source>
+            <translation>&lt;ol&gt;&lt;li&gt;Узнайте у почтового хостинга или администратора вашего домена SMTP-хост, порт, шифрование, логин и пароль.&lt;/li&gt;&lt;li&gt;Обычно это порт 465 с SSL/TLS или порт 587 с STARTTLS. Соединения без шифрования не используются.&lt;/li&gt;&lt;li&gt;Если у сервиса есть пароли приложений, создайте такой пароль и используйте его вместо обычного.&lt;/li&gt;&lt;/ol&gt;</translation>
+        </message>
+        <message>
+            <source>&lt;p&gt;Then press “Save”, “Check connection” and “Send test message”. The test message comes to the email of your ServerGuard account.&lt;/p&gt;</source>
+            <translation>&lt;p&gt;Затем нажмите «Сохранить», «Проверить подключение» и «Отправить тестовое письмо». Тестовое письмо придёт на email вашей учётной записи ServerGuard.&lt;/p&gt;</translation>
+        </message>
+        <message>
+            <source>Other</source>
+            <translation>Другой</translation>
+        </message>
+        <message>
+            <source>How to set up</source>
+            <translation>Как настроить</translation>
+        </message>
+        <message>
+            <source>Mail service</source>
+            <translation>Почтовый сервис</translation>
+        </message>
+        <message>
+            <source>One administrator</source>
+            <translation>Один администратор</translation>
+        </message>
+        <message>
+            <source>Everyone with a role</source>
+            <translation>Все с выбранной ролью</translation>
+        </message>
+        <message>
+            <source>All administrators</source>
+            <translation>Все администраторы</translation>
+        </message>
+        <message>
+            <source>Send to</source>
+            <translation>Кому</translation>
+        </message>
+        <message>
+            <source> and %1 more</source>
+            <translation> и ещё %1</translation>
+        </message>
+        <message>
+            <source>
+Not sent to: %1.</source>
+            <translation>
+Не отправлено: %1.</translation>
+        </message>
+        <message>
+            <source>Recipients: %1</source>
+            <translation>Получатели: %1</translation>
+        </message>
+        <message>
+            <source>This service uses port 465 with SSL/TLS or port 587 with STARTTLS.</source>
+            <translation>У этого сервиса порт 465 с SSL/TLS или порт 587 с STARTTLS.</translation>
+        </message>
+        <message>
+            <source>For this service the SMTP login is the full email address.</source>
+            <translation>У этого сервиса логин SMTP — полный адрес почты.</translation>
+        </message>
+        <message>
+        <source>Directly from the server</source>
+        <translation>Напрямую от сервера</translation>
+    </message>
+        <message>
+            <source>Through an intermediary</source>
+            <translation>Через посредника</translation>
+        </message>
+        <message>
+            <source>Observed by Central</source>
+            <translation>Замечено Central</translation>
+        </message>
+        <message>
+            <source>Received</source>
+            <translation>Получено</translation>
+        </message>
+        <message>
+            <source>Received: %1</source>
+            <translation>Получено: %1</translation>
+        </message>
+        <message>
+            <source>Direct answer of the server</source>
+            <translation>Прямой ответ сервера</translation>
+        </message>
+        <message>
+            <source>No: the agent of the server is silent.</source>
+            <translation>Нет: агент сервера молчит.</translation>
+        </message>
+        <message>
+            <source>Yes: the agent of the server reports to Central.</source>
+            <translation>Да: агент сервера отвечает Central.</translation>
+        </message>
+        <message>
+            <source>Controller %1 gets a ping reply. This is not an answer of the server to Central.</source>
+            <translation>Контроллер %1 получает ответ на ping. Это не ответ самого сервера Central.</translation>
+        </message>
+        <message>
+            <source>Controller %1 gets no ping reply.</source>
+            <translation>Контроллер %1 не получает ответа на ping.</translation>
+        </message>
+        <message>
+            <source>Last direct signal of the server</source>
+            <translation>Последний прямой сигнал сервера</translation>
+        </message>
+        <message>
+            <source>ping only</source>
+            <translation>только ping</translation>
+        </message>
+        <message>
+            <source>The name of Central cannot be resolved (DNS).</source>
+            <translation>Имя Central не находится (DNS).</translation>
+        </message>
+        <message>
+            <source>Central does not answer, the connection times out.</source>
+            <translation>Central не отвечает: соединение обрывается по времени.</translation>
+        </message>
+        <message>
+            <source>Central refuses the connection: the service or the port is down.</source>
+            <translation>Central отклоняет соединение: служба или порт не работают.</translation>
+        </message>
+        <message>
+            <source>There is no network route to Central.</source>
+            <translation>Нет сетевого маршрута до Central.</translation>
+        </message>
+        <message>
+            <source>Network error.</source>
+            <translation>Ошибка сети.</translation>
+        </message>
+        <message>
+            <source>The certificate of Central is not confirmed.</source>
+            <translation>Сертификат Central не подтверждён.</translation>
+        </message>
+        <message>
+            <source>The connection opens, but Central does not answer the request.</source>
+            <translation>Соединение есть, но Central не отвечает на запрос.</translation>
+        </message>
+        <message>
+            <source>Cannot reach Central</source>
+            <translation>Не может связаться с Central</translation>
+        </message>
+        <message>
+            <source>The message came through</source>
+            <translation>Сообщение прошло по цепочке</translation>
+        </message>
+        <message>
+            <source>Pass messages of cut off servers through their neighbours</source>
+            <translation>Передавать сообщения отрезанных серверов через соседей</translation>
+        </message>
+        <message>
+            <source>The agents then listen on the port below. It has to be open between the servers.</source>
+            <translation>Агенты начнут слушать порт ниже. Он должен быть открыт между серверами.</translation>
+        </message>
+        <message>
+            <source>Relay port</source>
+            <translation>Порт пересылки</translation>
+        </message>
+        <message>
+            <source>Server cannot reach Central</source>
+            <translation>Сервер не может связаться с Central</translation>
+        </message>
+        <message>
+            <source>Log of the time without Central</source>
+            <translation>Журнал времени без связи с Central</translation>
+        </message>
+        <message>
+            <source>Another server reported this. It does not confirm a direct connection with the server.</source>
+            <translation>Это сообщил другой сервер. Прямую связь такое сообщение не подтверждает.</translation>
+        </message>
+        <message>
+            <source>Chain of the message</source>
+            <translation>Цепочка сообщения</translation>
+        </message>
+        <message>
+            <source>Cause</source>
+            <translation>Причина</translation>
+        </message>
+        <message>
+            <source>No answer since</source>
+            <translation>Нет ответа с</translation>
+        </message>
+        <message>
+            <source>Neighbours that also failed</source>
+            <translation>Соседи, которые тоже не смогли</translation>
+        </message>
+        <message>
+            <source>This way of protecting keys is not available on Windows.</source>
+            <translation>Этот способ защиты ключей недоступен в Windows.</translation>
+        </message>
+        <message>
+            <source>The file was protected on Linux and cannot be opened on Windows.</source>
+            <translation>Файл защищён в Linux и не может быть открыт в Windows.</translation>
+        </message>
+        <message>
+            <source>The protected key has an invalid size.</source>
+            <translation>Защищённый ключ имеет неверный размер.</translation>
+        </message>
+        <message>
+            <source>The file was saved by a newer version of the program. Update the program.</source>
+            <translation>Файл сохранён более новой версией программы. Обновите программу.</translation>
+        </message>
+        <message>
+            <source>On this system the program cannot update itself yet. Download the new version from GitHub Releases and replace the program folder.</source>
+            <translation>В этой системе программа пока не умеет обновляться сама. Скачайте новую версию из GitHub Releases и замените папку программы.</translation>
+        </message>
+        <message>
+            <source>The file is protected in a way this version of the program does not know. Update the program.</source>
+            <translation>Файл защищён способом, который эта версия программы не знает. Обновите программу.</translation>
+        </message>
+        <message>
+            <source>This way of protecting keys is available only on Windows.</source>
+            <translation>Этот способ защиты ключей доступен только в Windows.</translation>
+        </message>
+        <message>
+            <source>The file was protected on Windows and cannot be opened on this system.</source>
+            <translation>Файл защищён в Windows и не может быть открыт в этой системе.</translation>
+        </message>
+        <message>
+            <source>Security keys are not supported on this system yet.</source>
+            <translation>Ключи безопасности в этой системе пока не поддерживаются.</translation>
+        </message>
+        <message>
+            <source>The key of the encrypted files in the keyring of the user is damaged.</source>
+            <translation>Ключ зашифрованных файлов в связке ключей пользователя повреждён.</translation>
+        </message>
+        <message>
+            <source>The key of the encrypted files is not in the keyring of the user. The file was saved by another user or on another computer, or the key was deleted from the keyring.</source>
+            <translation>Ключа зашифрованных файлов нет в связке ключей пользователя. Файл сохранён другим пользователем или на другом компьютере, либо ключ удалён из связки.</translation>
+        </message>
+        <message>
+            <source>The keyring of the user did not keep the key of the encrypted files.</source>
+            <translation>Связка ключей пользователя не сохранила ключ зашифрованных файлов.</translation>
+        </message>
+        <message>
+            <source>The key to protect has an invalid size.</source>
+            <translation>Защищаемый ключ имеет неверный размер.</translation>
+        </message>
+        <message>
+            <source>Encryption of the key with the key from the keyring failed.</source>
+            <translation>Не удалось зашифровать ключ ключом из связки.</translation>
+        </message>
+        <message>
+            <source>The file was protected with another key of the keyring: it was saved by another user or on another computer, or the key in the keyring was replaced.</source>
+            <translation>Файл защищён другим ключом связки: он сохранён другим пользователем или на другом компьютере, либо ключ в связке заменён.</translation>
+        </message>
+        <message>
+            <source>The keyring of the user is not available: no Secret Service (GNOME Keyring or KWallet) is running in this session. This happens in SSH sessions and without a desktop.</source>
+            <translation>Связка ключей пользователя недоступна: в этом сеансе не запущена служба Secret Service (GNOME Keyring или KWallet). Так бывает в сеансах SSH и без графического окружения.</translation>
+        </message>
+        <message>
+            <source>Access to the keyring of the user was refused.</source>
+            <translation>В доступе к связке ключей пользователя отказано.</translation>
+        </message>
+        <message>
+            <source>The keyring of the user did not give access to the key. Unlock the keyring and try again.</source>
+            <translation>Связка ключей пользователя не дала доступ к ключу. Разблокируйте связку и повторите.</translation>
+        </message>
+        <message>
+            <source>The keyring of the user returned an error: %1</source>
+            <translation>Связка ключей пользователя вернула ошибку: %1</translation>
+        </message>
+        <message>
+            <source>The keyring of the user did not answer in time. Unlock the keyring and try again.</source>
+            <translation>Связка ключей пользователя не ответила вовремя. Разблокируйте связку и повторите.</translation>
+        </message>
+</context>
     <context>
         <name>RegistrationWindow</name>
         <message>
@@ -7688,8 +8238,8 @@ infrastructure.</source>
             <translation>SSH-ключ этого компьютера</translation>
         </message>
         <message>
-            <source>With this key the program signs in to Central and managed servers without a password. The private key never leaves this computer and is stored encrypted for your Windows account. On a server it can only run commands: forwarding of ports and agents is switched off. If this computer may have been compromised, remove the key from your servers and create a new one.</source>
-            <translation>С этим ключом программа входит на Central и управляемые серверы без пароля. Закрытый ключ никогда не покидает этот компьютер и хранится зашифрованным для вашей учётной записи Windows. На сервере с ним можно только выполнять команды: перенаправление портов и агента отключено. Если компьютер мог быть скомпрометирован, удалите ключ с серверов и создайте новый.</translation>
+            <source>With this key the program signs in to Central and managed servers without a password. The private key never leaves this computer and is stored encrypted for your account on it. On a server it can only run commands: forwarding of ports and agents is switched off. If this computer may have been compromised, remove the key from your servers and create a new one.</source>
+            <translation>С этим ключом программа входит на Central и управляемые серверы без пароля. Закрытый ключ никогда не покидает этот компьютер и хранится зашифрованным для вашей учётной записи на нём. На сервере с ним можно только выполнять команды: перенаправление портов и агента отключено. Если компьютер мог быть скомпрометирован, удалите ключ с серверов и создайте новый.</translation>
         </message>
         <message>
             <source>No key yet</source>

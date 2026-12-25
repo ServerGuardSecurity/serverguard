@@ -162,6 +162,25 @@ class SecurityEventsApiTest(unittest.TestCase):
             {"agent.operation_executed", "agent.protected_operation_bypass"},
         )
 
+    def test_direct_and_relayed_are_told_apart(self):
+        self.send(event("ssh_key_added"), event("server_back"), event("connection_restored"))
+        with self.connect() as conn:
+            conn.execute("""INSERT INTO security_events (server_id, event_type, severity, source, title)
+                         SELECT id, kind, 'info', 'central', kind FROM servers,
+                         (VALUES ('connection_restored'), ('server_back')) AS k(kind) WHERE name='one'""")
+        shown = {(e["action"], e["delivery"]) for e in self.journal().json()["events"]}
+        self.assertEqual(
+            shown,
+            {
+                ("ssh_key_added", "direct"),
+                # An agent cannot pass its own words off as news of the connection.
+                ("agent.server_back", "direct"),
+                ("agent.connection_restored", "direct"),
+                ("connection_restored", "relayed"),
+                ("server_back", "central"),
+            },
+        )
+
     def test_access(self):
         self.send(event())
         self.send(event(), token=TOKENS["two"])

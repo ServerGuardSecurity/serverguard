@@ -145,7 +145,7 @@ bool SshHostKey::connectVerified(ssh_session session, const QString& host, unsig
     const QString path = storePath();
     if (path.isEmpty())
     {
-        error = QObject::tr("The APPDATA directory was not found: there is nowhere to keep the keys of SSH servers.");
+        error = QObject::tr("The folder for the settings of the program was not found: there is nowhere to keep the keys of SSH servers.");
         return false;
     }
 

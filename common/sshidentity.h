@@ -12,8 +12,8 @@
 // in to Central and to managed servers instead of a password.
 //
 // The private key never leaves this computer and is never written in clear:
-// it is kept with SecureConfig (AES-256-GCM, the AES key protected by Windows
-// DPAPI for the current Windows user). On a server the public key is added to
+// it is kept with SecureConfig (AES-256-GCM, the AES key protected by the
+// system for the current user, DPAPI on Windows). On a server the public key is added to
 // authorized_keys with forwarding switched off, so a stolen key cannot be used
 // to tunnel into the network behind the server.
 namespace SshIdentity
@@ -31,7 +31,7 @@ struct Info
     QString fingerprint;  // SHA256:..., as ssh-keygen -l shows it
 };
 
-// %APPDATA%\ServerGuard\Central\ssh_identity.dat
+// <AppPaths::configDirectory()>/ssh_identity.dat
 QString defaultPath();
 
 bool exists(const QString& path = defaultPath());

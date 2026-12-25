@@ -18,12 +18,16 @@
 
 #include <memory>
 
+#ifdef Q_OS_WIN
 #include <windows.h>
+#endif
 
 namespace
 {
 
 const QString kArchive = QStringLiteral("ServerGuard.zip");
+
+#ifdef Q_OS_WIN
 
 // Waits for the program to end and exchanges the directories. The new version
 // reports by creating the file $Started. If it does not, the old one comes back.
@@ -66,10 +70,16 @@ catch {
 }
 )ps";
 
+#endif // Q_OS_WIN
+
 void hideConsole(QProcess& process)
 {
+#ifdef Q_OS_WIN
     process.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *arguments)
                                               { arguments->flags |= CREATE_NO_WINDOW; });
+#else
+    Q_UNUSED(process);  // no console window to hide
+#endif
 }
 
 QString findGh()
@@ -77,8 +87,12 @@ QString findGh()
     const QString path = QStandardPaths::findExecutable(QStringLiteral("gh"));
     if (!path.isEmpty())
         return path;
+#ifdef Q_OS_WIN
     const QString usual = QStringLiteral("C:/Program Files/GitHub CLI/gh.exe");
     return QFileInfo::exists(usual) ? usual : QString();
+#else
+    return {};
+#endif
 }
 
 using Finished = std::function<void(bool ok, const QByteArray& output, const QString& error)>;
@@ -109,11 +123,13 @@ QString explain(const QString& error)
     if (error.contains(QLatin1String("release not found")))
         return QObject::tr("There are no releases yet.");
     if (error.contains(QLatin1String("gh auth login")) || error.contains(QLatin1String("401")))
-        return QObject::tr("Not signed in to GitHub. Run in PowerShell: gh auth login");
+        return QObject::tr("Not signed in to GitHub. Run in a terminal: gh auth login");
     if (error.contains(QLatin1String("Could not resolve to a Repository")))
         return QObject::tr("Your GitHub account does not have access to the project repository.");
     return QObject::tr("GitHub did not answer: ") + error.left(300);
 }
+
+#ifdef Q_OS_WIN
 
 // <root>/bin/Server.exe, as release.ps1 packs it. Empty for a program that runs
 // from a build directory: the sources are there, it must not be exchanged.
@@ -132,6 +148,8 @@ QString sha256(const QString& path)
     QCryptographicHash hash(QCryptographicHash::Sha256);
     return file.open(QIODevice::ReadOnly) && hash.addData(&file) ? QString::fromLatin1(hash.result().toHex()) : QString();
 }
+
+#endif // Q_OS_WIN
 
 } // namespace
 
@@ -186,6 +204,13 @@ void ProgramUpdate::look(QObject *receiver, const std::function<void(const Relea
 
 void ProgramUpdate::install(const Release& release, QObject *receiver, const std::function<void(const QString&)>& done)
 {
+#ifndef Q_OS_WIN
+    // The package for Linux and the exchange of its files come later, see docs/CROSS_PLATFORM_PLAN.md.
+    Q_UNUSED(release);
+    Q_UNUSED(receiver);
+    done(QObject::tr("On this system the program cannot update itself yet. Download the new version from GitHub "
+                     "Releases and replace the program folder."));
+#else
     const QString root = packageRoot();
     if (root.isEmpty())
     {
@@ -240,6 +265,7 @@ void ProgramUpdate::install(const Release& release, QObject *receiver, const std
                     done(process.startDetached() ? QString() : QObject::tr("Replacing the files did not start."));
                 });
         });
+#endif
 }
 
 void ProgramUpdate::started(const QStringList& arguments)
