@@ -201,10 +201,19 @@ qt_add_executable(Server WIN32
     super_admin/updates/updatesdialog.cpp
     super_admin/updates/updatesdialog.h
 
+    # Settings
+    super_admin/settings/emailsettingsview.cpp
+    super_admin/settings/emailsettingsview.h
+
     # --------------------------------------------------
     # Viewer
     # --------------------------------------------------
 
+    viewer/infrastructureview.cpp
+    viewer/infrastructureview.h
+    viewer/responsibleview.cpp
+    viewer/responsibleview.h
+    viewer/viewerformat.h
     viewer/viewerwindow.cpp
     viewer/viewerwindow.h
 
@@ -255,6 +264,7 @@ qt_add_executable(Server WIN32
     common/apiclient.h
     common/authsession.cpp
     common/authsession.h
+    common/centralbuild.h
     common/certificatepinning.h
     common/connectionstate.h
     common/consolewindow.cpp

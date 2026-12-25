@@ -393,15 +393,17 @@ class ProtectedOperationsTest(CentralTest):
                         token=olga,
                     )
                     self.assertEqual((refused.status_code, refused.json()["code"]), (403, "not_permitted"))
+                # A Viewer is refused before the operation is even looked up.
+                code, status = ("not_permitted", 403) if role == "viewer" else ("not_found", 404)
                 for operation in (own, critical):
-                    with self.refused("not_found"):
+                    with self.refused(code):
                         self.approve(olga, operation, key)
                     for end in ("cancel", "reject"):
                         self.assertEqual(
                             self.post(
                                 f"{OPERATIONS}/{operation}/{end}", {"reason": "not mine"}, token=olga
                             ).status_code,
-                            404,
+                            status,
                         )
                 self.assertEqual(self.get(OPERATIONS, olga).json()["total"], 0)
         self.assertEqual((self.status(own), self.status(critical)), ("PENDING_APPROVAL", "PENDING_APPROVAL"))
@@ -1215,7 +1217,7 @@ class MigrationTest(unittest.TestCase):
         before = state()
         connection = connect()  # migrate.py --check
         with connection.cursor() as cur:
-            self.assertEqual(migrate.apply(cur), ["1.7.0"])
+            self.assertEqual(migrate.apply(cur), ["1.7.0", "1.8.0"])
         migrate.self_check(connection)
         connection.rollback()
         connection.close()
@@ -1252,7 +1254,7 @@ class MigrationTest(unittest.TestCase):
             conn.execute("CREATE TABLE later (id int)")
             conn.rollback()
         with connect() as conn, conn.cursor() as cur:
-            self.assertEqual(migrate.apply(cur), ["1.7.0"])
+            self.assertEqual(migrate.apply(cur), ["1.7.0", "1.8.0"])
 
 
 if __name__ == "__main__":

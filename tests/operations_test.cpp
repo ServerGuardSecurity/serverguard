@@ -401,7 +401,7 @@ void testMainWindow()
     window->resize(1500, 850);
     window->show();
     button(window, "operationsButton")->click();
-    auto *tabs = window->findChild<QTabWidget*>();
+    auto *tabs = window->findChild<QWidget*>(QStringLiteral("operationsPage"))->findChild<QTabWidget*>();
     check(tabs && tabs->count() == 2 && tabs->isVisible(), "the page Operations is in the main window");
     if (keys)
         check(waitFor([&]() { return tabs->isTabVisible(1); }), "the page with the keys is shown");

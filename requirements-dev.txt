@@ -9,6 +9,7 @@ psycopg[binary]==3.3.10
 argon2-cffi==25.1.0
 pydantic==2.14.4
 fido2==2.3.0
+cryptography==51.0.1
 
 # Tests: TestClient needs httpx
 pytest==9.2.0

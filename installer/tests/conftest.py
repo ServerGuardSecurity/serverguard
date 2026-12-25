@@ -43,11 +43,14 @@ MODULE_MARKERS = {
     "test_connection_map": ("unit",),
     "test_invitations": ("unit", "security"),
     "test_logging": ("unit", "security"),
+    "test_mail": ("integration", "security"),
     "test_notifications": ("unit",),
     "test_protected_operations": ("integration", "security"),
     "test_security_events_api": ("integration",),
     "test_security_keys": ("integration", "security"),
     "test_sessions_api": ("integration", "security"),
+    "test_viewer_guard": ("unit", "security"),
+    "test_viewer_role": ("integration", "security"),
 }
 # Tests that guard a fixed bug.
 REGRESSION_TESTS = {

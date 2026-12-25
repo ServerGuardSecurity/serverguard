@@ -766,6 +766,142 @@
             <source>Open ports</source>
             <translation>Открытые порты</translation>
         </message>
+        <message>
+            <source>Could not send the message.</source>
+            <translation>Не удалось отправить письмо.</translation>
+        </message>
+        <message>
+            <source>Enter a valid sender address.</source>
+            <translation>Укажите корректный адрес отправителя.</translation>
+        </message>
+        <message>
+            <source>Enter a valid SMTP host.</source>
+            <translation>Укажите корректный SMTP-хост.</translation>
+        </message>
+        <message>
+            <source>Enter a port from 1 to 65535.</source>
+            <translation>Укажите порт от 1 до 65535.</translation>
+        </message>
+        <message>
+            <source>Choose the encryption type.</source>
+            <translation>Выберите тип шифрования.</translation>
+        </message>
+        <message>
+            <source>Enter the SMTP login in Latin characters.</source>
+            <translation>Укажите логин SMTP латиницей.</translation>
+        </message>
+        <message>
+            <source>The application password may contain only Latin characters.</source>
+            <translation>Пароль приложения может содержать только латинские символы.</translation>
+        </message>
+        <message>
+            <source>The SMTP server rejected the login or application password.</source>
+            <translation>SMTP-сервер не принял логин или пароль приложения.</translation>
+        </message>
+        <message>
+            <source>The SMTP server rejected the sender address.</source>
+            <translation>SMTP-сервер отклонил адрес отправителя.</translation>
+        </message>
+        <message>
+            <source>The SMTP server rejected the recipient address.</source>
+            <translation>SMTP-сервер отклонил адрес получателя.</translation>
+        </message>
+        <message>
+            <source>The SMTP server rejected the message.</source>
+            <translation>SMTP-сервер отклонил письмо.</translation>
+        </message>
+        <message>
+            <source>The SMTP server does not support the selected encryption or sign-in.</source>
+            <translation>SMTP-сервер не поддерживает выбранное шифрование или способ входа.</translation>
+        </message>
+        <message>
+            <source>The SMTP server closed the connection. Check the encryption type and port.</source>
+            <translation>SMTP-сервер разорвал соединение. Проверьте тип шифрования и порт.</translation>
+        </message>
+        <message>
+            <source>The SMTP server refused the request.</source>
+            <translation>SMTP-сервер отклонил запрос.</translation>
+        </message>
+        <message>
+            <source>The certificate of the SMTP server is not trusted.</source>
+            <translation>Сертификат SMTP-сервера не является доверенным.</translation>
+        </message>
+        <message>
+            <source>The encrypted connection failed. Check the encryption type and port.</source>
+            <translation>Не удалось установить защищённое соединение. Проверьте тип шифрования и порт.</translation>
+        </message>
+        <message>
+            <source>The SMTP server name was not found.</source>
+            <translation>Имя SMTP-сервера не найдено.</translation>
+        </message>
+        <message>
+            <source>The SMTP server did not answer in time.</source>
+            <translation>SMTP-сервер не ответил вовремя.</translation>
+        </message>
+        <message>
+            <source>Could not connect to the SMTP server. Check the host and port.</source>
+            <translation>Не удалось подключиться к SMTP-серверу. Проверьте хост и порт.</translation>
+        </message>
+        <message>
+            <source>The company was not found.</source>
+            <translation>Компания не найдена.</translation>
+        </message>
+        <message>
+            <source>The saved password cannot be read. Enter it again and save.</source>
+            <translation>Сохранённый пароль не читается. Введите его заново и сохраните.</translation>
+        </message>
+        <message>
+            <source>Save the mail settings of the company first.</source>
+            <translation>Сначала сохраните настройки почты компании.</translation>
+        </message>
+        <message>
+            <source>Mail settings saved.</source>
+            <translation>Настройки почты сохранены.</translation>
+        </message>
+        <message>
+            <source>Connection successful: the server accepted the login and password.</source>
+            <translation>Подключение успешно: сервер принял логин и пароль.</translation>
+        </message>
+        <message>
+            <source>Test message sent.</source>
+            <translation>Тестовое письмо отправлено.</translation>
+        </message>
+        <message>
+            <source>Message sent.</source>
+            <translation>Письмо отправлено.</translation>
+        </message>
+        <message>
+            <source>Your account has no valid email address.</source>
+            <translation>В вашей учётной записи нет корректного адреса почты.</translation>
+        </message>
+        <message>
+            <source>Enter a subject of up to 200 characters on one line.</source>
+            <translation>Введите тему в одну строку, не длиннее 200 символов.</translation>
+        </message>
+        <message>
+            <source>Enter a message of up to 20000 characters.</source>
+            <translation>Введите текст не длиннее 20000 символов.</translation>
+        </message>
+        <message>
+            <source>The recipient was not found.</source>
+            <translation>Получатель не найден.</translation>
+        </message>
+        <message>
+            <source>The request is invalid.</source>
+            <translation>Некорректный запрос.</translation>
+        </message>
+        <message>
+            <source>Only a Super Administrator may use email.</source>
+            <translation>Работать с почтой может только главный администратор.</translation>
+        </message>
+        <message>
+            <source>The database is not updated to 1.8.0. Run migrate.py on Central.</source>
+            <translation>База данных не обновлена до 1.8.0. Запустите migrate.py на Central.</translation>
+        </message>
+        <message>
+            <source>Enter the application password.</source>
+            <translation>Введите пароль приложения.</translation>
+        </message>
     </context>
     <context>
         <name>ChangePasswordDialog</name>
@@ -6816,10 +6952,6 @@ Agent uploaded, configured and started successfully.
             <translation>Уведомления</translation>
         </message>
         <message>
-            <source>Server status</source>
-            <translation>Состояние серверов</translation>
-        </message>
-        <message>
             <source>My sessions</source>
             <translation>Мои сеансы</translation>
         </message>
@@ -7532,6 +7664,146 @@ The password of the user %2 on the server is needed, not the one of ServerGuard.
         <message>
             <source> Many servers do not let root sign in with a password at all: use an SSH key or another user.</source>
             <translation> Многие серверы вообще не пускают root по паролю: используйте SSH-ключ или другого пользователя.</translation>
+        </message>
+        <message>
+            <source>Connection map</source>
+            <translation>Карта соединений</translation>
+        </message>
+        <message>
+            <source>Working: %1 of %2</source>
+            <translation>Работает: %1 из %2</translation>
+        </message>
+        <message>
+            <source>Monitoring</source>
+            <translation>Мониторинг</translation>
+        </message>
+        <message>
+            <source>WORKING</source>
+            <translation>РАБОТАЕТ</translation>
+        </message>
+        <message>
+            <source>Responsible</source>
+            <translation>Ответственные</translation>
+        </message>
+        <message>
+            <source>Responsible for</source>
+            <translation>Отвечает за</translation>
+        </message>
+        <message>
+            <source>Whole infrastructure</source>
+            <translation>Вся инфраструктура</translation>
+        </message>
+        <message>
+            <source>Nobody is assigned to your servers.</source>
+            <translation>За вашими серверами никто не закреплён.</translation>
+        </message>
+        <message>
+            <source>Central does not support this list yet. Update Central.</source>
+            <translation>Central ещё не умеет отдавать этот список. Обновите Central.</translation>
+        </message>
+        <message>
+            <source>General</source>
+            <translation>Общие</translation>
+        </message>
+        <message>
+            <source>Company</source>
+            <translation>Компания</translation>
+        </message>
+        <message>
+            <source>Sender address</source>
+            <translation>Адрес отправителя</translation>
+        </message>
+        <message>
+            <source>SMTP host</source>
+            <translation>SMTP-хост</translation>
+        </message>
+        <message>
+            <source>Encryption</source>
+            <translation>Шифрование</translation>
+        </message>
+        <message>
+            <source>Application password</source>
+            <translation>Пароль приложения</translation>
+        </message>
+        <message>
+            <source>Check connection</source>
+            <translation>Проверить подключение</translation>
+        </message>
+        <message>
+            <source>Send test message</source>
+            <translation>Отправить тестовое письмо</translation>
+        </message>
+        <message>
+            <source>Send a message</source>
+            <translation>Отправить сообщение</translation>
+        </message>
+        <message>
+            <source>Subject</source>
+            <translation>Тема</translation>
+        </message>
+        <message>
+            <source>Text</source>
+            <translation>Текст</translation>
+        </message>
+        <message>
+            <source>Connecting…</source>
+            <translation>Подключение…</translation>
+        </message>
+        <message>
+            <source>Connection successful: the server accepted the login and password.</source>
+            <translation>Подключение успешно: сервер принял логин и пароль.</translation>
+        </message>
+        <message>
+            <source>Test message sent to %1.</source>
+            <translation>Тестовое письмо отправлено на %1.</translation>
+        </message>
+        <message>
+            <source>Send the message to %1?</source>
+            <translation>Отправить сообщение получателю %1?</translation>
+        </message>
+        <message>
+            <source>Message sent to %1.</source>
+            <translation>Письмо отправлено на %1.</translation>
+        </message>
+        <message>
+            <source>Saved. Leave empty to keep it.</source>
+            <translation>Сохранён. Оставьте пустым, чтобы не менять.</translation>
+        </message>
+        <message>
+            <source>Save the mail settings first.</source>
+            <translation>Сначала сохраните настройки почты.</translation>
+        </message>
+        <message>
+            <source>Saving…</source>
+            <translation>Сохранение…</translation>
+        </message>
+        <message>
+            <source>Mail settings saved.</source>
+            <translation>Настройки почты сохранены.</translation>
+        </message>
+        <message>
+            <source> (SMTP code %1)</source>
+            <translation> (код SMTP %1)</translation>
+        </message>
+        <message>
+            <source>Send message</source>
+            <translation>Отправить</translation>
+        </message>
+        <message>
+            <source>SMTP login</source>
+            <translation>Логин</translation>
+        </message>
+        <message>
+            <source>Outgoing mail server</source>
+            <translation>Сервер исходящей почты</translation>
+        </message>
+        <message>
+            <source>Central does not support email yet. Update it with the “Updates” button and open Settings again.</source>
+            <translation>Central пока не поддерживает почту. Обновите его кнопкой «Обновления» и откройте «Настройки» снова.</translation>
+        </message>
+        <message>
+            <source>This program contains other files of this version. The database is copied first.</source>
+            <translation>В программе другие файлы этой же версии. Сначала будет сделана копия базы.</translation>
         </message>
     </context>
     <context>

@@ -61,6 +61,7 @@ PYTHON_PACKAGES = [
     "argon2-cffi==25.1.0",
     "pydantic==2.14.4",
     "fido2==2.3.0",
+    "cryptography==51.0.1",
 ]
 
 IMPORT_CHECKS = {
@@ -70,6 +71,7 @@ IMPORT_CHECKS = {
     "argon2": "import argon2",
     "pydantic": "import pydantic",
     "fido2": "import fido2.server",
+    "cryptography": "import cryptography",
 }
 
 

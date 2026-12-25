@@ -308,7 +308,8 @@ private:
 ConnectionMapView::ConnectionMapView(Request request, const QString& centralAddress, QWidget *parent)
     : QWidget(parent),
     request_(std::move(request)),
-    centralAddress_(centralAddress)
+    centralAddress_(centralAddress),
+    emptyText_(QObject::tr("There are no servers yet. Add them on the Assets page."))
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -453,7 +454,7 @@ void ConnectionMapView::showNodes(const QJsonArray& nodes)
 {
     statusLabel_->setStyleSheet(QString());
     statusLabel_->setText(nodes.isEmpty()
-                              ? QObject::tr("There are no servers yet. Add them on the Assets page.")
+                              ? emptyText_
                               : QObject::tr("Updated at %1").arg(QTime::currentTime().toString("HH:mm:ss")));
 
     // "Last seen" changes all the time but is shown only in the details.

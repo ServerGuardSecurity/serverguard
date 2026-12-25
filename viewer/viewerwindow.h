@@ -12,10 +12,14 @@
 class QGridLayout;
 class QLabel;
 class QPushButton;
+class QTabWidget;
 class QTimer;
 class QWidget;
+class ConnectionMapView;
+class InfrastructureView;
 class NotificationCenter;
 class NotificationsView;
+class ResponsibleView;
 
 class ViewerWindow : public QMainWindow
 {
@@ -30,6 +34,9 @@ public:
 
 private:
     void setupUi();
+    QWidget *createServersTab();
+    void createMapTab();
+    void refresh();
     void applyStyle();
 
     void loadServers();
@@ -54,6 +61,10 @@ private:
     QWidget *m_cardsContainer = nullptr;
     QGridLayout *m_cardsLayout = nullptr;
     QTimer *m_refreshTimer = nullptr;
+    QTabWidget *m_tabs = nullptr;
+    ConnectionMapView *m_map = nullptr;
+    InfrastructureView *m_infrastructure = nullptr;
+    ResponsibleView *m_responsible = nullptr;
 };
 
 #endif // VIEWERWINDOW_H

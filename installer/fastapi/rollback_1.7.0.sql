@@ -1,5 +1,6 @@
 -- ============================================================================
--- ServerGuard Central 1.7.0 -> 1.6.0. Apply with: migrate.py --rollback
+-- ServerGuard Central 1.7.0 or 1.8.0 -> 1.6.0. Apply with: migrate.py --rollback
+-- The mail settings of 1.8.0 are removed and are not saved to the file.
 -- It first saves the operations to a file, because their tables are removed.
 --
 -- Archived objects stay archived (deleted_at is kept), audit_logs keeps all
@@ -56,4 +57,6 @@ END $$;
 GRANT USAGE, CREATE ON SCHEMA public TO serverguard_app;
 REVOKE ALL ON SCHEMA public FROM serverguard_owner, serverguard_audit;
 
-DELETE FROM schema_versions WHERE version = '1.7.0';
+DROP TABLE IF EXISTS organization_mail_settings;
+
+DELETE FROM schema_versions WHERE version IN ('1.7.0', '1.8.0');

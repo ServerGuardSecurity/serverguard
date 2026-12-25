@@ -23,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import logging
+from pathlib import Path
 import math
 import secrets
 import time
@@ -52,8 +53,21 @@ from ports_api import register_port_routes
 # (protected_operations.py), whatever this table says.
 # --------------------------------------------------------------------------
 ALL_PERMISSIONS = {"view", "operate", "manage", "security"}
+# How to sign in to a server: of no use to whoever may only look.
+MANAGEMENT_FIELDS = ("management_url", "management_username", "management_port")
 
 logger = logging.getLogger("serverguard.infrastructure")
+
+
+def _installed_build() -> str:
+    """The fingerprint of these files, stored by the update from the Desktop."""
+    try:
+        return Path(__file__).with_name("build.txt").read_text(encoding="ascii").strip()
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+CENTRAL_BUILD = _installed_build()
 
 ROLE_PERMISSIONS: dict[str, set[str]] = {
     "super_admin": {"view", "operate", "manage", "security"},
@@ -358,6 +372,12 @@ class Access:
 
     def can(self, action: str) -> bool:
         return action in self.permissions
+
+    def shown(self, server: dict[str, Any]) -> dict[str, Any]:
+        """A server as this administrator may see it."""
+        if self.permissions == {"view"}:
+            return server | {field: None for field in MANAGEMENT_FIELDS if field in server}
+        return server
 
     def dc_ok(self, node_id: int) -> bool:
         return self.full or node_id in self.acc_dc
@@ -708,7 +728,7 @@ def register_infrastructure_routes(
         if not access.full:
             allowed_ids = sorted(access.acc_server)
             if not allowed_ids:
-                return {"success": True, "central_version": app.version, "servers": []}
+                return {"success": True, "central_version": app.version, "central_build": CENTRAL_BUILD, "servers": []}
             query += " AND id = ANY(%s)"
             params = (allowed_ids,)
 
@@ -720,7 +740,8 @@ def register_infrastructure_routes(
         return {
             "success": True,
             "central_version": app.version,
-            "servers": [_json_server(r[:-1]) | {"agent_version": r[-1]} for r in rows],
+            "central_build": CENTRAL_BUILD,
+            "servers": [access.shown(_json_server(r[:-1]) | {"agent_version": r[-1]}) for r in rows],
         }
 
     @app.get("/api/v1/infrastructure/servers/{server_public_id}/telemetry")
@@ -1418,17 +1439,19 @@ def register_infrastructure_routes(
         return {
             "success": True,
             "servers": [
-                {
-                    "public_id": str(r[0]),
-                    "name": r[1],
-                    "hostname": r[2],
-                    "management_ip": str(r[3]) if r[3] else None,
-                    "management_port": r[4],
-                    "status": r[5],
-                    "last_seen_at": r[6],
-                    "public_ip": str(r[7]) if r[7] else None,
-                    "management_username": r[8],
-                }
+                access.shown(
+                    {
+                        "public_id": str(r[0]),
+                        "name": r[1],
+                        "hostname": r[2],
+                        "management_ip": str(r[3]) if r[3] else None,
+                        "management_port": r[4],
+                        "status": r[5],
+                        "last_seen_at": r[6],
+                        "public_ip": str(r[7]) if r[7] else None,
+                        "management_username": r[8],
+                    }
+                )
                 for r in rows
             ],
         }
