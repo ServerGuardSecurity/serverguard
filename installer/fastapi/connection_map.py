@@ -41,6 +41,7 @@ logger = logging.getLogger("serverguard.connection_map")
 SETTINGS_KEY = "connection_map"
 SWEEP_SECONDS = 15
 AGENT_MODULE = "connections"
+ROUTE_SHOWN_SECONDS = 900  # the agent repeats its report every 5 minutes
 CENTRAL = 0  # parent of the servers directly below Central; real ids start at 1
 
 
@@ -51,6 +52,10 @@ class MapSettings(BaseModel):
     # An agent may report as rarely as every 30 seconds.
     offline_after: int = Field(default=90, ge=60, le=3600)
     failover_after: int = Field(default=180, ge=60, le=86400)
+    # Agents pass on the reports of neighbours that lost Central (relay.py).
+    # Off until an administrator turns it on: the agents then open a port.
+    relay_enabled: bool = False
+    relay_port: int = Field(default=47600, ge=1024, le=65535)
 
 
 class CheckResult(BaseModel):
@@ -81,6 +86,8 @@ class Node:
     checking: bool = False  # the agent has the ping module, switched on
     connection: dict[str, Any] = field(default_factory=dict)
     checks: dict[str, Any] = field(default_factory=dict)
+    relaying: bool = False  # the agent has the relay module, switched on
+    route: dict[str, Any] = field(default_factory=dict)  # the last report that came through others
 
     @property
     def enrolled(self) -> bool:
@@ -269,6 +276,21 @@ def link_state(parent: Node | None, node: Node) -> tuple[str, str]:
     return ("warning", "ping_failed") if check.get("ever") else ("unknown", "ping_never_worked")
 
 
+def relay_peers(node: Node, nodes: list[Node], parent: int, limit: int = 6) -> list[Node]:
+    """Neighbours this server may ask to pass on a report: its controller first,
+    then servers of its own network. Only of the same organization."""
+    candidates = [
+        other
+        for other in nodes
+        if other.id != node.id
+        and other.relaying
+        and other.online
+        and other.organization_id == node.organization_id
+        and can_check(node, other)
+    ]
+    return sorted(candidates, key=lambda n: (n.id != parent, n.zone != node.zone, n.id))[:limit]
+
+
 # ==========================================================================
 # Database
 # ==========================================================================
@@ -285,9 +307,9 @@ def load_settings(cur) -> MapSettings:
         return MapSettings()
 
 
-def _module_enabled(agent_metadata: dict[str, Any]) -> bool:
+def _module_enabled(agent_metadata: dict[str, Any], name: str = AGENT_MODULE) -> bool:
     modules = (agent_metadata.get("state") or {}).get("modules") or []
-    return any(m.get("name") == AGENT_MODULE and m.get("enabled") for m in modules)
+    return any(m.get("name") == name and m.get("enabled") for m in modules)
 
 
 def load_nodes(cur, settings: MapSettings, uptime: float) -> tuple[list[Node], float]:
@@ -300,7 +322,7 @@ def load_nodes(cur, settings: MapSettings, uptime: float) -> tuple[list[Node], f
                      host(COALESCE(s.management_ip, s.public_ip)), s.network_zone_id,
                      s.organization_id, s.status, s.metadata->'connection',
                      a.id, a.agent_version, EXTRACT(EPOCH FROM a.last_heartbeat_at)::float8,
-                     a.metadata, d.name, z.name, EXTRACT(EPOCH FROM NOW())::float8
+                     a.metadata, d.name, z.name, s.metadata->'relay', EXTRACT(EPOCH FROM NOW())::float8
                    FROM servers s
                    LEFT JOIN server_agents a ON a.server_id=s.id
                    LEFT JOIN data_centers d ON d.id=s.data_center_id
@@ -324,6 +346,7 @@ def load_nodes(cur, settings: MapSettings, uptime: float) -> tuple[list[Node], f
         metadata,
         center,
         network,
+        route,
         now,
     ) in cur.fetchall():
         metadata = metadata or {}
@@ -346,6 +369,8 @@ def load_nodes(cur, settings: MapSettings, uptime: float) -> tuple[list[Node], f
                 checking=_module_enabled(metadata),
                 connection=connection or {},
                 checks=metadata.get("checks") or {},
+                relaying=_module_enabled(metadata, "relay"),
+                route=route or {},
             )
         )
     return nodes, now
@@ -370,6 +395,8 @@ class ConnectionMap:
         # {server id: (interval, [{"id", "address"}])}; None before the first sweep.
         self.watch_lists: dict[int, tuple[int, list[dict[str, str]]]] | None = None
         self.last_error = ""
+        # {server id: (port, its public id, [{"id", "address", "port"}])}; empty while off.
+        self.relay_lists: dict[int, tuple[int, str, list[dict[str, Any]]]] | None = None
 
     def uptime(self) -> float:
         return time.monotonic() - self.started
@@ -428,6 +455,19 @@ class ConnectionMap:
                         {"id": by_id[child].public_id, "address": by_id[child].address}
                     )
         self.watch_lists = watch
+        port = settings.relay_port
+        self.relay_lists = {
+            node.id: (
+                port,
+                node.public_id,
+                [
+                    {"id": peer.public_id, "address": peer.address, "port": port}
+                    for peer in relay_peers(node, nodes, parents.get(node.id, CENTRAL))
+                ],
+            )
+            for node in nodes
+            if settings.relay_enabled and node.relaying
+        }
 
     @staticmethod
     def _update_presence(cur, node: Node, now: float, controlled: list[int]) -> None:
@@ -499,13 +539,16 @@ class ConnectionMap:
             )
 
 
-def describe_map(nodes: list[Node], settings: MapSettings, visible: Callable[[int], bool]) -> list[dict[str, Any]]:
+def describe_map(
+    nodes: list[Node], settings: MapSettings, visible: Callable[[int], bool], now: float | None = None
+) -> list[dict[str, Any]]:
     """Nodes for the client, parents first. Central is not included.
 
     Servers outside the administrator's scope appear only when something
     visible is below them, without any information about them.
     """
     by_id = {node.id: node for node in nodes}
+    by_public = {node.public_id: node for node in nodes}
     own_parents = build_tree(nodes, settings)
     own_children = children_of(own_parents)
     parents = effective_parents(by_id, own_parents)
@@ -565,6 +608,27 @@ def describe_map(nodes: list[Node], settings: MapSettings, visible: Callable[[in
         def name_of(other: Node | None) -> str | None:
             return other.name if other and visible(other.id) else None
 
+        # The controller's own word about this server: shown apart from the server's answer.
+        relayed = None
+        above = by_id.get(parent)
+        if above and visible(above.id) and above.online and above.checking and can_check(above, node):
+            check = above.checks.get(node.public_id)
+            if check:
+                relayed = {"by": above.name, "reachable": check["ok"]}
+
+        route = None
+        stored = node.route
+        if (
+            stored.get("at", 0) > (node.last_heartbeat or 0)
+            and (now if now is not None else time.time()) - stored.get("at", 0) < ROUTE_SHOWN_SECONDS
+        ):
+            route = {
+                "path": [by_public[i].public_id for i in stored["path"] if i in by_public and visible(by_public[i].id)],
+                "names": [name_of(by_public.get(i)) for i in stored["path"]],
+                "stage": stored.get("stage"),
+                "at": stored["at"],
+            }
+
         result.append(
             {
                 **entry,
@@ -575,6 +639,8 @@ def describe_map(nodes: list[Node], settings: MapSettings, visible: Callable[[in
                 "ip": node.address,
                 "status": status,
                 "link": {"state": state, "reason": reason},
+                "relayed": relayed,
+                "route": route,
                 "controlled": len(below),
                 "network": node.network,
                 "agent_version": node.agent_version,
@@ -613,10 +679,10 @@ def register_connection_map_routes(
             return denied
         with get_database_connection() as conn, conn.cursor() as cur:
             settings = load_settings(cur)
-            nodes, _ = load_nodes(cur, settings, connections.uptime())
+            nodes, now = load_nodes(cur, settings, connections.uptime())
         return {
             "success": True,
-            "nodes": describe_map(nodes, settings, access.server_ok),
+            "nodes": describe_map(nodes, settings, access.server_ok, now),
             "can_manage": access.full and access.can("manage"),
         }
 

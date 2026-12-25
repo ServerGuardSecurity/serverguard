@@ -63,7 +63,7 @@ ROUTINE_PATHS = frozenset(
 
 app = FastAPI(
     title="ServerGuard Central Authentication API",
-    version="1.7.3",
+    version="1.8.0",
     # The description of all routes is of no use to clients, only to attackers.
     docs_url=None,
     redoc_url=None,

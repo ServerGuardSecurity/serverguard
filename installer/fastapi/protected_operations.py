@@ -33,6 +33,7 @@ from notifications import record_event
 logger = logging.getLogger("serverguard.operations")
 
 WORKER_SECONDS = 5
+RETENTION_BATCHES = 100  # of 10 000 records of each kind in one hourly round
 REFUSED = "SG001"  # SQLSTATE of refusals by the database functions
 STATUS_CODES = {
     "session_ended": 401,
@@ -194,14 +195,14 @@ class OperationWorker:
 
     def run_once(self) -> dict[str, str]:
         """Returns {operation: status} of the operations that were due."""
+        if self.retention_rounds % 720 == 0:  # once an hour
+            self.clean_up()
+        self.retention_rounds += 1
         with self.connect() as conn, conn.cursor() as cur:
             cur.execute("SELECT * FROM sg_operations_due()")
             due = [row[0] for row in cur.fetchall()]
             cur.execute("SELECT execution_enabled FROM protected_settings")
             enabled = cur.fetchone()[0]
-            if self.retention_rounds % 720 == 0:  # once an hour
-                cur.execute("SELECT sg_apply_retention()")
-            self.retention_rounds += 1
         if not enabled:
             return {}
         results = {}
@@ -211,6 +212,20 @@ class OperationWorker:
             except Exception:  # the next operation must not wait for this one
                 logger.exception("Operation %s was not carried out", operation)
         return results
+
+    def clean_up(self) -> None:
+        """Remove expired records, batch by batch, until none are left.
+
+        A failure must not hold up the operations; the next hour tries again.
+        """
+        try:
+            for _ in range(RETENTION_BATCHES):
+                with self.connect() as conn, conn.cursor() as cur:
+                    cur.execute("SELECT sg_apply_retention()")
+                    if not cur.fetchone()[0]:
+                        return
+        except Exception:
+            logger.exception("Expired records were not removed")
 
     def execute(self, operation) -> str:
         with self.connect() as conn, conn.cursor() as cur:

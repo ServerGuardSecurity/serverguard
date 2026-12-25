@@ -2,6 +2,7 @@
 
 #include "mapcanvas.h"
 
+#include <QCheckBox>
 #include <QDateTime>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -103,6 +104,21 @@ QString reasonText(const QString& reason)
     return texts.value(reason);
 }
 
+// Where the way to Central breaks; the codes of sg_agent/core/relay.py.
+QString stageText(const QString& stage)
+{
+    static const QHash<QString, QString> texts = {
+        {"dns", QObject::tr("The name of Central cannot be resolved (DNS).")},
+        {"timeout", QObject::tr("Central does not answer, the connection times out.")},
+        {"refused", QObject::tr("Central refuses the connection: the service or the port is down.")},
+        {"unreachable", QObject::tr("There is no network route to Central.")},
+        {"network", QObject::tr("Network error.")},
+        {"certificate", QObject::tr("The certificate of Central is not confirmed.")},
+        {"no_response", QObject::tr("The connection opens, but Central does not answer the request.")},
+    };
+    return texts.value(stage, stage);
+}
+
 QString nodeTitle(const QJsonObject& node)
 {
     return node.value("hidden").toBool() ? QObject::tr("No access")
@@ -186,7 +202,11 @@ public:
         painter->drawText(QRectF(27, 66, width - 15, 20), Qt::AlignLeft | Qt::AlignVCenter,
                           statusText(node_.value("status").toString()));
 
-        if (!node_.value("replaces").toString().isEmpty())
+        // Offline stays offline: the ping reply of a controller is only shown beside it.
+        if (node_.value("status").toString() == "offline"
+            && node_.value("relayed").toObject().value("reachable").toBool())
+            line(66, 12, QFont::DemiBold, QColor("#B45A1C"), QObject::tr("ping only"), width, Qt::AlignRight);
+        else if (!node_.value("replaces").toString().isEmpty())
             line(66, 12, QFont::DemiBold, QColor("#B45A1C"), QObject::tr("backup"), width, Qt::AlignRight);
     }
 
@@ -513,6 +533,31 @@ void ConnectionMapView::buildScene()
         }
         TreeLayout(children, scene_, items_, byId_).place(kCentral, 0, 0);
 
+        // The way a report of a cut off server took: over the other links.
+        for (auto it = byId_.cbegin(); it != byId_.cend(); ++it)
+        {
+            const QJsonObject route = it.value().value("route").toObject();
+            if (route.isEmpty())
+                continue;
+            QStringList way{it.key()};
+            for (const QJsonValue& hop : route.value("path").toArray())
+                way.append(hop.toString());
+            way.append(kCentral);
+            const QPointF centre(kNodeWidth / 2, kNodeHeight / 2);
+            for (qsizetype i = 1; i < way.size(); ++i)
+            {
+                const MapNodeItem *from = items_.value(way.at(i - 1));
+                const MapNodeItem *to = items_.value(way.at(i));
+                if (!from || !to)
+                    continue;
+                const QPointF start = from->pos() + centre, end = to->pos() + centre;
+                QPainterPath path(start);
+                // Bent to the side, so that it does not lie on the ordinary links.
+                path.quadTo((start + end) / 2 + QPointF(kNodeWidth * 0.7, 0), end);
+                scene_->addPath(path, QPen(QColor("#D9731F"), 3, Qt::DashDotLine, Qt::RoundCap))->setZValue(-0.5);
+            }
+        }
+
         if (MapNodeItem *item = items_.value(selected))
             item->setSelected(true);
         else
@@ -557,9 +602,32 @@ void ConnectionMapView::updateDetails()
     row(QObject::tr("Status"), statusText(status), statusColor(status));
     row(QObject::tr("Role"), roleText(node.value("role").toString()));
     row(QObject::tr("Connection"), reasonText(node.value("link").toObject().value("reason").toString()));
+    if (!node.value("hidden").toBool() && node.value("id").toString() != kCentral && status != "unknown")
+        row(QObject::tr("Direct answer of the server"),
+            status == "offline" ? QObject::tr("No: the agent of the server is silent.")
+                                : QObject::tr("Yes: the agent of the server reports to Central."));
+    const QJsonObject relayed = node.value("relayed").toObject();
+    if (!relayed.isEmpty() && status != "unknown")
+    {
+        const QString by = relayed.value("by").toString();
+        row(QObject::tr("Through an intermediary"),
+            relayed.value("reachable").toBool()
+                ? QObject::tr("Controller %1 gets a ping reply. This is not an answer of the server to Central.").arg(by)
+                : QObject::tr("Controller %1 gets no ping reply.").arg(by));
+    }
     row(QObject::tr("IP address"), node.value("ip").toString());
     row(QObject::tr("Host name"), node.value("hostname").toString());
     row(QObject::tr("Network"), node.value("network").toString());
+    const QJsonObject route = node.value("route").toObject();
+    if (!route.isEmpty() && status != "unknown")
+    {
+        QStringList chain{nodeTitle(node)};
+        for (const QJsonValue& name : route.value("names").toArray())
+            chain.append(name.isString() ? name.toString() : QObject::tr("No access"));
+        chain.append(QStringLiteral("Central"));
+        row(QObject::tr("Cannot reach Central"), stageText(route.value("stage").toString()), QColor("#D33F3F"));
+        row(QObject::tr("The message came through"), chain.join(QStringLiteral(" → ")));
+    }
     if (!parentId.isEmpty())
         row(QObject::tr("Controlled by"), nodeTitle(byId_.value(parentId)));
     if (!node.value("hidden").toBool())
@@ -568,7 +636,7 @@ void ConnectionMapView::updateDetails()
     row(QObject::tr("Temporarily replaces"), node.value("replaces").toString());
     row(QObject::tr("Temporarily replaced by"), node.value("replaced_by").toString());
     if (node.value("last_seen_at").isDouble())
-        row(QObject::tr("Last agent signal"),
+        row(QObject::tr("Last direct signal of the server"),
             QDateTime::fromSecsSinceEpoch(static_cast<qint64>(node.value("last_seen_at").toDouble()))
                 .toString("dd.MM.yyyy HH:mm:ss"));
     row(QObject::tr("Agent version"), node.value("agent_version").toString());
@@ -620,6 +688,15 @@ void ConnectionMapView::editSettings(const QJsonObject& settings)
         form->addRow(field.title, input);
         inputs.insert(QLatin1String(field.key), input);
     }
+    auto *relay = new QCheckBox(QObject::tr("Pass messages of cut off servers through their neighbours"), &dialog);
+    relay->setToolTip(QObject::tr("The agents then listen on the port below. It has to be open between the servers."));
+    relay->setChecked(settings.value("relay_enabled").toBool());
+    form->addRow(relay);
+    auto *port = new QSpinBox(&dialog);
+    port->setRange(1024, 65535);
+    port->setValue(settings.value("relay_port").toInt(47600));
+    form->addRow(QObject::tr("Relay port"), port);
+    inputs.insert(QStringLiteral("relay_port"), port);
     auto *note = new QLabel(QObject::tr("Changing the first two values redistributes the servers."), &dialog);
     note->setWordWrap(true);
     form->addRow(note);
@@ -634,6 +711,7 @@ void ConnectionMapView::editSettings(const QJsonObject& settings)
     QJsonObject payload;
     for (auto it = inputs.cbegin(); it != inputs.cend(); ++it)
         payload.insert(it.key(), it.value()->value());
+    payload.insert(QStringLiteral("relay_enabled"), relay->isChecked());
 
     QPointer<ConnectionMapView> self(this);
     request_(QStringLiteral("PUT"), QStringLiteral("/api/v1/infrastructure/map/settings"), payload,

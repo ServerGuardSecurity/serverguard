@@ -194,7 +194,7 @@ def clean_up(cur) -> None:
     cur.execute("DELETE FROM session_refresh_tokens WHERE expires_at < NOW() - INTERVAL '7 days'")
     cur.execute("""DELETE FROM sessions s WHERE s.expires_at < NOW() - INTERVAL '90 days'
                 AND NOT EXISTS (SELECT 1 FROM session_refresh_tokens t WHERE t.session_id=s.id)""")
-    cur.execute("DELETE FROM login_attempts WHERE attempted_at < NOW() - INTERVAL '30 days'")
+    cur.execute("DELETE FROM login_attempts WHERE attempted_at < NOW() - INTERVAL '7 days'")
 
 
 def list_sessions(cur, user_id: int, current: str | None) -> list[dict[str, Any]]:

@@ -57,6 +57,8 @@ MAX_ATTEMPTS = len(RETRY_MINUTES) + 1
 EVENT_CATEGORIES: dict[str, str] = {
     "connection_warning": "connections",
     "connection_restored": "connections",
+    "central_unreachable": "connections",
+    "central_outage_log": "connections",
     "server_lost": "servers",
     "server_back": "servers",
     "disk_high": "servers",

@@ -4,7 +4,7 @@
     cd /opt/serverguard/installer/fastapi
     .venv/bin/python migrate.py --check    # try everything, keep nothing
     .venv/bin/python migrate.py            # backup, then update
-    .venv/bin/python migrate.py --rollback # backup, then 1.7.0 or 1.8.0 -> 1.6.0
+    .venv/bin/python migrate.py --rollback # backup, then 1.7.0 or newer -> 1.6.0
 
 Connects as the PostgreSQL superuser "postgres" through the local socket, which
 only root can do: the API's own role does not own the tables. The tests of
@@ -39,6 +39,7 @@ MIGRATIONS = [
     ("1.6.0", "migration_1.6.0_security.sql"),
     ("1.7.0", "migration_1.7.0_protected_operations.sql"),
     ("1.8.0", "migration_1.8.0_company_mail.sql"),
+    ("1.9.0", "migration_1.9.0_event_retention.sql"),
 ]
 ROLLBACK = ("1.7.0", "rollback_1.7.0.sql")
 
@@ -141,8 +142,8 @@ def export_operations(cur, target: Path) -> None:
 def roll_back(cur, export_to: Path) -> None:
     cur.execute("SET LOCAL lock_timeout = '15s'")
     cur.execute("SELECT version FROM schema_versions ORDER BY id DESC LIMIT 1")
-    # 1.8.0 only added the mail settings, which the same script removes.
-    if cur.fetchone()[0] not in (ROLLBACK[0], "1.8.0"):
+    # The same script also removes what 1.8.0 and 1.9.0 added.
+    if cur.fetchone()[0] not in (ROLLBACK[0], "1.8.0", "1.9.0"):
         raise RuntimeError(f"The database does not have version {ROLLBACK[0]} or newer.")
     export_operations(cur, export_to)
     cur.execute((Path(__file__).resolve().parent / ROLLBACK[1]).read_text(encoding="utf-8"))

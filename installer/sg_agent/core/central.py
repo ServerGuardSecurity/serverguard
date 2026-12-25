@@ -77,6 +77,10 @@ class Central:
         self.watch: dict = {}
         self.opener: urllib.request.OpenerDirector | None = None
         self.fingerprint: str | None = None
+        # Attempts in a row that did not reach Central, and why (modules/relay.py).
+        self.failures = 0
+        self.last_error: BaseException | None = None
+        self.relay: dict | None = None  # from the heartbeat
 
     def connect(self) -> urllib.request.OpenerDirector:
         address = urlsplit(self.config["central_api_url"])
@@ -107,16 +111,20 @@ class Central:
             headers=headers,
             method="POST",
         )
-        if self.opener is None:
-            self.opener = self.connect()
         try:
+            if self.opener is None:
+                self.opener = self.connect()
             with self.opener.open(request, timeout=TIMEOUT) as response:
                 result = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError:
+            self.failures = 0  # Central answered, although with a refusal
             raise
-        except OSError:
+        except OSError as error:
             self.opener = None  # the certificate may have been replaced: look again
+            self.failures += 1
+            self.last_error = error
             raise
+        self.failures = 0
         if not result.get("success", False):
             raise RuntimeError(result.get("message", "Central rejected the request."))
         return result
@@ -153,6 +161,8 @@ class Central:
                 "state": state,
             },
         )
+        if isinstance(answer.get("relay"), dict):
+            self.relay = answer["relay"]
         if isinstance(answer.get("watch"), dict):
             self.watch = answer["watch"]
         if isinstance(answer.get("certificate"), dict):

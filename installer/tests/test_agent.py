@@ -134,6 +134,7 @@ class AgentTest(unittest.TestCase):
             [line.split()[0] for line in output.getvalue().splitlines()],
             [
                 "connections",
+                "relay",
                 "security",
                 "security.ports",
                 "security.ssh_keys",

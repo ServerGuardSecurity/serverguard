@@ -906,6 +906,14 @@
             <source>Enter the application password.</source>
             <translation>Введите пароль приложения.</translation>
         </message>
+        <message>
+            <source>The server cannot reach Central</source>
+            <translation>Сервер не может связаться с Central</translation>
+        </message>
+        <message>
+            <source>Log of the time without Central</source>
+            <translation>Журнал потери связи с Central</translation>
+        </message>
     </context>
     <context>
         <name>ChangePasswordDialog</name>
@@ -5911,10 +5919,6 @@ Remote: %2
             <translation>Временно заменён на</translation>
         </message>
         <message>
-            <source>Last agent signal</source>
-            <translation>Последний сигнал агента</translation>
-        </message>
-        <message>
             <source>Agent version</source>
             <translation>Версия агента</translation>
         </message>
@@ -7879,7 +7883,131 @@ Not sent to: %1.</source>
             <source>For this service the SMTP login is the full email address.</source>
             <translation>У этого сервиса логин SMTP — полный адрес почты.</translation>
         </message>
-    </context>
+        <message>
+        <source>Directly from the server</source>
+        <translation>Напрямую от сервера</translation>
+    </message>
+        <message>
+            <source>Through an intermediary</source>
+            <translation>Через посредника</translation>
+        </message>
+        <message>
+            <source>Observed by Central</source>
+            <translation>Замечено Central</translation>
+        </message>
+        <message>
+            <source>Received</source>
+            <translation>Получено</translation>
+        </message>
+        <message>
+            <source>Received: %1</source>
+            <translation>Получено: %1</translation>
+        </message>
+        <message>
+            <source>Direct answer of the server</source>
+            <translation>Прямой ответ сервера</translation>
+        </message>
+        <message>
+            <source>No: the agent of the server is silent.</source>
+            <translation>Нет: агент сервера молчит.</translation>
+        </message>
+        <message>
+            <source>Yes: the agent of the server reports to Central.</source>
+            <translation>Да: агент сервера отвечает Central.</translation>
+        </message>
+        <message>
+            <source>Controller %1 gets a ping reply. This is not an answer of the server to Central.</source>
+            <translation>Контроллер %1 получает ответ на ping. Это не ответ самого сервера Central.</translation>
+        </message>
+        <message>
+            <source>Controller %1 gets no ping reply.</source>
+            <translation>Контроллер %1 не получает ответа на ping.</translation>
+        </message>
+        <message>
+            <source>Last direct signal of the server</source>
+            <translation>Последний прямой сигнал сервера</translation>
+        </message>
+        <message>
+            <source>ping only</source>
+            <translation>только ping</translation>
+        </message>
+        <message>
+            <source>The name of Central cannot be resolved (DNS).</source>
+            <translation>Имя Central не находится (DNS).</translation>
+        </message>
+        <message>
+            <source>Central does not answer, the connection times out.</source>
+            <translation>Central не отвечает: соединение обрывается по времени.</translation>
+        </message>
+        <message>
+            <source>Central refuses the connection: the service or the port is down.</source>
+            <translation>Central отклоняет соединение: служба или порт не работают.</translation>
+        </message>
+        <message>
+            <source>There is no network route to Central.</source>
+            <translation>Нет сетевого маршрута до Central.</translation>
+        </message>
+        <message>
+            <source>Network error.</source>
+            <translation>Ошибка сети.</translation>
+        </message>
+        <message>
+            <source>The certificate of Central is not confirmed.</source>
+            <translation>Сертификат Central не подтверждён.</translation>
+        </message>
+        <message>
+            <source>The connection opens, but Central does not answer the request.</source>
+            <translation>Соединение есть, но Central не отвечает на запрос.</translation>
+        </message>
+        <message>
+            <source>Cannot reach Central</source>
+            <translation>Не может связаться с Central</translation>
+        </message>
+        <message>
+            <source>The message came through</source>
+            <translation>Сообщение прошло по цепочке</translation>
+        </message>
+        <message>
+            <source>Pass messages of cut off servers through their neighbours</source>
+            <translation>Передавать сообщения отрезанных серверов через соседей</translation>
+        </message>
+        <message>
+            <source>The agents then listen on the port below. It has to be open between the servers.</source>
+            <translation>Агенты начнут слушать порт ниже. Он должен быть открыт между серверами.</translation>
+        </message>
+        <message>
+            <source>Relay port</source>
+            <translation>Порт пересылки</translation>
+        </message>
+        <message>
+            <source>Server cannot reach Central</source>
+            <translation>Сервер не может связаться с Central</translation>
+        </message>
+        <message>
+            <source>Log of the time without Central</source>
+            <translation>Журнал времени без связи с Central</translation>
+        </message>
+        <message>
+            <source>Another server reported this. It does not confirm a direct connection with the server.</source>
+            <translation>Это сообщил другой сервер. Прямую связь такое сообщение не подтверждает.</translation>
+        </message>
+        <message>
+            <source>Chain of the message</source>
+            <translation>Цепочка сообщения</translation>
+        </message>
+        <message>
+            <source>Cause</source>
+            <translation>Причина</translation>
+        </message>
+        <message>
+            <source>No answer since</source>
+            <translation>Нет ответа с</translation>
+        </message>
+        <message>
+            <source>Neighbours that also failed</source>
+            <translation>Соседи, которые тоже не смогли</translation>
+        </message>
+</context>
     <context>
         <name>RegistrationWindow</name>
         <message>

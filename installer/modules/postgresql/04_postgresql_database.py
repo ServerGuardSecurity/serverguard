@@ -4,7 +4,7 @@
 ServerGuard Central - PostgreSQL Database Setup
 
 Installer module version: 1.0.1
-Database schema baseline: 1.8.0
+Database schema baseline: 1.9.0
 Target: Ubuntu 22.04+ / PostgreSQL 14+
 
 This is a fresh-install installer, not a database migration runner.
@@ -57,7 +57,7 @@ from pathlib import Path
 
 MODULE_NAME = "SERVERGUARD POSTGRESQL DATABASE SETUP"
 MODULE_VERSION = "1.0.1"
-EXPECTED_SCHEMA_VERSION = "1.8.0"
+EXPECTED_SCHEMA_VERSION = "1.9.0"
 
 DATABASE_NAME = "serverguard_central"
 DATABASE_USER = "serverguard_app"
@@ -129,6 +129,7 @@ REQUIRED_TABLES = {
     "operation_approvals",
     "operation_history",
     "organization_mail_settings",
+    "purged_event_ids",
 }
 
 
@@ -506,7 +507,7 @@ def refuse_nonempty_database_for_fresh_install():
             "Refusing to apply the initial-install schema to a database "
             f"that already contains {count} public tables. No tables or data "
             "were deleted. Run this module with --verify for an existing "
-            "1.8.0 installation, or use the separate migration mechanism "
+            "1.9.0 installation, or use the separate migration mechanism "
             "for an older installation."
         )
 

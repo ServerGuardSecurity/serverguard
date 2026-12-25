@@ -183,7 +183,11 @@ QString detailKeyTitle(const QString& key)
         {QStringLiteral("remote_port"), QObject::tr("Port of the other side")},
         {QStringLiteral("count"), QObject::tr("Count")},
         {QStringLiteral("ports"), QObject::tr("Ports")},
-        {QStringLiteral("public_id"), QObject::tr("Public ID")}
+        {QStringLiteral("public_id"), QObject::tr("Public ID")},
+        {QStringLiteral("chain"), QObject::tr("Chain of the message")},
+        {QStringLiteral("cause"), QObject::tr("Cause")},
+        {QStringLiteral("no_answer_since"), QObject::tr("No answer since")},
+        {QStringLiteral("neighbours_also_failed"), QObject::tr("Neighbours that also failed")}
     };
 
     const auto it = titles.constFind(key.toLower());
@@ -381,6 +385,10 @@ QString actionTitle(const QString& action)
         return QObject::tr("Controller is working again");
     if (value == QStringLiteral("connection_warning"))
         return QObject::tr("Controller cannot see the server");
+    if (value == QStringLiteral("central_unreachable"))
+        return QObject::tr("Server cannot reach Central");
+    if (value == QStringLiteral("central_outage_log"))
+        return QObject::tr("Log of the time without Central");
     if (value == QStringLiteral("connection_restored"))
         return QObject::tr("Controller sees the server again");
     if (value == QStringLiteral("map_settings_changed"))
@@ -630,6 +638,19 @@ QString descriptionText(const QJsonObject& event)
     return description;
 }
 
+// Whether the server itself said it, or somebody else said it about the server.
+QString deliveryTitle(const QJsonObject& event)
+{
+    const QString delivery = event.value(QStringLiteral("delivery")).toString();
+    if (delivery == QStringLiteral("direct"))
+        return QObject::tr("Directly from the server");
+    if (delivery == QStringLiteral("relayed"))
+        return QObject::tr("Through an intermediary");
+    if (delivery == QStringLiteral("central"))
+        return QObject::tr("Observed by Central");
+    return QStringLiteral("—");
+}
+
 QString filterTextForEvent(const QJsonObject& event)
 {
     QStringList values;
@@ -640,6 +661,7 @@ QString filterTextForEvent(const QJsonObject& event)
            << usernameText(event)
            << ipText(event)
            << descriptionText(event)
+           << deliveryTitle(event)
            << QString::fromUtf8(
                   QJsonDocument(event.value(QStringLiteral("details")).toObject())
                       .toJson(QJsonDocument::Compact));
@@ -671,6 +693,9 @@ QString readableEventDetails(const QJsonObject& event)
     lines << QObject::tr("Time: %1").arg(timestampText(event));
     lines << QObject::tr("User: %1").arg(usernameText(event));
     lines << QObject::tr("IP address: %1").arg(ipText(event));
+    lines << QObject::tr("Received: %1").arg(deliveryTitle(event));
+    if (event.value(QStringLiteral("delivery")).toString() == QStringLiteral("relayed"))
+        lines << QObject::tr("Another server reported this. It does not confirm a direct connection with the server.");
 
     const QString publicId = firstString(event, {"public_id", "id", "event_id"});
     if (!publicId.isEmpty())
@@ -914,7 +939,7 @@ void EventsView::buildUi()
 
     eventsTree_ = new QTreeWidget(tableCard);
     eventsTree_->setObjectName(QStringLiteral("eventsTree"));
-    eventsTree_->setColumnCount(8);
+    eventsTree_->setColumnCount(9);
     eventsTree_->setHeaderLabels({
         QObject::tr("Time"),
         QObject::tr("Level"),
@@ -923,7 +948,8 @@ void EventsView::buildUi()
         QObject::tr("User"),
         QObject::tr("IP address"),
         QObject::tr("Result"),
-        QObject::tr("Description")
+        QObject::tr("Description"),
+        QObject::tr("Received")
     });
     eventsTree_->setRootIsDecorated(false);
     eventsTree_->setItemsExpandable(false);
@@ -942,6 +968,8 @@ void EventsView::buildUi()
     eventsTree_->header()->setSectionResizeMode(4, QHeaderView::ResizeToContents);
     eventsTree_->header()->setSectionResizeMode(5, QHeaderView::ResizeToContents);
     eventsTree_->header()->setSectionResizeMode(6, QHeaderView::ResizeToContents);
+    eventsTree_->header()->setSectionResizeMode(8, QHeaderView::ResizeToContents);
+    eventsTree_->header()->moveSection(8, 7);  // the description stays last and takes the rest
     tableLayout->addWidget(eventsTree_, 1);
 
     auto* detailsCard = new QFrame(splitter);
@@ -1251,6 +1279,7 @@ void EventsView::applyFilters()
         item->setText(6, outcomeTitle(outcome));
         item->setText(7, descriptionText(event));
         item->setToolTip(7, descriptionText(event));
+        item->setText(8, deliveryTitle(event));
 
         const QColor foreground = outcome == EventOutcome::Success
                                       ? kSuccessColor
@@ -1366,6 +1395,7 @@ void EventsView::exportCsv()
         QObject::tr("IP address"),
         QObject::tr("Result"),
         QObject::tr("Description"),
+        QObject::tr("Received"),
         QObject::tr("Additional data")
     };
 
@@ -1390,6 +1420,7 @@ void EventsView::exportCsv()
             ipText(event),
             outcomeTitle(eventOutcome(event)),
             descriptionText(event),
+            deliveryTitle(event),
             detailsText
         };
 
