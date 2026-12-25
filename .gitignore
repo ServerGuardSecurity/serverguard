@@ -123,3 +123,6 @@ venv/
 *.p12
 *.pfx
 central_config.dat
+
+# Linux packages and source archives (tools/build_linux.sh)
+/dist/

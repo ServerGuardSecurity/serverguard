@@ -1,14 +1,16 @@
 // Encrypted files of the program (common/secureconfig.*, common/keyprotector.*):
 // format, protection against changes and the folder of the settings.
 //
-// On Windows the files are protected with DPAPI, as in the program. Where the
-// system has no KeyProtector yet (Linux, see docs/CROSS_PLATFORM_PLAN.md) the
-// tests use Kind::Test, which only test programs have.
+// On Windows the files are protected with DPAPI, as in the program. The
+// keyring of Linux (Kind::SecretService) is tested on every system with a
+// store in memory in place of the keyring: the files and the master key are
+// the same as in the program, only the place of the master key differs.
 //
 //   cmake -DSERVERGUARD_TESTS=ON ... && secureconfig_test
 
 #include "common/apppaths.h"
 #include "common/keyprotector.h"
+#include "common/masterkeyprotector.h"
 #include "common/secureconfig.h"
 
 #include <QDir>
@@ -75,6 +77,51 @@ QByteArray makeVersion1(const QByteArray& plaintext, QString& error)
     return header + tag + ciphertext;
 }
 
+// The keyring of the user, in memory.
+class MemoryStore final : public MasterKeyProtector::Store
+{
+public:
+    QByteArray masterKey;
+    bool present = false;
+    QString failure;       // not empty: the keyring is not available
+    bool refuseWrite = false;
+    QByteArray otherCopy;  // not empty: another copy of the program wrote this key at the same time
+    int writes = 0;
+
+    ReadResult read(QByteArray& key, QString& error) override
+    {
+        if (!failure.isEmpty())
+        {
+            error = failure;
+            return ReadResult::Failed;
+        }
+        if (!present)
+            return ReadResult::Missing;
+        key = masterKey;
+        return ReadResult::Found;
+    }
+
+    bool write(const QByteArray& key, QString& error) override
+    {
+        if (refuseWrite)
+        {
+            error = QStringLiteral("refused by the test");
+            return false;
+        }
+        ++writes;
+        masterKey = otherCopy.isEmpty() ? key : otherCopy;
+        present = true;
+        return true;
+    }
+};
+
+QByteArray randomKey()
+{
+    QByteArray key(32, '\0');
+    RAND_bytes(reinterpret_cast<unsigned char*>(key.data()), 32);
+    return key;
+}
+
 } // namespace
 
 class SecureConfigTest : public QObject
@@ -84,6 +131,7 @@ class SecureConfigTest : public QObject
 private:
     QTemporaryDir directory_;
     bool systemProtector_ = false;  // DPAPI is there, the files are protected for real
+    MemoryStore keyring_;           // the keyring of Linux, where it is tested
 
     QString file(const QString& name) const { return directory_.filePath(name); }
 
@@ -95,6 +143,16 @@ private:
         return path;
     }
 
+    // Back to the protector of initTestCase.
+    void restoreKeyring()
+    {
+#ifdef Q_OS_WIN
+        KeyProtector::useMasterKeyStore(nullptr);
+#else
+        KeyProtector::useMasterKeyStore(&keyring_);
+#endif
+    }
+
 private slots:
     void initTestCase()
     {
@@ -102,7 +160,7 @@ private slots:
 #ifdef Q_OS_WIN
         systemProtector_ = true;
 #else
-        KeyProtector::useTestProtector(true);
+        KeyProtector::useMasterKeyStore(&keyring_);
 #endif
     }
 
@@ -233,6 +291,153 @@ private slots:
         const QFileDevice::Permissions folder = QFileInfo(QFileInfo(path).path()).permissions();
         QVERIFY(!(folder & (QFileDevice::ReadGroup | QFileDevice::ReadOther | QFileDevice::ExeGroup | QFileDevice::ExeOther)));
 #endif
+    }
+
+    // --- Kind::SecretService: the master key in the keyring ----------------
+
+    void keyringFilesAreReadBackAndProtected()
+    {
+        MemoryStore store;
+        KeyProtector::useMasterKeyStore(&store);
+        const QString path = saved(QStringLiteral("keyring/file.dat"));
+        const QByteArray original = readAll(path);
+        QCOMPARE(static_cast<quint8>(original.at(6)), static_cast<quint8>(KeyProtector::Kind::SecretService));
+        QCOMPARE(store.writes, 1);
+
+        QByteArray plaintext;
+        QString error;
+        QVERIFY2(SecureConfig::loadDecrypted(path, plaintext, error), qPrintable(error));
+        QCOMPARE(plaintext, kSecret);
+
+        for (qsizetype i = 0; i < original.size(); ++i)
+        {
+            QByteArray changed = original;
+            changed[i] = static_cast<char>(changed.at(i) ^ 0x01);
+            QVERIFY(writeAll(path, changed));
+            QVERIFY2(!SecureConfig::loadDecrypted(path, plaintext, error), qPrintable(QStringLiteral("byte %1").arg(i)));
+            QVERIFY(plaintext.isEmpty());
+        }
+
+        // The file of another user: another master key in the keyring.
+        QVERIFY(writeAll(path, original));
+        MemoryStore other;
+        other.masterKey = randomKey();
+        other.present = true;
+        KeyProtector::useMasterKeyStore(&other);
+        QVERIFY(!SecureConfig::loadDecrypted(path, plaintext, error));
+        QVERIFY2(error.contains(QLatin1String("another key")), qPrintable(error));
+
+        restoreKeyring();
+    }
+
+    void masterKeyIsCreatedOnceAndKept()
+    {
+        MemoryStore store;
+        const QByteArray first = randomKey(), second = randomKey();
+        QByteArray wrappedFirst, wrappedSecond, key;
+        QString error;
+        QVERIFY2(MasterKeyProtector::wrap(store, first, wrappedFirst, error), qPrintable(error));
+        QVERIFY2(MasterKeyProtector::wrap(store, second, wrappedSecond, error), qPrintable(error));
+        QCOMPARE(store.writes, 1);
+        QCOMPARE(store.masterKey.size(), MasterKeyProtector::MASTER_KEY_SIZE);
+        QVERIFY(!wrappedFirst.contains(first));
+        QVERIFY(wrappedFirst != wrappedSecond);
+
+        QVERIFY2(MasterKeyProtector::unwrap(store, wrappedFirst, key, error), qPrintable(error));
+        QCOMPARE(key, first);
+        QVERIFY2(MasterKeyProtector::unwrap(store, wrappedSecond, key, error), qPrintable(error));
+        QCOMPARE(key, second);
+    }
+
+    void readingNeverCreatesTheMasterKey()
+    {
+        MemoryStore creator, empty;
+        QByteArray wrapped, key;
+        QString error;
+        QVERIFY(MasterKeyProtector::wrap(creator, randomKey(), wrapped, error));
+        QVERIFY(!MasterKeyProtector::unwrap(empty, wrapped, key, error));
+        QVERIFY2(error.contains(QLatin1String("not in the keyring")), qPrintable(error));
+        QCOMPARE(empty.writes, 0);
+        QVERIFY(!empty.present);
+        QVERIFY(key.isEmpty());
+    }
+
+    void changedWrappedKeyIsRefused()
+    {
+        MemoryStore store;
+        QByteArray wrapped, key;
+        QString error;
+        QVERIFY(MasterKeyProtector::wrap(store, randomKey(), wrapped, error));
+        for (qsizetype i = 0; i < wrapped.size(); ++i)
+        {
+            QByteArray changed = wrapped;
+            changed[i] = static_cast<char>(changed.at(i) ^ 0x01);
+            QVERIFY2(!MasterKeyProtector::unwrap(store, changed, key, error), qPrintable(QStringLiteral("byte %1").arg(i)));
+            QVERIFY(key.isEmpty());
+        }
+        QVERIFY(!MasterKeyProtector::unwrap(store, wrapped.left(wrapped.size() - 1), key, error));
+        QVERIFY(!MasterKeyProtector::unwrap(store, wrapped + '\0', key, error));
+        QVERIFY(!MasterKeyProtector::unwrap(store, QByteArray(), key, error));
+    }
+
+    void damagedMasterKeyIsRefused()
+    {
+        MemoryStore store;
+        store.masterKey = QByteArray(16, 'x');
+        store.present = true;
+        QByteArray wrapped;
+        QString error;
+        QVERIFY(!MasterKeyProtector::wrap(store, randomKey(), wrapped, error));
+        QVERIFY2(error.contains(QLatin1String("damaged")), qPrintable(error));
+        QCOMPARE(store.writes, 0);
+        QCOMPARE(store.masterKey, QByteArray(16, 'x'));
+    }
+
+    void keyringErrorsAreReported()
+    {
+        MemoryStore locked;
+        locked.failure = QStringLiteral("the keyring is locked");
+        QByteArray wrapped, key;
+        QString error;
+        QVERIFY(!MasterKeyProtector::wrap(locked, randomKey(), wrapped, error));
+        QCOMPARE(error, locked.failure);
+        QCOMPARE(locked.writes, 0);
+        QVERIFY(wrapped.isEmpty());
+
+        MemoryStore readOnly;
+        readOnly.refuseWrite = true;
+        QVERIFY(!MasterKeyProtector::wrap(readOnly, randomKey(), wrapped, error));
+        QCOMPARE(error, QStringLiteral("refused by the test"));
+        QVERIFY(wrapped.isEmpty());
+
+        // A file is not saved when the keyring does not work.
+        KeyProtector::useMasterKeyStore(&locked);
+        const QString path = file(QStringLiteral("keyring/locked.dat"));
+        QVERIFY(!SecureConfig::saveEncrypted(path, kSecret, error));
+        QVERIFY(!QFileInfo::exists(path));
+        restoreKeyring();
+    }
+
+    void wrongSizeOfKeyIsRefused()
+    {
+        MemoryStore store;
+        QByteArray wrapped;
+        QString error;
+        QVERIFY(!MasterKeyProtector::wrap(store, QByteArray(31, 'k'), wrapped, error));
+        QCOMPARE(store.writes, 0);
+    }
+
+    void simultaneousCreationUsesTheKeptKey()
+    {
+        MemoryStore store;
+        store.otherCopy = randomKey();
+        const QByteArray key = randomKey();
+        QByteArray wrapped, back;
+        QString error;
+        QVERIFY2(MasterKeyProtector::wrap(store, key, wrapped, error), qPrintable(error));
+        QCOMPARE(store.masterKey, store.otherCopy);
+        QVERIFY2(MasterKeyProtector::unwrap(store, wrapped, back, error), qPrintable(error));
+        QCOMPARE(back, key);
     }
 
     void settingsFolderOfTheSystem()

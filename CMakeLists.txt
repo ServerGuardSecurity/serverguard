@@ -141,11 +141,14 @@ if(WIN32)
     )
     set(SERVERGUARD_PLATFORM_LIBS Crypt32)
 else()
+    # The keyring of the user (Secret Service). QtKeychain has to be built
+    # against the same Qt as the program, see README.md.
+    find_package(Qt6Keychain CONFIG REQUIRED)
     set(SERVERGUARD_PLATFORM_SOURCES
         common/keyprotector_unix.cpp
         common/securitykeydevice_unsupported.cpp
     )
-    set(SERVERGUARD_PLATFORM_LIBS)
+    set(SERVERGUARD_PLATFORM_LIBS Qt6Keychain::Qt6Keychain)
 endif()
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
@@ -328,8 +331,12 @@ qt_add_executable(Server WIN32
     common/consolewindow.cpp
     common/consolewindow.h
     common/installerpath.h
+    common/aesgcm.cpp
+    common/aesgcm.h
     common/keyprotector.cpp
     common/keyprotector.h
+    common/masterkeyprotector.cpp
+    common/masterkeyprotector.h
     common/secureconfig.cpp
     common/secureconfig.h
     common/securitykey.cpp
@@ -417,6 +424,12 @@ target_compile_definitions(Server PRIVATE
 
 target_compile_options(Server PRIVATE ${SERVERGUARD_WARNINGS})
 
+# Installed on Linux, the program finds the Qt libraries that
+# qt_generate_deploy_app_script puts next to it (bin/../lib).
+if(UNIX AND NOT APPLE)
+    set_target_properties(Server PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
+endif()
+
 # ==================================================
 # TESTS (off by default, see tests/operations_test.cpp)
 # ==================================================
@@ -440,8 +453,10 @@ if(SERVERGUARD_TESTS)
     # Encrypted files of the tests: KeyProtector of the system, or Kind::Test
     # where the system has none yet (see keyprotector.h).
     set(SERVERGUARD_SECURECONFIG_SOURCES
+        common/aesgcm.cpp common/aesgcm.h
         common/apppaths.h
         common/keyprotector.cpp common/keyprotector.h
+        common/masterkeyprotector.cpp common/masterkeyprotector.h
         common/secureconfig.cpp common/secureconfig.h)
     list(FILTER SERVERGUARD_PLATFORM_SOURCES INCLUDE REGEX "keyprotector_")
     list(APPEND SERVERGUARD_SECURECONFIG_SOURCES ${SERVERGUARD_PLATFORM_SOURCES})
@@ -454,7 +469,8 @@ if(SERVERGUARD_TESTS)
         common/sshidentity.cpp common/sshidentity.h
         ${SERVERGUARD_SECURECONFIG_SOURCES})
 
-    # Format of the encrypted files, KeyProtector and the folder of the settings.
+    # Format of the encrypted files, KeyProtector, the master key of the keyring
+    # (with a store in memory) and the folder of the settings.
     qt_add_executable(secureconfig_test
         tests/secureconfig_test.cpp
         ${SERVERGUARD_SECURECONFIG_SOURCES})

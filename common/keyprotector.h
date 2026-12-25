@@ -5,12 +5,17 @@
 #include <QString>
 #include <QtGlobal>
 
+namespace MasterKeyProtector
+{
+class Store;
+}
+
 // Protects the AES key of an encrypted file (see secureconfig.h) with what the
 // system offers, so that only the same user on the same computer gets it back:
 //
 //   Dpapi          Windows DPAPI, current Windows user
 //   SecretService  Linux: master key in the user's keyring (GNOME Keyring,
-//                  KWallet); not implemented yet, see docs/CROSS_PLATFORM_PLAN.md
+//                  KWallet) through QtKeychain, see masterkeyprotector.h
 //
 // The kind is written into the file and is covered by its GCM tag.
 namespace KeyProtector
@@ -37,6 +42,11 @@ bool unwrap(Kind kind, const QByteArray& wrapped, QByteArray& key, QString& erro
 // For the test programs: new files are protected with Kind::Test. No effect
 // without SERVERGUARD_TEST_PROTECTOR.
 void useTestProtector(bool enabled);
+
+// For the test programs: Kind::SecretService uses this store in place of the
+// keyring of the system, on every system, and new files are protected with it.
+// nullptr: back to the system. No effect without SERVERGUARD_TEST_PROTECTOR.
+void useMasterKeyStore(MasterKeyProtector::Store* store);
 
 } // namespace KeyProtector
 

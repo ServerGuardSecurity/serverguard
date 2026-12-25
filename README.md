@@ -57,7 +57,20 @@ ctest --preset windows-mingw          # secureconfig_test, sshidentity_test
 
 ## Сборка клиента (Linux, предварительно)
 
-Нужны Qt 6.12 `gcc_64` (онлайн-установщик Qt или `aqtinstall` в `~/Qt/6.12.0/gcc_64`: в Ubuntu 24.04 есть только Qt 6.4), CMake 3.21+, Ninja и пакеты `libssh-dev libssl-dev pkg-config`.
+Нужны Qt 6.12 `gcc_64` (онлайн-установщик Qt или `aqtinstall` в `~/Qt/6.12.0/gcc_64`: в Ubuntu 24.04 есть только Qt 6.4), CMake 3.21+, Ninja и пакеты `libssh-dev libssl-dev pkg-config libsecret-1-dev`.
+
+Проще всего — `tools/build_linux.sh` (Ubuntu 24.04, Debian 12+): ставит пакеты через apt (спросит пароль sudo), Qt 6.12 через `aqtinstall` в `~/Qt`, собирает QtKeychain, программу и тесты и складывает всё в `dist/ServerGuard-linux-x64/` и `dist/ServerGuard-linux-x64.tar.gz`. Запуск: `dist/ServerGuard-linux-x64/bin/Server`. Ниже — то же вручную.
+
+QtKeychain (связка ключей пользователя) нужно собрать с тем же Qt, пакет `qtkeychain-qt6-dev` из Ubuntu собран с Qt 6.4 и не подходит:
+
+```sh
+git clone --branch 0.15.0 --depth 1 https://github.com/frankosterfeld/qtkeychain.git
+cmake -S qtkeychain -B qtkeychain/build -G Ninja -DBUILD_WITH_QT6=ON -DBUILD_TRANSLATIONS=OFF \
+      -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$HOME/Qt/6.12.0/gcc_64 -DCMAKE_INSTALL_PREFIX=$HOME/Qt/6.12.0/gcc_64
+cmake --build qtkeychain/build && cmake --install qtkeychain/build
+```
+
+Затем:
 
 ```sh
 cmake --preset linux-gcc
@@ -65,7 +78,9 @@ cmake --build --preset linux-gcc
 ctest --preset linux-gcc
 ```
 
-Пока не работают (план — `docs/CROSS_PLATFORM_PLAN.md`): сохранение зашифрованных настроек (ключ будет храниться в связке ключей пользователя, Secret Service), ключи безопасности FIDO2 и самообновление. Настройки хранятся в `~/.config/ServerGuard/Central` (каталог 0700, файлы 0600).
+Настройки хранятся в `~/.config/ServerGuard/Central` (каталог 0700, файлы 0600). Ключ каждого зашифрованного файла защищён мастер-ключом из связки ключей пользователя (Secret Service: GNOME Keyring или KWallet, запись `ServerGuard` / `config-master-key-v1`); мастер-ключ создаётся при первом сохранении. Без связки ключей (сеанс SSH, нет графического окружения) настройки не сохраняются: программа сообщает, что связка недоступна. Удалив запись из связки, вы теряете доступ ко всем зашифрованным файлам программы.
+
+Пока не работают (план — `docs/CROSS_PLATFORM_PLAN.md`): ключи безопасности FIDO2 и самообновление.
 
 ## Языки
 
@@ -308,7 +323,7 @@ sudo python3 /usr/local/lib/serverguard_agent.py enable security.ssh_logins.succ
 3. После входа по паролю программа предлагает добавить ключ в `~/.ssh/authorized_keys` этого пользователя. Ключ добавляется с `no-agent-forwarding,no-port-forwarding,no-X11-forwarding,no-user-rc`: украденным ключом нельзя пробросить порты в сеть за сервером.
 4. Если пользователь не root, а `sudo` без пароля не разрешён (`sudo -n`), пароль для sudo спрашивается один раз на подключение и после него стирается из памяти.
 
-Закрытый ключ хранится только в `%APPDATA%\ServerGuard\Central\ssh_identity.dat` (на Linux — `~/.config/ServerGuard/Central`), зашифрованным AES-256-GCM с ключом под защитой системы (на Windows — DPAPI, только для текущего пользователя). После 1.8.0 файлы пишутся в формате `SGCFG2`, в котором записан способ защиты ключа; файлы `SGCFG1` прежних версий читаются и при следующем сохранении переписываются. Управление — «Настройки > SSH-ключ»: отпечаток и открытый ключ, «Удалить с сервера...», замена ключа, удаление с компьютера. Если компьютер мог быть скомпрометирован, сначала удалите ключ с серверов, затем замените его. Первая установка Central (окна регистрации) пока входит по паролю; ключ добавляется при первом обновлении Central или установке агента.
+Закрытый ключ хранится только в `%APPDATA%\ServerGuard\Central\ssh_identity.dat` (на Linux — `~/.config/ServerGuard/Central`), зашифрованным AES-256-GCM с ключом под защитой системы (на Windows — DPAPI, на Linux — связка ключей пользователя; в обоих случаях только для текущего пользователя). После 1.8.0 файлы пишутся в формате `SGCFG2`, в котором записан способ защиты ключа; файлы `SGCFG1` прежних версий читаются и при следующем сохранении переписываются. Управление — «Настройки > SSH-ключ»: отпечаток и открытый ключ, «Удалить с сервера...», замена ключа, удаление с компьютера. Если компьютер мог быть скомпрометирован, сначала удалите ключ с серверов, затем замените его. Первая установка Central (окна регистрации) пока входит по паролю; ключ добавляется при первом обновлении Central или установке агента.
 
 ### Свой ключ или пароль для каждого сервера
 

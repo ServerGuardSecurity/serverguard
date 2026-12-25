@@ -55,7 +55,7 @@ bool unwrap(Kind kind, const QByteArray& wrapped, QByteArray& key, QString& erro
 }
 ```
 
-Реализации в отдельных файлах, которые CMake подключает по платформе: `keyprotector_win.cpp` (перенос текущего DPAPI-кода без изменений), `keyprotector_secretservice.cpp`. `secureconfig.cpp` перестаёт содержать `#ifdef Q_OS_WIN`.
+Реализации в отдельных файлах, которые CMake подключает по платформе: `keyprotector_windows.cpp` (перенос текущего DPAPI-кода без изменений), `keyprotector_unix.cpp` (QtKeychain). Обёртка мастер-ключом (`masterkeyprotector.cpp`) от системы не зависит: связка ключей скрыта за интерфейсом `Store`, поэтому логика проверяется тестами и на Windows. AES-GCM общий — `aesgcm.cpp`. `secureconfig.cpp` перестаёт содержать `#ifdef Q_OS_WIN`.
 
 ### Формат файла
 
@@ -63,7 +63,7 @@ bool unwrap(Kind kind, const QByteArray& wrapped, QByteArray& key, QString& erro
 "SGCFG2"  6 байт
 kind      1 байт   (1 = DPAPI, 2 = Secret Service)
 длина     4 байта  big-endian
-wrapped   DPAPI-блоб | nonce(12) + tag(16) + AES-GCM(мастер-ключ, DEK)
+wrapped   DPAPI-блоб | версия(1) + nonce(12) + tag(16) + AES-GCM(мастер-ключ, DEK)
 nonce     12 байт
 тег GCM   16 байт
 шифротекст
@@ -75,7 +75,8 @@ nonce     12 байт
 ### Secret Service на Linux
 
 - Библиотека: **QtKeychain** (`qtkeychain-qt6` в vcpkg, `qtkeychain-qt6-dev` в Debian/Ubuntu). Работает и с GNOME Keyring, и с KWallet через `org.freedesktop.secrets`; на Windows её не используем, чтобы не трогать существующие файлы.
-- Запись: сервис `ServerGuard`, ключ `config-master-key-v1`, значение — 32 случайных байта (`RAND_bytes`). Создаётся при первом сохранении.
+- Запись: сервис `ServerGuard`, ключ `config-master-key-v1`, значение — 32 случайных байта (`RAND_bytes`). Создаётся только при сохранении, никогда при чтении. После записи значение читается обратно: если две копии программы создали ключ одновременно, обе пользуются тем, что осталось в связке.
+- Обёрнутый ключ: байт версии (1), nonce, тег, 32 байта шифротекста; AAD — метка `ServerGuard master key wrap` и байт версии.
 - Мастер-ключ живёт в памяти только на время `wrap/unwrap` и стирается `OPENSSL_cleanse`.
 - QtKeychain асинхронный; в `KeyProtector` он вызывается синхронно через `QEventLoop` с таймаутом (связка может показать окно разблокировки).
 - Нет Secret Service (сервер без графики, сессия SSH, WSL без D-Bus): ошибка с понятным текстом. Ниже — запасной вариант, который включается только явно.
@@ -121,14 +122,16 @@ LoadCredentialEncrypted=database.env:/etc/serverguard/creds/database.env.cred
 
 ### Этап 1. Протектор и пути
 
-1. Вынести DPAPI в `keyprotector_win.cpp`, ввести `KeyProtector` и формат SGCFG2 с чтением SGCFG1.
+1. Вынести DPAPI в `keyprotector_windows.cpp`, ввести `KeyProtector` и формат SGCFG2 с чтением SGCFG1.
 2. `AppPaths::configDirectory()` вместо `qEnvironmentVariable("APPDATA")` в `secureconfig.cpp`, `sshidentity.cpp`, `sshhostkey.cpp`, `sshaccess.cpp`; на Windows путь не меняется.
 3. Права 0600/0700 на Linux.
 4. Нейтральные тексты сообщений, обновить `translations/serverguard_ru.ts`.
 
 ### Этап 2. Secret Service
 
-`keyprotector_secretservice.cpp` на QtKeychain, синхронная обёртка, понятные ошибки «связка ключей недоступна / заблокирована / отказ пользователя».
+`keyprotector_unix.cpp` на QtKeychain, синхронная обёртка, понятные ошибки «связка ключей недоступна / заблокирована / отказ пользователя».
+
+Сделано: `MasterKeyProtector` (обёртка, не зависит от системы), `keyprotector_unix.cpp` (QtKeychain, ожидание до 2 минут на разблокировку), `find_package(Qt6Keychain)` на Linux. Тесты с хранилищем в памяти идут на Windows и Linux: файлы с `Kind::SecretService`, подмена любого байта файла и обёрнутого ключа, чужой мастер-ключ, чтение не создаёт мастер-ключ, повреждённая запись, ошибки связки, одновременное создание. Не проверено: сборка на Linux, работа с настоящим Secret Service (`dbus-run-session` + `gnome-keyring-daemon --unlock`) и вызов из рабочего потока SSH.
 
 ### Этап 3. Скрипты разработки и выпуск
 

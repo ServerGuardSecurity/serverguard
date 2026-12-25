@@ -1,5 +1,6 @@
 #include "secureconfig.h"
 
+#include "aesgcm.h"
 #include "apppaths.h"
 #include "certificatepinning.h"
 #include "keyprotector.h"
@@ -12,10 +13,6 @@
 #include <QObject>
 #include <QSaveFile>
 #include <QUrl>
-
-#include <openssl/crypto.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
 
 // Формат файла (версия 2):
 //   "SGCFG2"                 6 байт, метка формата
@@ -39,9 +36,9 @@ const QByteArray FORMAT_PREFIX("SGCFG");      // общее начало все�
 const QByteArray MAGIC_V1("SGCFG1");
 const QByteArray MAGIC_V2("SGCFG2");
 constexpr int MAGIC_SIZE = 6;
-constexpr int KEY_SIZE = 32;      // AES-256
-constexpr int NONCE_SIZE = 12;    // рекомендуемый размер nonce для GCM
-constexpr int TAG_SIZE = 16;      // полный тег GCM
+constexpr int KEY_SIZE = AesGcm::KEY_SIZE;
+constexpr int NONCE_SIZE = AesGcm::NONCE_SIZE;
+constexpr int TAG_SIZE = AesGcm::TAG_SIZE;
 constexpr quint32 MAX_WRAPPED_KEY_SIZE = 4096;
 constexpr qint64 MAX_FILE_SIZE = 1024 * 1024;
 
@@ -67,18 +64,6 @@ quint32 decodeUInt32(const QByteArray &bytes, qsizetype offset)
            | (byteAt(2) << 8) | byteAt(3);
 }
 
-bool randomBytes(QByteArray &buffer)
-{
-    return RAND_bytes(
-               reinterpret_cast<unsigned char *>(buffer.data()),
-               buffer.size()) == 1;
-}
-
-void wipe(QByteArray &secret)
-{
-    OPENSSL_cleanse(secret.data(), secret.size());
-}
-
 // Каталог и файлы с секретами доступны только владельцу. На Windows это уже
 // так: %APPDATA% закрыт ACL профиля.
 void restrictToOwner(QFileDevice &file)
@@ -100,150 +85,6 @@ bool makeDirectory(const QString &path)
     return true;
 }
 
-bool aesGcmEncrypt(
-    const QByteArray &key,
-    const QByteArray &nonce,
-    const QByteArray &aad,
-    const QByteArray &plaintext,
-    QByteArray &ciphertext,
-    QByteArray &tag)
-{
-    EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
-
-    if (!ctx)
-        return false;
-
-    ciphertext.resize(plaintext.size());
-    tag.resize(TAG_SIZE);
-
-    bool ok = false;
-    int length = 0;
-    unsigned char finalBlock[16];
-
-    do
-    {
-        if (EVP_EncryptInit_ex(
-                ctx, EVP_aes_256_gcm(), nullptr, nullptr, nullptr) != 1)
-            break;
-
-        if (EVP_CIPHER_CTX_ctrl(
-                ctx, EVP_CTRL_GCM_SET_IVLEN, NONCE_SIZE, nullptr) != 1)
-            break;
-
-        if (EVP_EncryptInit_ex(
-                ctx,
-                nullptr,
-                nullptr,
-                reinterpret_cast<const unsigned char *>(key.constData()),
-                reinterpret_cast<const unsigned char *>(nonce.constData())) != 1)
-            break;
-
-        if (!aad.isEmpty()
-            && EVP_EncryptUpdate(
-                   ctx,
-                   nullptr,
-                   &length,
-                   reinterpret_cast<const unsigned char *>(aad.constData()),
-                   aad.size()) != 1)
-            break;
-
-        if (!plaintext.isEmpty()
-            && EVP_EncryptUpdate(
-                   ctx,
-                   reinterpret_cast<unsigned char *>(ciphertext.data()),
-                   &length,
-                   reinterpret_cast<const unsigned char *>(plaintext.constData()),
-                   plaintext.size()) != 1)
-            break;
-
-        if (EVP_EncryptFinal_ex(ctx, finalBlock, &length) != 1)
-            break;
-
-        if (EVP_CIPHER_CTX_ctrl(
-                ctx, EVP_CTRL_GCM_GET_TAG, TAG_SIZE, tag.data()) != 1)
-            break;
-
-        ok = true;
-    } while (false);
-
-    EVP_CIPHER_CTX_free(ctx);
-    return ok;
-}
-
-// tag передаётся по значению, потому что OpenSSL требует изменяемый буфер.
-bool aesGcmDecrypt(
-    const QByteArray &key,
-    const QByteArray &nonce,
-    const QByteArray &aad,
-    const QByteArray &ciphertext,
-    QByteArray tag,
-    QByteArray &plaintext)
-{
-    EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
-
-    if (!ctx)
-        return false;
-
-    plaintext.resize(ciphertext.size());
-
-    bool ok = false;
-    int length = 0;
-    unsigned char finalBlock[16];
-
-    do
-    {
-        if (EVP_DecryptInit_ex(
-                ctx, EVP_aes_256_gcm(), nullptr, nullptr, nullptr) != 1)
-            break;
-
-        if (EVP_CIPHER_CTX_ctrl(
-                ctx, EVP_CTRL_GCM_SET_IVLEN, NONCE_SIZE, nullptr) != 1)
-            break;
-
-        if (EVP_DecryptInit_ex(
-                ctx,
-                nullptr,
-                nullptr,
-                reinterpret_cast<const unsigned char *>(key.constData()),
-                reinterpret_cast<const unsigned char *>(nonce.constData())) != 1)
-            break;
-
-        if (!aad.isEmpty()
-            && EVP_DecryptUpdate(
-                   ctx,
-                   nullptr,
-                   &length,
-                   reinterpret_cast<const unsigned char *>(aad.constData()),
-                   aad.size()) != 1)
-            break;
-
-        if (!ciphertext.isEmpty()
-            && EVP_DecryptUpdate(
-                   ctx,
-                   reinterpret_cast<unsigned char *>(plaintext.data()),
-                   &length,
-                   reinterpret_cast<const unsigned char *>(ciphertext.constData()),
-                   ciphertext.size()) != 1)
-            break;
-
-        if (EVP_CIPHER_CTX_ctrl(
-                ctx, EVP_CTRL_GCM_SET_TAG, TAG_SIZE, tag.data()) != 1)
-            break;
-
-        // Ошибка здесь означает, что тег не совпал: данные изменены.
-        if (EVP_DecryptFinal_ex(ctx, finalBlock, &length) != 1)
-            break;
-
-        ok = true;
-    } while (false);
-
-    EVP_CIPHER_CTX_free(ctx);
-
-    if (!ok)
-        plaintext.clear();
-
-    return ok;
-}
 
 bool readSmallFile(const QString &path, QByteArray &data, QString &errorMessage)
 {
@@ -409,7 +250,7 @@ bool SecureConfig::saveEncrypted(
 {
     QByteArray key(KEY_SIZE, '\0');
 
-    if (!randomBytes(key))
+    if (!AesGcm::randomBytes(key))
     {
         errorMessage = QObject::tr("Could not generate an encryption key.");
         return false;
@@ -420,22 +261,22 @@ bool SecureConfig::saveEncrypted(
 
     if (!KeyProtector::wrap(kind, key, wrappedKey, errorMessage))
     {
-        wipe(key);
+        AesGcm::wipe(key);
         return false;
     }
 
     if (wrappedKey.isEmpty() || wrappedKey.size() > static_cast<qsizetype>(MAX_WRAPPED_KEY_SIZE))
     {
-        wipe(key);
+        AesGcm::wipe(key);
         errorMessage = QObject::tr("The protected key has an invalid size.");
         return false;
     }
 
     QByteArray nonce(NONCE_SIZE, '\0');
 
-    if (!randomBytes(nonce))
+    if (!AesGcm::randomBytes(nonce))
     {
-        wipe(key);
+        AesGcm::wipe(key);
         errorMessage = QObject::tr("Could not generate a nonce.");
         return false;
     }
@@ -451,7 +292,7 @@ bool SecureConfig::saveEncrypted(
     QByteArray ciphertext;
     QByteArray tag;
 
-    const bool encrypted = aesGcmEncrypt(
+    const bool encrypted = AesGcm::encrypt(
         key,
         nonce,
         header,
@@ -459,7 +300,7 @@ bool SecureConfig::saveEncrypted(
         ciphertext,
         tag);
 
-    wipe(key);
+    AesGcm::wipe(key);
 
     if (!encrypted)
     {
@@ -510,6 +351,10 @@ bool SecureConfig::loadDecrypted(
     QByteArray &plaintext,
     QString &errorMessage)
 {
+    // Nothing of an earlier value stays when the file cannot be read.
+    AesGcm::wipe(plaintext);
+    plaintext.clear();
+
     QByteArray fileData;
 
     if (!readSmallFile(path, fileData, errorMessage))
@@ -585,12 +430,12 @@ bool SecureConfig::loadDecrypted(
 
     if (key.size() != KEY_SIZE)
     {
-        wipe(key);
+        AesGcm::wipe(key);
         errorMessage = QObject::tr("The unwrapped key has an invalid size.");
         return false;
     }
 
-    const bool decrypted = aesGcmDecrypt(
+    const bool decrypted = AesGcm::decrypt(
         key,
         nonce,
         aad,
@@ -598,7 +443,7 @@ bool SecureConfig::loadDecrypted(
         tag,
         plaintext);
 
-    wipe(key);
+    AesGcm::wipe(key);
 
     if (!decrypted)
     {

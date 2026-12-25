@@ -2815,8 +2815,8 @@ More notifications: %1</source>
             <translation>Показывать в центре уведомлений</translation>
         </message>
         <message>
-            <source>Push: Windows pop-up messages while the program is running</source>
-            <translation>Push: всплывающие сообщения Windows, пока программа запущена</translation>
+            <source>Push: pop-up messages of the system while the program is running</source>
+            <translation>Push: всплывающие сообщения системы, пока программа запущена</translation>
         </message>
         <message>
             <source>Categories</source>
@@ -3229,10 +3229,6 @@ More notifications: %1</source>
             <translation>DPAPI не смог расшифровать ключ (ошибка %1). Возможно, файл принадлежит другому пользователю Windows.</translation>
         </message>
         <message>
-            <source>DPAPI is available only on Windows.</source>
-            <translation>DPAPI доступен только в Windows.</translation>
-        </message>
-        <message>
             <source>The configuration file could not be opened.</source>
             <translation>Не удалось открыть файл настроек.</translation>
         </message>
@@ -3257,8 +3253,8 @@ More notifications: %1</source>
             <translation>Отпечаток сертификата в настройках неверен.</translation>
         </message>
         <message>
-            <source>Windows APPDATA directory could not be determined.</source>
-            <translation>Не удалось определить папку APPDATA в Windows.</translation>
+            <source>The folder for the settings of the program could not be determined.</source>
+            <translation>Не удалось определить папку для настроек программы.</translation>
         </message>
         <message>
             <source>central_config.dat was not found.</source>
@@ -3315,8 +3311,8 @@ More notifications: %1</source>
             <translation>Расшифрованный ключ имеет неверный размер.</translation>
         </message>
         <message>
-            <source>The configuration could not be decrypted. It was modified or belongs to another Windows user.</source>
-            <translation>Не удалось расшифровать настройки. Они изменены или принадлежат другому пользователю Windows.</translation>
+            <source>The configuration could not be decrypted. It was modified or belongs to another user.</source>
+            <translation>Не удалось расшифровать настройки. Они изменены или принадлежат другому пользователю.</translation>
         </message>
         <message>
             <source>The action was cancelled or the time for the key ran out.</source>
@@ -3413,8 +3409,8 @@ If this is expected, delete the file: the server keys will be requested again.</
             <translation>Сервер не сообщил свой текущий ключ SSH.</translation>
         </message>
         <message>
-            <source>The APPDATA directory was not found: there is nowhere to keep the keys of SSH servers.</source>
-            <translation>Не найден каталог APPDATA: ключи SSH-серверов негде хранить.</translation>
+            <source>The folder for the settings of the program was not found: there is nowhere to keep the keys of SSH servers.</source>
+            <translation>Не найдена папка для настроек программы: ключи SSH-серверов негде хранить.</translation>
         </message>
         <message>
             <source>The SSH server did not present a key. The password was not sent.</source>
@@ -6696,8 +6692,8 @@ Key number: %2</source>
             <translation>Выпусков ещё нет.</translation>
         </message>
         <message>
-            <source>Not signed in to GitHub. Run in PowerShell: gh auth login</source>
-            <translation>Нет входа в GitHub. Выполните в PowerShell: gh auth login</translation>
+            <source>Not signed in to GitHub. Run in a terminal: gh auth login</source>
+            <translation>Нет входа в GitHub. Выполните в терминале: gh auth login</translation>
         </message>
         <message>
             <source>Your GitHub account does not have access to the project repository.</source>
@@ -7012,12 +7008,12 @@ Agent uploaded, configured and started successfully.
 
 Add the SSH key of this computer on the server? Next time the program signs in with the key and does not ask for the password.
 
-The private key stays on this computer, encrypted for your Windows account. On the server it can only run commands: forwarding of ports and agents is switched off. You can remove it in Settings &gt; SSH key.</source>
+The private key stays on this computer, encrypted for your account on this computer. On the server it can only run commands: forwarding of ports and agents is switched off. You can remove it in Settings &gt; SSH key.</source>
             <translation>Вход на %1 выполнен по паролю.
 
 Добавить SSH-ключ этого компьютера на сервер? В следующий раз программа войдёт по ключу и не будет спрашивать пароль.
 
-Закрытый ключ остаётся на этом компьютере и зашифрован для вашей учётной записи Windows. На сервере с ним можно только выполнять команды: перенаправление портов и агента отключено. Удалить ключ можно в «Настройки &gt; SSH-ключ».</translation>
+Закрытый ключ остаётся на этом компьютере и зашифрован для вашей учётной записи на нём. На сервере с ним можно только выполнять команды: перенаправление портов и агента отключено. Удалить ключ можно в «Настройки &gt; SSH-ключ».</translation>
         </message>
         <message>
             <source>The user name %1 has unusual characters.</source>
@@ -8007,6 +8003,86 @@ Not sent to: %1.</source>
             <source>Neighbours that also failed</source>
             <translation>Соседи, которые тоже не смогли</translation>
         </message>
+        <message>
+            <source>This way of protecting keys is not available on Windows.</source>
+            <translation>Этот способ защиты ключей недоступен в Windows.</translation>
+        </message>
+        <message>
+            <source>The file was protected on Linux and cannot be opened on Windows.</source>
+            <translation>Файл защищён в Linux и не может быть открыт в Windows.</translation>
+        </message>
+        <message>
+            <source>The protected key has an invalid size.</source>
+            <translation>Защищённый ключ имеет неверный размер.</translation>
+        </message>
+        <message>
+            <source>The file was saved by a newer version of the program. Update the program.</source>
+            <translation>Файл сохранён более новой версией программы. Обновите программу.</translation>
+        </message>
+        <message>
+            <source>On this system the program cannot update itself yet. Download the new version from GitHub Releases and replace the program folder.</source>
+            <translation>В этой системе программа пока не умеет обновляться сама. Скачайте новую версию из GitHub Releases и замените папку программы.</translation>
+        </message>
+        <message>
+            <source>The file is protected in a way this version of the program does not know. Update the program.</source>
+            <translation>Файл защищён способом, который эта версия программы не знает. Обновите программу.</translation>
+        </message>
+        <message>
+            <source>This way of protecting keys is available only on Windows.</source>
+            <translation>Этот способ защиты ключей доступен только в Windows.</translation>
+        </message>
+        <message>
+            <source>The file was protected on Windows and cannot be opened on this system.</source>
+            <translation>Файл защищён в Windows и не может быть открыт в этой системе.</translation>
+        </message>
+        <message>
+            <source>Security keys are not supported on this system yet.</source>
+            <translation>Ключи безопасности в этой системе пока не поддерживаются.</translation>
+        </message>
+        <message>
+            <source>The key of the encrypted files in the keyring of the user is damaged.</source>
+            <translation>Ключ зашифрованных файлов в связке ключей пользователя повреждён.</translation>
+        </message>
+        <message>
+            <source>The key of the encrypted files is not in the keyring of the user. The file was saved by another user or on another computer, or the key was deleted from the keyring.</source>
+            <translation>Ключа зашифрованных файлов нет в связке ключей пользователя. Файл сохранён другим пользователем или на другом компьютере, либо ключ удалён из связки.</translation>
+        </message>
+        <message>
+            <source>The keyring of the user did not keep the key of the encrypted files.</source>
+            <translation>Связка ключей пользователя не сохранила ключ зашифрованных файлов.</translation>
+        </message>
+        <message>
+            <source>The key to protect has an invalid size.</source>
+            <translation>Защищаемый ключ имеет неверный размер.</translation>
+        </message>
+        <message>
+            <source>Encryption of the key with the key from the keyring failed.</source>
+            <translation>Не удалось зашифровать ключ ключом из связки.</translation>
+        </message>
+        <message>
+            <source>The file was protected with another key of the keyring: it was saved by another user or on another computer, or the key in the keyring was replaced.</source>
+            <translation>Файл защищён другим ключом связки: он сохранён другим пользователем или на другом компьютере, либо ключ в связке заменён.</translation>
+        </message>
+        <message>
+            <source>The keyring of the user is not available: no Secret Service (GNOME Keyring or KWallet) is running in this session. This happens in SSH sessions and without a desktop.</source>
+            <translation>Связка ключей пользователя недоступна: в этом сеансе не запущена служба Secret Service (GNOME Keyring или KWallet). Так бывает в сеансах SSH и без графического окружения.</translation>
+        </message>
+        <message>
+            <source>Access to the keyring of the user was refused.</source>
+            <translation>В доступе к связке ключей пользователя отказано.</translation>
+        </message>
+        <message>
+            <source>The keyring of the user did not give access to the key. Unlock the keyring and try again.</source>
+            <translation>Связка ключей пользователя не дала доступ к ключу. Разблокируйте связку и повторите.</translation>
+        </message>
+        <message>
+            <source>The keyring of the user returned an error: %1</source>
+            <translation>Связка ключей пользователя вернула ошибку: %1</translation>
+        </message>
+        <message>
+            <source>The keyring of the user did not answer in time. Unlock the keyring and try again.</source>
+            <translation>Связка ключей пользователя не ответила вовремя. Разблокируйте связку и повторите.</translation>
+        </message>
 </context>
     <context>
         <name>RegistrationWindow</name>
@@ -8162,8 +8238,8 @@ infrastructure.</source>
             <translation>SSH-ключ этого компьютера</translation>
         </message>
         <message>
-            <source>With this key the program signs in to Central and managed servers without a password. The private key never leaves this computer and is stored encrypted for your Windows account. On a server it can only run commands: forwarding of ports and agents is switched off. If this computer may have been compromised, remove the key from your servers and create a new one.</source>
-            <translation>С этим ключом программа входит на Central и управляемые серверы без пароля. Закрытый ключ никогда не покидает этот компьютер и хранится зашифрованным для вашей учётной записи Windows. На сервере с ним можно только выполнять команды: перенаправление портов и агента отключено. Если компьютер мог быть скомпрометирован, удалите ключ с серверов и создайте новый.</translation>
+            <source>With this key the program signs in to Central and managed servers without a password. The private key never leaves this computer and is stored encrypted for your account on it. On a server it can only run commands: forwarding of ports and agents is switched off. If this computer may have been compromised, remove the key from your servers and create a new one.</source>
+            <translation>С этим ключом программа входит на Central и управляемые серверы без пароля. Закрытый ключ никогда не покидает этот компьютер и хранится зашифрованным для вашей учётной записи на нём. На сервере с ним можно только выполнять команды: перенаправление портов и агента отключено. Если компьютер мог быть скомпрометирован, удалите ключ с серверов и создайте новый.</translation>
         </message>
         <message>
             <source>No key yet</source>

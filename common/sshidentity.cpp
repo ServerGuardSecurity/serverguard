@@ -74,7 +74,13 @@ bool create(QString& error, const QString& path)
     }
 
     ssh_key generated = nullptr;
-    if (ssh_pki_generate_key(SSH_KEYTYPE_ED25519, nullptr, &generated) != SSH_OK || !generated)
+#if LIBSSH_VERSION_INT >= SSH_VERSION_INT(0, 12, 0)
+    const int generatedResult = ssh_pki_generate_key(SSH_KEYTYPE_ED25519, nullptr, &generated);
+#else
+    // libssh 0.10 and 0.11 (Ubuntu 24.04, Debian 12): the size is ignored for Ed25519.
+    const int generatedResult = ssh_pki_generate(SSH_KEYTYPE_ED25519, 0, &generated);
+#endif
+    if (generatedResult != SSH_OK || !generated)
     {
         error = libsshError("Key generation");
         return false;
