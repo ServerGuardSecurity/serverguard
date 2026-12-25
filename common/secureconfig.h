@@ -19,8 +19,9 @@ struct CentralConfig
     }
 };
 
-// Шифрование файлов настроек: AES-256-GCM, ключ защищён Windows DPAPI и
-// доступен только текущему пользователю Windows.
+// Шифрование файлов настроек: AES-256-GCM, ключ каждого файла защищён
+// средствами системы (KeyProtector: DPAPI на Windows) и доступен только
+// текущему пользователю на этом компьютере.
 namespace SecureConfig
 {
 enum class LoadState
@@ -31,8 +32,11 @@ enum class LoadState
     Invalid
 };
 
-// %APPDATA%\ServerGuard\Central\central_config.dat
+// <AppPaths::configDirectory()>/central_config.dat
 QString centralConfigPath();
+
+// Файл в формате этой программы (любой версии), а не открытый текст.
+bool isProtectedData(const QByteArray &data);
 
 // Читает и проверяет все поля. При Unprotected настройки заполнены, но
 // использовать их можно только после явного согласия пользователя.

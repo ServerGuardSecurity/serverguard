@@ -47,7 +47,7 @@ SshPrompts SshPrompts::dialogs(QWidget* parent)
                    owner, QObject::tr("SSH key"),
                    QObject::tr("Signed in to %1 with a password.\n\nAdd the SSH key of this computer on the server? "
                                "Next time the program signs in with the key and does not ask for the password.\n\n"
-                               "The private key stays on this computer, encrypted for your Windows account. On the "
+                               "The private key stays on this computer, encrypted for your account on this computer. On the "
                                "server it can only run commands: forwarding of ports and agents is switched off. "
                                "You can remove it in Settings > SSH key.")
                        .arg(target),

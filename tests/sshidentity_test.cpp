@@ -6,6 +6,7 @@
 //
 //   cmake -DSERVERGUARD_TESTS=ON ... && sshidentity_test
 
+#include "common/keyprotector.h"
 #include "common/sshaccess.h"
 #include "common/sshidentity.h"
 
@@ -71,7 +72,13 @@ private:
     }
 
 private slots:
-    void initTestCase() { QVERIFY(directory_.isValid()); }
+    void initTestCase()
+    {
+        QVERIFY(directory_.isValid());
+#ifndef Q_OS_WIN
+        KeyProtector::useTestProtector(true);  // no keyring of the user yet, see keyprotector.h
+#endif
+    }
 
     void keyIsCreatedAndReadBack()
     {

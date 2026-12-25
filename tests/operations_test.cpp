@@ -10,6 +10,7 @@
 #include "auth/invitation/invitationwindow.h"
 #include "common/authsession.h"
 #include "common/i18n/language.h"
+#include "common/keyprotector.h"
 #include "common/securitykey.h"
 #include "common/theme/theme.h"
 #include "super_admin/access/administratorsview.h"
@@ -586,8 +587,12 @@ int main(int argc, char *argv[])
 {
     // The invitation saves the address of Central: not into the real configuration.
     QTemporaryDir settings;
-    if (!settings.isValid() || !qputenv("APPDATA", settings.path().toLocal8Bit()))
+    if (!settings.isValid() || !qputenv("APPDATA", settings.path().toLocal8Bit())
+        || !qputenv("XDG_CONFIG_HOME", settings.path().toLocal8Bit()))
         return 2;
+#ifndef Q_OS_WIN
+    KeyProtector::useTestProtector(true);  // no keyring of the user yet, see keyprotector.h
+#endif
     QApplication application(argc, argv);
     QApplication::setQuitOnLastWindowClosed(false);
     Theme::install(application);

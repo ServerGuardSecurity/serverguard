@@ -24,7 +24,7 @@ SshKeyView::SshKeyView(QWidget* parent) : QWidget(parent)
 
     auto* explanation = new QLabel(
         tr("With this key the program signs in to Central and managed servers without a password. The private key "
-           "never leaves this computer and is stored encrypted for your Windows account. On a server it can only run "
+           "never leaves this computer and is stored encrypted for your account on it. On a server it can only run "
            "commands: forwarding of ports and agents is switched off. If this computer may have been compromised, "
            "remove the key from your servers and create a new one."),
         this);
