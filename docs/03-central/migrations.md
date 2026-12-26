@@ -1,0 +1,42 @@
+# Миграции схемы
+
+## Последовательность (по коду)
+
+| Версия | Файл | Что меняет |
+|---|---|---|
+| ≤ 1.4.0 | `installer/fastapi/002_admin_invitations.sql`, `migration_1.3.0_admin_access.sql` | Исторические скрипты приглашений и областей доступа; `migrate.py` их не применяет (включены в `schema.sql`) |
+| **1.5.0** | `migration_1.5.0_notifications.sql` | Таблицы уведомлений (`notifications`, `notification_events`, `notification_servers`, `notification_recipients`, `notification_deliveries`, `notification_preferences`) |
+| **1.6.0** | `migration_1.6.0_security.sql` | Только `idempotency_keys` (защита от повторных запросов) |
+| **1.7.0** | `migration_1.7.0_protected_operations.sql` (1733 строки) | Защищённые операции, ключи безопасности, архив вместо удаления, разделение ролей БД (`serverguard_owner/app/audit`), `sessions.confirmed_at` (подтверждение паролем) |
+| **1.8.0** | `migration_1.8.0_company_mail.sql` | `organization_mail_settings` |
+| **1.9.0** | `migration_1.9.0_event_retention.sql` | `retention_policies`, `purged_event_ids`, `sg_event_is_routine`, `sg_apply_retention`, удаление накопившихся временных записей старше 7 дней |
+| откат | `rollback_1.7.0.sql` | 1.7.0+ → 1.6.0 |
+
+`schema.sql` для свежей установки содержит всё до 1.9.0 и записывает в `schema_versions` строки `1.6.0` (базовая линия), `1.7.0`, `1.8.0`, `1.9.0`.
+
+**Миграций 1.4.1 (notifications) и 1.4.2 (agent security events) в репозитории нет.** Уведомления появились в 1.5.0; таблица `security_events` существует в базовой схеме и отдельной миграцией не создавалась. Если на действующем Central в `schema_versions` есть такие строки, они созданы вне этого репозитория — проверьте:
+
+```bash
+sudo runuser -u postgres -- psql -d serverguard_central -c "SELECT version, description, installed_at FROM schema_versions ORDER BY id;"
+```
+
+## `migrate.py`
+
+```bash
+cd /opt/serverguard/installer/fastapi
+sudo .venv/bin/python migrate.py --check     # всё в одной транзакции, затем откат; проверка запросов правами API
+sudo .venv/bin/python migrate.py             # pg_dump в /var/backups/serverguard, затем миграции по порядку
+sudo .venv/bin/python migrate.py --rollback  # pg_dump, экспорт защищённых операций, откат 1.7.0+ → 1.6.0
+```
+
+- Запускается от root; подключается как `postgres` через `/var/run/postgresql` (временно меняя `euid`).
+- Отказывается работать, если `SERVERGUARD_DB_USER` не `serverguard_app`.
+- Определяет недостающие миграции сравнением номеров с наибольшей версией в `schema_versions`.
+- `--check` выполняет миграцию и проверочные запросы API в реальной базе и откатывает транзакцию; другие запросы на это время ждут.
+
+## Правила для новых миграций
+
+1. Новый файл `migration_<X.Y.Z>_<тема>.sql`, в конце `INSERT INTO schema_versions`.
+2. Добавить в `MIGRATIONS` в `migrate.py` и те же изменения — в `schema.sql` (свежая установка не выполняет миграции).
+3. Права: объекты принадлежат `serverguard_owner`, выдать `serverguard_app` только нужное.
+4. Проверить `migrate.py --check` на копии рабочей базы.
