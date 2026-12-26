@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Start the ServerGuard Agent Lab UI (if not running) and open it in the browser.
+#   sglab-ui          start + open
+#   sglab-ui --stop   stop the UI server (containers are not touched)
+set -euo pipefail
+LAB_DIR="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+PORT="${SGLAB_PORT:-8765}"
+PIDFILE="$LAB_DIR/data/ui.pid"
+running() { [[ -f $PIDFILE ]] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; }
+if [[ ${1:-} == --stop ]]; then
+  running && kill "$(cat "$PIDFILE")" && rm -f "$PIDFILE" && echo "UI stopped" || echo "UI not running"
+  exit 0
+fi
+if ! running; then
+  cd "$LAB_DIR"
+  setsid python3 -m sglab.web >>"$LAB_DIR/data/ui.log" 2>&1 < /dev/null &
+  echo $! > "$PIDFILE"
+  for _ in $(seq 50); do (echo > /dev/tcp/127.0.0.1/$PORT) 2>/dev/null && break; sleep 0.1; done
+fi
+URL="http://127.0.0.1:$PORT/?t=$(cat "$LAB_DIR/data/ui-token")"
+if [[ ${1:-} == --print-url ]]; then echo "$URL"; else xdg-open "$URL" >/dev/null 2>&1 & fi

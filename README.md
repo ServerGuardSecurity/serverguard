@@ -23,6 +23,7 @@
 | `installer/modules/` | Настройка системы, PostgreSQL и WireGuard |
 | `installer/serverguard_agent.py` | Агент для управляемых серверов (запускаемый файл) |
 | `installer/sg_agent/` | Ядро агента и его модули |
+| `serverguard-lab/` | **Отдельная программа** ServerGuard Agent Lab: тестовые мини-серверы Ubuntu (контейнеры Incus) для проверки агентов. Не входит в сборку ServerGuard, см. [её README](serverguard-lab/README.md) |
 
 ## Сборка клиента (Windows)
 

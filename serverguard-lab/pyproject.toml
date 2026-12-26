@@ -1,0 +1,8 @@
+# ServerGuard Agent Lab is a separate program from ServerGuard (Desktop, Central, agent).
+# This file gives it its own lint settings, so the root pyproject.toml does not apply here.
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "B", "UP"]
