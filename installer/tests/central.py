@@ -17,6 +17,23 @@ PASSWORD = "correct horse battery"
 DEVICE = {"name": "LAPTOP", "operating_system": "Windows 11", "client_version": "1.1.0"}
 
 
+def switch_role(conn, user_id: int, code: str, expires: str | None = None, starts: str | None = None) -> None:
+    """Give a person one role in place of the ones they have: the old ones are
+    revoked (assignments are history since 1.10.0, never changed).
+
+    ``expires`` and ``starts`` are intervals from now, such as '-1 minute'."""
+    conn.execute(
+        "UPDATE user_roles SET revoked_at=NOW(), revoke_reason='test' WHERE user_id=%s AND revoked_at IS NULL",
+        (user_id,),
+    )
+    conn.execute(
+        """INSERT INTO user_roles (user_id, role_id, assigned_at, starts_at, expires_at, reason)
+           SELECT %(user)s, id, NOW() - INTERVAL '7 days', NOW() + %(starts)s::interval, NOW() + %(expires)s::interval,
+                  'test' FROM roles WHERE code=%(code)s AND organization_id IS NULL""",
+        {"user": user_id, "code": code, "expires": expires, "starts": starts},
+    )
+
+
 def create_database(test_class) -> str:
     """An empty database that disappears with the class, and the role of the API."""
     import psycopg
@@ -94,13 +111,17 @@ class CentralTest(unittest.TestCase):
         from tests.authenticator import der
 
         with self.connect() as conn:
-            protected = ("audit_logs", "operation_history", "security_assertions")
+            protected = ("audit_logs", "operation_history", "security_assertions", "user_roles",
+                         "security_incidents", "security_incident_events", "maintenance_tasks",
+                         "maintenance_task_events", "security_policies", "security_policy_versions")
             for table in protected:  # only a superuser or the owner can do this
                 conn.execute(f"ALTER TABLE {table} DISABLE TRIGGER USER")
             conn.execute("""TRUNCATE protected_operations, operation_history, security_keys, security_assertions,
                          security_challenges, security_key_models, sessions, session_refresh_tokens, login_attempts, idempotency_keys,
                          security_events, server_agents, server_agent_enrollment_tokens, servers,
-                         admin_access_grants, user_roles, admin_invitations, audit_logs CASCADE""")
+                         admin_access_grants, user_roles, admin_invitations, audit_logs,
+                         security_incidents, security_incident_events, security_incident_links, maintenance_tasks,
+                         maintenance_task_events, security_policies, security_policy_versions CASCADE""")
             for table in protected:
                 conn.execute(f"ALTER TABLE {table} ENABLE TRIGGER USER")
             conn.execute("UPDATE protected_settings SET keys_required=FALSE")  # as after the installation

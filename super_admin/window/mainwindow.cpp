@@ -27,6 +27,13 @@
 #include "super_admin/settings/emailsettingsview.h"
 #include "super_admin/updates/centralaccessdialog.h"
 #include "super_admin/updates/updatesdialog.h"
+#include "super_admin/workspace/auditview.h"
+#include "super_admin/workspace/incidentsview.h"
+#include "super_admin/workspace/maintenanceview.h"
+#include "super_admin/workspace/policiesview.h"
+#include "super_admin/workspace/reportsview.h"
+#include "super_admin/workspace/rolesview.h"
+#include "super_admin/workspace/workparts.h"
 
 
 #include <QObject>
@@ -210,6 +217,7 @@ void MainWindow::setupUi()
     setMinimumWidth(qMax(minimumWidth(), qMin(needed, screen()->availableGeometry().width())));
 
     connectNavigation();
+    loadWorkspace();
 
     QTimer::singleShot(0, this, [manager]() { manager->refreshInfrastructureView(); });
 
@@ -329,6 +337,162 @@ void MainWindow::connectNavigation()
         connect(entry.button, &QPushButton::clicked, this,
                 [this, page]() { ui->contentStack->setCurrentWidget(page); });
     }
+}
+
+void MainWindow::loadWorkspace()
+{
+    workspaceApi_ = new ApiClient(apiBaseUrl, trustedFingerprints, this);
+    accessTime_ = new QLabel(ui->sidebarFrame);
+    accessTime_->setObjectName("accessTimeLabel"_s);
+    accessTime_->setVisible(false);
+    accessTime_->setStyleSheet("color: #7A5418; font-weight: 600;"_s);
+    ui->brandLayout->addWidget(accessTime_);
+    auto* ticker = new QTimer(this);
+    connect(ticker, &QTimer::timeout, this, &MainWindow::showAccessTime);
+    ticker->start(60000);
+
+    workspaceApi_->request("GET", "/api/v1/auth/workspace"_s, [this](const ApiClient::Response& response)
+                           {
+                               // Central before 1.10.0 knows no workspaces: the window stays as it was.
+                               if (!response.ok && response.statusCode == 404)
+                                   return;
+                               if (!response.ok)
+                               {
+                                   const QString text = refusalText(response.code);
+                                   if (response.statusCode == 403 && !text.isEmpty())
+                                       showError(text);
+                                   return;
+                               }
+                               applyWorkspace(Workspace::fromJson(response.object));
+                           });
+}
+
+QPushButton* MainWindow::addSection(const QString& objectName, const QString& text, QWidget* page)
+{
+    auto* button = new QPushButton(text, ui->sidebarFrame);
+    button->setObjectName(objectName);
+    button->setMinimumHeight(39);
+    button->setCursor(Qt::PointingHandCursor);
+    button->setCheckable(true);
+    button->setAutoExclusive(true);
+    ui->sidebarLayout->insertWidget(ui->sidebarLayout->indexOf(ui->settingsButton), button);
+    ui->contentStack->addWidget(page);
+    connect(button, &QPushButton::clicked, this, [this, page]() { ui->contentStack->setCurrentWidget(page); });
+    return button;
+}
+
+void MainWindow::applyWorkspace(const Workspace& workspace)
+{
+    workspace_ = workspace;
+    ApiClient* api = workspaceApi_;
+
+    sectionButtons_ = {{"overview"_s, ui->dashboardButton}, {"events"_s, ui->eventsButton},
+                       {"assets"_s, ui->assetsButton},      {"network"_s, ui->networkButton},
+                       {"map"_s, ui->mapButton},            {"access"_s, ui->accessButton},
+                       {"operations"_s, ui->operationsButton}, {"settings"_s, ui->settingsButton}};
+
+    // Security: incidents and policies of the Security Operations workspace.
+    if (workspace.has("incidents"_s) || workspace.has("policies"_s))
+    {
+        auto* tabs = new QTabWidget;
+        IncidentsView* incidents = nullptr;
+        PoliciesView* policies = nullptr;
+        if (workspace.has("incidents"_s))
+            tabs->addTab(incidents = new IncidentsView(api), QObject::tr("Incidents"));
+        if (workspace.has("policies"_s))
+            tabs->addTab(policies = new PoliciesView(api), QObject::tr("Security policies"));
+        QPushButton* button = addSection("securityButton"_s, QObject::tr("Security"), tabs);
+        connect(button, &QPushButton::clicked, this, [incidents, policies]()
+                {
+                    if (incidents)
+                        incidents->reload();
+                    if (policies)
+                        policies->reload();
+                });
+        sectionButtons_.insert("incidents"_s, button);
+        sectionButtons_.insert("policies"_s, button);
+    }
+    if (workspace.has("maintenance"_s))
+    {
+        auto* view = new MaintenanceView(api);
+        view->setAccessEnd(workspace.accessEndsAt());
+        QPushButton* button = addSection("maintenanceButton"_s, QObject::tr("Maintenance"), view);
+        connect(button, &QPushButton::clicked, view, &MaintenanceView::reload);
+        sectionButtons_.insert("maintenance"_s, button);
+    }
+    if (workspace.has("reports"_s))
+    {
+        auto* view = new ReportsView(api, workspace.can("reports.infrastructure.view"_s),
+                                     workspace.can("security.reports.view"_s));
+        QPushButton* button = addSection("reportsButton"_s, QObject::tr("Reports"), view);
+        connect(button, &QPushButton::clicked, view, &ReportsView::reload);
+        sectionButtons_.insert("reports"_s, button);
+    }
+    if (workspace.has("audit"_s))
+    {
+        auto* view = new AuditView(api);
+        QPushButton* button = addSection("auditButton"_s, QObject::tr("Audit"), view);
+        connect(button, &QPushButton::clicked, view, &AuditView::reload);
+        sectionButtons_.insert("audit"_s, button);
+    }
+    // Roles: on the Access page, next to the administrators.
+    if (workspace.known && workspace.has("access"_s))
+    {
+        auto* roles = new RolesView(api, workspace.can("users.roles.manage"_s));
+        QWidget* administrators = ui->accessPageLayout->count() > 0
+                                      ? ui->accessPageLayout->itemAt(ui->accessPageLayout->count() - 1)->widget()
+                                      : nullptr;
+        auto* tabs = new QTabWidget(ui->accessPage);
+        if (administrators)
+        {
+            ui->accessPageLayout->removeWidget(administrators);
+            tabs->addTab(administrators, QObject::tr("Administrators and access areas"));
+        }
+        tabs->addTab(roles, QObject::tr("Roles and their history"));
+        ui->accessPageLayout->addWidget(tabs, 1);
+        connect(ui->accessButton, &QPushButton::clicked, roles, &RolesView::reload);
+        connect(tabs, &QTabWidget::currentChanged, roles, [roles, tabs](int index)
+                {
+                    if (tabs->widget(index) == roles)
+                        roles->reload();
+                });
+    }
+
+    if (!workspace.known)
+        return;
+
+    // Only the sections of the role. Central refuses the rest anyway.
+    const QHash<QString, QPushButton*> original = {
+        {"overview"_s, ui->dashboardButton}, {"events"_s, ui->eventsButton}, {"assets"_s, ui->assetsButton},
+        {"network"_s, ui->networkButton},    {"map"_s, ui->mapButton},       {"access"_s, ui->accessButton},
+        {"operations"_s, ui->operationsButton}};
+    for (auto it = original.cbegin(); it != original.cend(); ++it)
+        it.value()->setVisible(workspace.has(it.key()));
+    ui->updatesButton->setVisible(workspace.superAdmin);
+    ui->brandSubLabel->setText(Workspace::workspaceTitle(workspace.code).toUpper());
+
+    QStringList roleNames;
+    for (const Workspace::Role& role : workspace.roles)
+        roleNames.append(role.name.isEmpty() ? Workspace::roleName(role.code) : role.name);
+    ui->brandSubLabel->setToolTip(QObject::tr("Roles: %1").arg(roleNames.join(", "_s)));
+    showAccessTime();
+
+    if (QPushButton* home = sectionButtons_.value(workspace.home))
+        if (home->isVisible())
+            home->click();
+}
+
+void MainWindow::showAccessTime()
+{
+    const QDateTime end = workspace_.accessEndsAt();
+    if (!accessTime_ || !end.isValid())
+        return;
+    accessTime_->setVisible(true);
+    accessTime_->setText(end <= QDateTime::currentDateTimeUtc()
+                             ? QObject::tr("Access has ended")
+                             : QObject::tr("Access: %1 left").arg(timeLeftText(end)));
+    accessTime_->setToolTip(QObject::tr("Temporary access until %1. It is not extended automatically.")
+                                .arg(end.toLocalTime().toString("dd.MM.yyyy HH:mm"_s)));
 }
 
 void MainWindow::showError(const QString& message)

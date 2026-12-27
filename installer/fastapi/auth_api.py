@@ -14,6 +14,7 @@ import secrets
 import shutil
 import time
 import uuid
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 from urllib.parse import quote
@@ -22,9 +23,11 @@ import psycopg
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHash, VerificationError, VerifyMismatchError
 from fastapi import FastAPI, Header, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
+import audit_trail
 import lifecycle
 import request_guard
 import sessions
@@ -32,6 +35,7 @@ from audit_logger import audit, configure_console_logging, request_id
 from certificate import certificate_pins
 from network_monitor import collect_network_statistics
 from infrastructure_api import register_infrastructure_routes
+import rbac
 from mail_api import register_mail_routes
 from viewer_api import register_viewer_routes
 from admin_management_api import load_registrations, register_admin_management_routes
@@ -39,11 +43,20 @@ from notifications import record_event, record_login, register_notification_rout
 from protected_operations import block, install_refusal_handler
 from protected_operations_api import register_protected_operation_routes
 from security_keys_api import register_security_key_routes
+from audit_api import register_audit_routes
+from incidents_api import register_incident_routes
+from infrastructure_edit_api import register_infrastructure_edit_routes
+from maintenance_api import register_maintenance_routes
+from reports_api import register_report_routes
+from roles_api import register_role_routes
+from security_policies_api import register_policy_routes
 
 CONFIG_FILE = Path("/etc/serverguard/database.env")
 # Wrong passwords for one account from one address (or within a signed-in session).
 # Counted per address: whoever knows a login name must not be able to lock its owner out.
 MAX_FAILED_ATTEMPTS = 5
+# The longest assignment of Maintenance / Support (roles.max_days says the same).
+MAINTENANCE_MAX_DAYS = 30
 LOCK_DURATION_MINUTES = 15
 # Failed sign-ins from one address before it has to wait.
 MAX_FAILED_ATTEMPTS_PER_IP = 20
@@ -91,9 +104,19 @@ async def audit_http_middleware(request: Request, call_next):
     incoming = request.headers.get("x-request-id", "")
     current = incoming if REQUEST_ID_PATTERN.fullmatch(incoming) else uuid.uuid4().hex
     token = request_id.set(current)
+    trail = audit_trail.begin(
+        audit.client_ip(request), request.headers.get("user-agent", ""), request.method, request.url.path
+    )
     try:
         response = await _journal_request(request, call_next)
+        if response.status_code == 403:
+            payload = await run_in_threadpool(verify_token, request.headers.get("authorization"))
+            if payload is not None:
+                await run_in_threadpool(
+                    audit_trail.record_denial, get_database_connection, int(payload["sub"]), response.status_code
+                )
     finally:
+        audit_trail.end(trail)
         request_id.reset(token)
     response.headers["X-Request-ID"] = current
     return response
@@ -163,6 +186,9 @@ class AdminInvitationCreateRequest(BaseModel):
     username: str = Field(min_length=3, max_length=64)
     email: str = Field(min_length=3, max_length=320)
     role_code: str = Field(min_length=1, max_length=128)
+    # End of the role itself (required for Maintenance / Support), not of the invitation.
+    role_expires_at: AwareDatetime | None = None
+    role_reason: str | None = Field(default=None, max_length=1000)
     expires_in_minutes: int | None = Field(default=15)
     access_grants: list[AccessGrant] = Field(default_factory=list, max_length=500)
 
@@ -411,18 +437,14 @@ def verify_token(authorization: str | None, allow_password_change: bool = False)
 
 
 def fetch_primary_role_code(cur, user_id: int, is_super_admin: bool) -> str:
-    """Code of the administrator's role, e.g. 'viewer' or 'super_admin'."""
-    cur.execute(
-        """SELECT r.code FROM user_roles ur
-        JOIN roles r ON r.id = ur.role_id
-        WHERE ur.user_id = %s
-        ORDER BY r.code LIMIT 1""",
-        (user_id,),
-    )
-    row = cur.fetchone()
-    if row is not None:
-        return row[0]
-    return "super_admin" if is_super_admin else ""
+    """Code of the role whose workspace opens first, e.g. 'viewer' or 'super_admin'.
+
+    Only valid assignments count; with several roles the one with the lowest
+    workspace_rank wins. The client uses it to choose its window, nothing more:
+    every request is checked again (rbac.py).
+    """
+    primary = min(rbac.load_roles(cur, user_id, is_super_admin), key=lambda role: role.rank, default=None)
+    return primary.code if primary else ""
 
 
 def count_failed_password(cur, user_id: int, username: str, failed_count: int) -> None:
@@ -772,52 +794,6 @@ SCOPE_TABLES = {
     "server_group": "server_groups",
     "server": "servers",
 }
-
-SERVER_ACCESS_CONDITION = """(
-    EXISTS (
-        SELECT 1 FROM users u
-        WHERE u.id = %(user_id)s AND u.is_super_admin = TRUE
-    )
-    OR EXISTS (
-        SELECT 1 FROM admin_access_grants a
-        WHERE a.user_id = %(user_id)s AND (
-            a.scope_type = 'global'
-            OR (a.scope_type = 'server'       AND a.target_id = s.id)
-            OR (a.scope_type = 'server_group' AND a.target_id = s.server_group_id)
-            OR (a.scope_type = 'network_zone' AND a.target_id = s.network_zone_id)
-            OR (a.scope_type = 'data_center'
-                AND a.target_id IN (s.data_center_id, z.data_center_id))
-        )
-    )
-)"""
-
-
-def user_can_access_server(cur, user_id: int, server_id: int) -> bool:
-    """True if the administrator may access the server (by internal id)."""
-    cur.execute(
-        f"""SELECT EXISTS (
-            SELECT 1 FROM servers s
-            LEFT JOIN network_zones z ON z.id = s.network_zone_id
-            WHERE s.id = %(server_id)s
-              AND s.deleted_at IS NULL
-              AND {SERVER_ACCESS_CONDITION}
-        )""",
-        {"user_id": user_id, "server_id": server_id},
-    )
-    return bool(cur.fetchone()[0])
-
-
-def list_accessible_server_ids(cur, user_id: int) -> list[int]:
-    """Internal ids of all servers the administrator may access."""
-    cur.execute(
-        f"""SELECT s.id FROM servers s
-        LEFT JOIN network_zones z ON z.id = s.network_zone_id
-        WHERE s.deleted_at IS NULL AND {SERVER_ACCESS_CONDITION}
-        ORDER BY s.id""",
-        {"user_id": user_id},
-    )
-    return [row[0] for row in cur.fetchall()]
-
 
 def resolve_access_grants(cur, grants, role_code: str):
     """Validate grants and map public ids to internal ids.
@@ -1431,6 +1407,25 @@ def create_admin_invitation(
                 )
 
             role_is_super_admin = role[2].lower() == "super_admin"
+            if role[2].lower() == "maintenance_support":
+                limit = timedelta(days=MAINTENANCE_MAX_DAYS)
+                if data.role_expires_at is None or not (
+                    datetime.now(UTC) < data.role_expires_at <= datetime.now(UTC) + limit
+                ):
+                    return JSONResponse(
+                        status_code=422,
+                        content={
+                            "success": False,
+                            "code": "expiry_required",
+                            "message": f"Maintenance / Support needs an end within {MAINTENANCE_MAX_DAYS} days.",
+                        },
+                    )
+                if any(scope == "global" for scope in (grant.scope for grant in data.access_grants)):
+                    return JSONResponse(
+                        status_code=422,
+                        content={"success": False, "code": "scope_denied",
+                                 "message": "Maintenance / Support is given access to chosen objects only."},
+                    )
 
             grant_rows, grant_error = resolve_access_grants(cur, data.access_grants, role[2].lower())
             if grant_error:
@@ -1480,9 +1475,10 @@ def create_admin_invitation(
 
             cur.execute(
                 """INSERT INTO user_roles (
-                        user_id, role_id, assigned_by
-                    ) VALUES (%s, %s, %s)""",
-                (new_user_id, role[0], creator["id"]),
+                        user_id, role_id, assigned_by, expires_at, reason
+                    ) VALUES (%s, %s, %s, %s, %s)""",
+                (new_user_id, role[0], creator["id"], data.role_expires_at,
+                 (data.role_reason or "").strip() or "Invitation"),
             )
 
             for scope_type, target_id in grant_rows:
@@ -1719,7 +1715,8 @@ def list_administrators(authorization: str | None = Header(default=None)):
                               (SELECT r.code FROM user_roles ur
                                JOIN roles r ON r.id = ur.role_id
                                WHERE ur.user_id = u.id
-                               ORDER BY r.code LIMIT 1) AS role_code
+                               ORDER BY sg_role_is_valid(ur) DESC, r.workspace_rank, ur.assigned_at DESC
+                               LIMIT 1) AS role_code
                     FROM users u
                     WHERE u.deleted_at IS NULL
                     ORDER BY u.first_name, u.last_name, u.username"""
@@ -1795,7 +1792,8 @@ def get_administrator(
                               (SELECT r.code FROM user_roles ur
                                JOIN roles r ON r.id = ur.role_id
                                WHERE ur.user_id = u.id
-                               ORDER BY r.code LIMIT 1) AS role_code
+                               ORDER BY sg_role_is_valid(ur) DESC, r.workspace_rank, ur.assigned_at DESC
+                               LIMIT 1) AS role_code
                     FROM users u
                     WHERE u.public_id = %s AND u.deleted_at IS NULL
                     LIMIT 1""",
@@ -2064,6 +2062,17 @@ register_mail_routes(
     require_super_admin=require_super_admin,
     secret=lambda: load_database_config()["SERVERGUARD_AUTH_SECRET"],
 )
+
+for register in (
+    register_role_routes,
+    register_incident_routes,
+    register_maintenance_routes,
+    register_audit_routes,
+    register_policy_routes,
+    register_report_routes,
+    register_infrastructure_edit_routes,
+):
+    register(app, get_database_connection=get_database_connection, verify_token=verify_token)
 
 register_admin_management_routes(
     app,

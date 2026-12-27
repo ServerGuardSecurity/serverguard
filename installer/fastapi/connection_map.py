@@ -674,7 +674,7 @@ def register_connection_map_routes(
 
     @app.get("/api/v1/infrastructure/map")
     def get_connection_map(authorization: str | None = Header(default=None)):
-        access, denied = authorize(authorization, "view")
+        access, denied = authorize(authorization, "infrastructure.view")
         if denied:
             return denied
         with get_database_connection() as conn, conn.cursor() as cur:
@@ -683,12 +683,12 @@ def register_connection_map_routes(
         return {
             "success": True,
             "nodes": describe_map(nodes, settings, access.server_ok, now),
-            "can_manage": access.full and access.can("manage"),
+            "can_manage": access.full and access.can("map.configure"),
         }
 
     @app.get("/api/v1/infrastructure/map/settings")
     def get_map_settings(authorization: str | None = Header(default=None)):
-        _, denied = authorize(authorization, "view")
+        _, denied = authorize(authorization, "infrastructure.view")
         if denied:
             return denied
         with get_database_connection() as conn, conn.cursor() as cur:
@@ -696,7 +696,7 @@ def register_connection_map_routes(
 
     @app.put("/api/v1/infrastructure/map/settings")
     def set_map_settings(data: MapSettings, authorization: str | None = Header(default=None)):
-        access, denied = authorize(authorization, "manage")
+        access, denied = authorize(authorization, "map.configure")
         if denied:
             return denied
         if not access.full:  # the limits apply to all servers

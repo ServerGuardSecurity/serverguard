@@ -21,13 +21,13 @@ Incus **6.0.5** из репозитория Ubuntu 26.04, пакет `incus-base
 | `restricted` | `true` | Включены ограничения |
 | `restricted.containers.privilege` | `unprivileged` | Только непривилегированные (root в контейнере — не root хоста) |
 | `restricted.containers.nesting` | `block` | Без вложенных контейнеров |
-| `restricted.containers.lowlevel` | `block` | Без `raw.*` и прочих низкоуровневых ключей (см. AppArmor ниже) |
+| `restricted.containers.lowlevel` | `allow` | Нужно только для `raw.apparmor` в профиле (см. AppArmor ниже); сама лаборатория `raw.*` не отправляет (`guard_body`) |
 | `restricted.devices.proxy` | `block` | **Нельзя пробросить порт** наружу |
 | `restricted.devices.disk` | `managed` | Только тома пула, нельзя смонтировать путь хоста |
 | `restricted.devices.nic` | `managed`, `restricted.networks.access=sglab0` | Только сеть `sglab0` |
 | `restricted.devices.gpu/pci/usb/infiniband/unix-block/unix-char` | `block` | Никаких устройств хоста |
 | `restricted.snapshots`, `restricted.backups` | `block` | Снимков и резервных копий нет: экономия места |
-| `limits.virtual-machines` | 0 | ВМ запрещены; `restricted.virtual-machines.lowlevel=block` |
+| `limits.virtual-machines` | 0 | ВМ запрещены; `restricted.virtual-machines.lowlevel=allow` нужен Incus для проверки профиля и ничего не открывает |
 | `limits.instances`, `limits.containers` | 6 | |
 | `limits.memory` | 6 GiB | второй уровень защиты поверх проверок лаборатории |
 | `limits.cpu` | 6 | |
@@ -54,10 +54,13 @@ Incus **6.0.5** из репозитория Ubuntu 26.04, пакет `incus-base
 
 ```
 incus project set sglab restricted.containers.lowlevel=allow
+incus project set sglab restricted.virtual-machines.lowlevel=allow
 incus profile set default --project sglab raw.apparmor="signal peer=@{profile_name}//&unconfined,
 ptrace peer=@{profile_name}//&unconfined,"
 ```
 
+Второй ключ нужен потому, что Incus проверяет настройки профиля и для контейнеров, и для ВМ: без него `raw.apparmor` отклоняется («Use of low-level config "raw.apparmor" on profile "default" … is forbidden»). ВМ в проекте всё равно невозможны (`limits.virtual-machines=0`, скрипт это проверяет).
+
 Правила разрешают сигналы и ptrace **только между процессами одного контейнера**. Ядро и sysctl хоста не меняются. Цена: в проекте разрешаются низкоуровневые ключи; от их использования лабораторию удерживает `guard_body`, остальные ограничения проекта остаются. Остаточный риск — кража `data/incus-client.key`. Альтернатива (не выбрана): `sysctl kernel.apparmor_restrict_unprivileged_unconfined=0` ослабляет весь хост. Источник: обсуждение «AppArmor blocks sending signals on Ubuntu 25.04 host» на discuss.linuxcontainers.org.
 
-Состояние на 27.12.2026: `restricted.containers.lowlevel=block`, `raw.apparmor` не задан — **исправление ещё не применено**. Временный обход — перезапуск контейнера целиком.
+Применено 27.12.2026. После перезапуска контейнеров `systemctl stop/start serverguard-agent` в `agent-1` и `agent-2` работает, PostgreSQL в `central-dev` останавливается и перезапускается штатно.

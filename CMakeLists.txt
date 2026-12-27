@@ -266,6 +266,26 @@ qt_add_executable(Server WIN32
     super_admin/settings/emailsettingsview.h
 
     # --------------------------------------------------
+    # Role workspaces: incidents, policies, maintenance,
+    # audit, reports, roles
+    # --------------------------------------------------
+
+    super_admin/workspace/auditview.cpp
+    super_admin/workspace/auditview.h
+    super_admin/workspace/incidentsview.cpp
+    super_admin/workspace/incidentsview.h
+    super_admin/workspace/maintenanceview.cpp
+    super_admin/workspace/maintenanceview.h
+    super_admin/workspace/policiesview.cpp
+    super_admin/workspace/policiesview.h
+    super_admin/workspace/reportsview.cpp
+    super_admin/workspace/reportsview.h
+    super_admin/workspace/rolesview.cpp
+    super_admin/workspace/rolesview.h
+    super_admin/workspace/workparts.cpp
+    super_admin/workspace/workparts.h
+
+    # --------------------------------------------------
     # Viewer
     # --------------------------------------------------
 
@@ -358,6 +378,8 @@ qt_add_executable(Server WIN32
     common/sshhostkey.cpp
     common/sshhostkey.h
     common/uistrings.h
+    common/workspace.cpp
+    common/workspace.h
 
     # Colours and controls of all windows
     common/theme/theme.cpp

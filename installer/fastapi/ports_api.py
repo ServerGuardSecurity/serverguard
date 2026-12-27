@@ -18,6 +18,8 @@ from fastapi import FastAPI, Header
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
+from rbac import outside
+
 MODULE = "security.ports"
 MAX_PORTS = 500
 # A snapshot is old after three missed passes, but not before this time.
@@ -120,13 +122,15 @@ def register_port_routes(
 
     @app.get("/api/v1/infrastructure/servers/{server_public_id}/ports")
     def get_server_ports(server_public_id: UUID, authorization: str | None = Header(default=None)):
-        access, denied = authorize(authorization, "security")
+        access, denied = authorize(authorization, "security.ports.view")
         if denied:
             return denied
         with get_database_connection() as conn, conn.cursor() as cur:
             agent, failure = load_agent(cur, access, server_public_id)
             if failure:
                 return failure
+            if not access.allows("security.ports.view", "server", agent["server_id"]):
+                return outside("server")
             cur.execute(
                 "SELECT network->'ports' FROM server_telemetry_latest WHERE server_id=%s", (agent["server_id"],)
             )

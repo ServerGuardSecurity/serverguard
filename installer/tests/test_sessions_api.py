@@ -14,7 +14,7 @@ import unittest
 import uuid
 from pathlib import Path
 
-from tests.central import PASSWORD, CentralTest
+from tests.central import PASSWORD, CentralTest, switch_role
 
 
 class SessionsApiTest(CentralTest):
@@ -406,7 +406,7 @@ class SessionsApiTest(CentralTest):
         for role in ("infrastructure_admin", "viewer"):
             with self.subTest(role):
                 with self.connect() as conn:
-                    conn.execute("UPDATE user_roles SET role_id=(SELECT id FROM roles WHERE code=%s)", (role,))
+                    switch_role(conn, self.users["olga"][0], role)
                 self.confirm(olga)
                 refused = self.revoke_agent(olga, server)
                 self.assertEqual((refused.status_code, refused.json()["code"]), (403, "not_permitted"))

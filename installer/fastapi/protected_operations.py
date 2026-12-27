@@ -27,7 +27,7 @@ from fastapi.responses import JSONResponse
 from psycopg.types.json import Jsonb
 
 import security_keys
-from infrastructure_api import build_access
+from rbac import build_access
 from notifications import record_event
 
 logger = logging.getLogger("serverguard.operations")
@@ -56,6 +56,15 @@ STATUS_CODES = {
     "other_person_needed": 403,
     "same_person": 403,
     "unavailable": 503,
+    # Roles and accounts (migration 1.10.0)
+    "unknown_role": 422,
+    "invalid_period": 422,
+    "expiry_required": 422,
+    "already_assigned": 409,
+    "already_revoked": 409,
+    "already_blocked": 409,
+    "not_blocked": 409,
+    "last_super_admin": 409,
 }
 # More refused attempts of one person in ten minutes are not stored.
 MAX_BLOCKED_EVENTS = 50
@@ -167,7 +176,7 @@ def central_allows(cur, user_id: int, object_type: str, object_id: int) -> bool:
         "server_group": access.group_ok,
         "server": access.server_ok,
     }.get(object_type)
-    return covers is not None and access.can("manage") and covers(object_id)
+    return covers is not None and access.allows("infrastructure.archive", object_type, object_id) and covers(object_id)
 
 
 class OperationWorker:

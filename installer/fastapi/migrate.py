@@ -40,6 +40,7 @@ MIGRATIONS = [
     ("1.7.0", "migration_1.7.0_protected_operations.sql"),
     ("1.8.0", "migration_1.8.0_company_mail.sql"),
     ("1.9.0", "migration_1.9.0_event_retention.sql"),
+    ("1.10.0", "migration_1.10.0_roles.sql"),
 ]
 ROLLBACK = ("1.7.0", "rollback_1.7.0.sql")
 
@@ -108,9 +109,11 @@ def pending(cur) -> list[tuple[str, str]]:
     return [item for item in MIGRATIONS if number(item[0]) > newest]
 
 
-def apply(cur) -> list[str]:
+def apply(cur, up_to: str | None = None) -> list[str]:
     cur.execute("SET LOCAL lock_timeout = '15s'")  # do not hold up the API forever
     migrations = pending(cur)
+    if up_to is not None:
+        migrations = migrations[: [version for version, _ in migrations].index(up_to) + 1]
     for _, name in migrations:
         cur.execute((Path(__file__).resolve().parent / name).read_text(encoding="utf-8"))
     return [version for version, _ in migrations]
@@ -142,8 +145,13 @@ def export_operations(cur, target: Path) -> None:
 def roll_back(cur, export_to: Path) -> None:
     cur.execute("SET LOCAL lock_timeout = '15s'")
     cur.execute("SELECT version FROM schema_versions ORDER BY id DESC LIMIT 1")
+    newest = cur.fetchone()[0]
+    # Incidents, maintenance work and the history of roles of 1.10.0 are records
+    # that must stay; a rollback would also make revoked roles valid again.
+    if newest == "1.10.0":
+        raise RuntimeError("1.10.0 is not rolled back: restore the backup made before the update instead.")
     # The same script also removes what 1.8.0 and 1.9.0 added.
-    if cur.fetchone()[0] not in (ROLLBACK[0], "1.8.0", "1.9.0"):
+    if newest not in (ROLLBACK[0], "1.8.0", "1.9.0"):
         raise RuntimeError(f"The database does not have version {ROLLBACK[0]} or newer.")
     export_operations(cur, export_to)
     cur.execute((Path(__file__).resolve().parent / ROLLBACK[1]).read_text(encoding="utf-8"))
@@ -225,6 +233,24 @@ def self_check(connection) -> None:
     with connection.cursor() as cur:
         cur.execute("SELECT COUNT(*) FROM organization_mail_settings")
     print("  company mail: ok")
+
+    import rbac
+
+    with connection.cursor() as cur:
+        access = rbac.build_access(cur, int(user), "check", True)
+        if not access.can("users.roles.manage") or not access.full:
+            raise RuntimeError("The Super Administrator does not get every permission.")
+        cur.execute("SELECT COUNT(*) FROM roles r JOIN role_permissions rp ON rp.role_id=r.id WHERE r.code='viewer'")
+        if not cur.fetchone()[0]:
+            raise RuntimeError("The roles have no permissions.")
+        for statement in ("DELETE FROM user_roles", "DELETE FROM security_incident_events", "UPDATE audit_logs SET action='x'"):
+            try:
+                with connection.transaction(), connection.cursor() as inner:
+                    inner.execute(statement)
+            except (psycopg.errors.InsufficientPrivilege, psycopg.errors.RaiseException):
+                continue
+            raise RuntimeError(f"The API can still run: {statement}")
+    print("  roles: ok")
 
     app = FastAPI()
     worker = notifications.register_notification_routes(

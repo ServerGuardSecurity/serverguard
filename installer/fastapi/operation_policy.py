@@ -27,7 +27,9 @@ ROUTES: list[tuple[re.Pattern[str], str]] = [
         (r"POST /api/v1/security-keys/register/begin", "security_key.register"),
         (r"POST /api/v1/security-keys/[^/]+/revoke", "security_key.revoke"),
         (r"POST /api/v1/admin/invitations", "administrator.manage"),
-        (r"(POST|PUT) /api/v1/admin/administrators/[^/]+/(access|invitation|sessions/.+)", "administrator.manage"),
+        (r"(POST|PUT) /api/v1/admin/administrators/[^/]+/(access|invitation|sessions/.+|roles|block|unblock)",
+         "administrator.manage"),
+        (r"POST /api/v1/admin/role-assignments/[^/]+/revoke", "administrator.manage"),
     )
 ]
 

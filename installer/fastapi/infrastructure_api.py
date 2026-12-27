@@ -41,21 +41,15 @@ from psycopg.types.json import Jsonb
 from connection_map import register_connection_map_routes
 from ports_api import register_port_routes
 from relay_api import agent_configuration, register_relay_routes, write_outage_log
+import audit_trail
+from rbac import MANAGEMENT_FIELDS, Access, authorizer, build_access, deny, outside  # noqa: F401  (MANAGEMENT_FIELDS: used by other modules)
+
+ZONE_TYPES = {"IT", "OT", "DMZ", "MANAGEMENT", "OTHER"}
 
 
-# --------------------------------------------------------------------------
-# Role -> permitted actions. Edit this table to change what roles may do.
-#   view    - see infrastructure and telemetry inside the granted scope
-#   operate - renew enrollment tokens (agent installation)
-#   manage  - create infrastructure inside the granted scope, switch agent
-#             modules on and off
-#   security - see the open ports of servers: a map of what can be attacked
-# Deleting and revoking agents belong to Super Administrators alone
-# (protected_operations.py), whatever this table says.
-# --------------------------------------------------------------------------
-ALL_PERMISSIONS = {"view", "operate", "manage", "security"}
-# How to sign in to a server: of no use to whoever may only look.
-MANAGEMENT_FIELDS = ("management_url", "management_username", "management_port")
+# Who may do what is decided in rbac.py (permissions of the roles, access
+# grants and the IT/OT domain of each role). Deleting and revoking agents
+# belong to Super Administrators alone (protected_operations.py).
 
 logger = logging.getLogger("serverguard.infrastructure")
 
@@ -70,16 +64,6 @@ def _installed_build() -> str:
 
 CENTRAL_BUILD = _installed_build()
 
-ROLE_PERMISSIONS: dict[str, set[str]] = {
-    "super_admin": {"view", "operate", "manage", "security"},
-    "infrastructure_admin": {"view", "operate", "manage", "security"},
-    "ot_admin": {"view", "operate", "manage", "security"},
-    "security_admin": {"view", "security"},
-    "operator": {"view", "operate", "security"},
-    "maintenance_support": {"view", "operate", "security"},
-    "viewer": {"view"},
-    "auditor": {"view", "security"},
-}
 
 
 class DataCenterCreateRequest(BaseModel):
@@ -346,173 +330,8 @@ def _json_server(row: tuple[Any, ...]) -> dict[str, Any]:
 
 
 # ==========================================================================
-# Access context
+# Access context: rbac.py. Imported here for the modules that used it from here.
 # ==========================================================================
-
-
-class Access:
-    """What one administrator may do and where, resolved for one request.
-
-    *_ok(id)       - the administrator has access to the node: a grant on the
-                     node itself or on any node above it. Required to manage
-                     the node or to read its telemetry.
-    *_visible(id)  - the node is shown in lists: access, or the node contains
-                     something the administrator has access to (so the tree
-                     can be drawn down to the granted servers).
-    """
-
-    def __init__(
-        self,
-        user_id: int,
-        username: str,
-        permissions: set[str],
-        full: bool,
-        acc_dc: set[int] | None = None,
-        acc_zone: set[int] | None = None,
-        acc_group: set[int] | None = None,
-        acc_server: set[int] | None = None,
-        vis_dc: set[int] | None = None,
-        vis_zone: set[int] | None = None,
-        vis_group: set[int] | None = None,
-        is_super: bool = False,
-    ):
-        self.user_id = user_id
-        self.username = username
-        self.permissions = permissions
-        self.full = full
-        self.is_super = is_super
-        self.acc_dc = acc_dc or set()
-        self.acc_zone = acc_zone or set()
-        self.acc_group = acc_group or set()
-        self.acc_server = acc_server or set()
-        self.vis_dc = vis_dc or set()
-        self.vis_zone = vis_zone or set()
-        self.vis_group = vis_group or set()
-
-    def can(self, action: str) -> bool:
-        return action in self.permissions
-
-    def shown(self, server: dict[str, Any]) -> dict[str, Any]:
-        """A server as this administrator may see it."""
-        if self.permissions == {"view"}:
-            return server | {field: None for field in MANAGEMENT_FIELDS if field in server}
-        return server
-
-    def dc_ok(self, node_id: int) -> bool:
-        return self.full or node_id in self.acc_dc
-
-    def zone_ok(self, node_id: int) -> bool:
-        return self.full or node_id in self.acc_zone
-
-    def group_ok(self, node_id: int) -> bool:
-        return self.full or node_id in self.acc_group
-
-    def server_ok(self, node_id: int) -> bool:
-        return self.full or node_id in self.acc_server
-
-    def dc_visible(self, node_id: int) -> bool:
-        return self.full or node_id in self.vis_dc
-
-    def zone_visible(self, node_id: int) -> bool:
-        return self.full or node_id in self.vis_zone
-
-    def group_visible(self, node_id: int) -> bool:
-        return self.full or node_id in self.vis_group
-
-
-def build_access(cur, user_id: int, username: str, is_super_admin: bool) -> Access:
-    cur.execute(
-        """SELECT r.code FROM user_roles ur
-        JOIN roles r ON r.id = ur.role_id
-        WHERE ur.user_id=%s
-          AND (ur.expires_at IS NULL OR ur.expires_at > NOW())""",
-        (user_id,),
-    )
-    roles = {row[0].lower() for row in cur.fetchall()}
-    if is_super_admin:
-        roles.add("super_admin")
-
-    permissions: set[str] = set()
-    for role in roles:
-        permissions |= ROLE_PERMISSIONS.get(role, set())
-
-    cur.execute(
-        "SELECT scope_type, target_id FROM admin_access_grants WHERE user_id=%s",
-        (user_id,),
-    )
-    grants = cur.fetchall()
-
-    full = is_super_admin or any(scope == "global" for scope, _ in grants)
-    if full:
-        return Access(user_id, username, permissions, full=True, is_super=is_super_admin)
-
-    # Load the (id-only) infrastructure tree and resolve the grants.
-    cur.execute("SELECT id FROM data_centers WHERE deleted_at IS NULL")
-    dcs = {row[0] for row in cur.fetchall()}
-
-    cur.execute("SELECT id, data_center_id FROM network_zones WHERE deleted_at IS NULL")
-    zones = {row[0]: row[1] for row in cur.fetchall()}
-
-    cur.execute("SELECT id, network_zone_id FROM server_groups WHERE deleted_at IS NULL")
-    groups = {row[0]: row[1] for row in cur.fetchall()}
-
-    cur.execute(
-        """SELECT id, server_group_id, network_zone_id, data_center_id
-        FROM servers WHERE deleted_at IS NULL"""
-    )
-    servers = {row[0]: (row[1], row[2], row[3]) for row in cur.fetchall()}
-
-    g_dc = {t for scope, t in grants if scope == "data_center"}
-    g_zone = {t for scope, t in grants if scope == "network_zone"}
-    g_group = {t for scope, t in grants if scope == "server_group"}
-    g_server = {t for scope, t in grants if scope == "server"}
-
-    acc_dc = g_dc & dcs
-    acc_zone = {z for z, dc in zones.items() if z in g_zone or dc in g_dc}
-    acc_group = {g for g, z in groups.items() if g in g_group or z in acc_zone}
-
-    acc_server: set[int] = set()
-    for sid, (gid, zid, dcid) in servers.items():
-        if sid in g_server or gid in acc_group or zid in acc_zone or dcid in g_dc or zones.get(zid) in g_dc:
-            acc_server.add(sid)
-
-    # Visibility: every ancestor of an accessible node is shown as well.
-    vis_dc = set(acc_dc)
-    vis_zone = set(acc_zone)
-    vis_group = set(acc_group)
-
-    for sid in acc_server:
-        gid, zid, dcid = servers[sid]
-        if gid in groups:
-            vis_group.add(gid)
-        if zid in zones:
-            vis_zone.add(zid)
-        if dcid in dcs:
-            vis_dc.add(dcid)
-
-    for gid in list(vis_group):
-        zid = groups[gid]
-        if zid in zones:
-            vis_zone.add(zid)
-
-    for zid in list(vis_zone):
-        dcid = zones[zid]
-        if dcid in dcs:
-            vis_dc.add(dcid)
-
-    return Access(
-        user_id,
-        username,
-        permissions,
-        full=False,
-        acc_dc=acc_dc,
-        acc_zone=acc_zone,
-        acc_group=acc_group,
-        acc_server=acc_server,
-        vis_dc=vis_dc,
-        vis_zone=vis_zone,
-        vis_group=vis_group,
-    )
 
 
 def register_infrastructure_routes(
@@ -529,41 +348,7 @@ def register_infrastructure_routes(
     older callers keep working.
     """
 
-    def authorize(authorization: str | None, action: str):
-        """Authenticate the administrator and check the role for ``action``.
-
-        Returns (Access, None) or (None, error response).
-        """
-        payload = verify_token(authorization)
-        if payload is None:
-            return None, _error(401, "Authentication token is missing or expired.")
-
-        try:
-            user_id = int(payload["sub"])
-        except (KeyError, TypeError, ValueError):
-            return None, _error(401, "Invalid authentication token.")
-
-        try:
-            with get_database_connection() as conn, conn.cursor() as cur:
-                cur.execute(
-                    """SELECT id, username, is_super_admin FROM users
-                    WHERE id=%s AND is_active=true AND status='active'
-                      AND deleted_at IS NULL LIMIT 1""",
-                    (user_id,),
-                )
-                user = cur.fetchone()
-                if not user:
-                    return None, _error(401, "User is no longer active.")
-
-                access = build_access(cur, user[0], user[1], bool(user[2]))
-        except (psycopg.Error, RuntimeError, OSError):
-            logger.exception("Authorization failed")
-            return None, _error(503, "Authorization service unavailable.")
-
-        if not access.can(action):
-            return None, _error(403, "Your role does not permit this action.")
-
-        return access, None
+    authorize = authorizer(get_database_connection, verify_token)
 
     def resolve_org(cur, requested: int | None, access: Access) -> int | None:
         """Organization of a new object; None if the caller may not use it.
@@ -586,10 +371,7 @@ def register_infrastructure_routes(
         return row[0] if row else None
 
     def write_audit(cur, access: Access, action: str, server_public_id: UUID, details: dict[str, Any]) -> None:
-        cur.execute(
-            "SELECT sg_audit(%s::bigint,%s,'server',%s,'success',%s)",
-            (access.user_id, action, str(server_public_id), Jsonb(details)),
-        )
+        audit_trail.record(cur, access.user_id, action, "server", str(server_public_id), details, access=access)
 
     # ======================================================================
     # Catalog and lists (role: view; filtered by access)
@@ -597,7 +379,7 @@ def register_infrastructure_routes(
 
     @app.get("/api/v1/infrastructure/catalog")
     def infrastructure_catalog(authorization: str | None = Header(default=None)):
-        access, denied = authorize(authorization, "view")
+        access, denied = authorize(authorization, "infrastructure.view")
         if denied:
             return denied
         with get_database_connection() as conn, conn.cursor() as cur:
@@ -650,7 +432,7 @@ def register_infrastructure_routes(
 
     @app.get("/api/v1/infrastructure/data-centers")
     def list_data_centers(authorization: str | None = Header(default=None)):
-        access, denied = authorize(authorization, "view")
+        access, denied = authorize(authorization, "infrastructure.view")
         if denied:
             return denied
         with get_database_connection() as conn, conn.cursor() as cur:
@@ -675,7 +457,7 @@ def register_infrastructure_routes(
 
     @app.get("/api/v1/infrastructure/networks")
     def list_networks(authorization: str | None = Header(default=None)):
-        access, denied = authorize(authorization, "view")
+        access, denied = authorize(authorization, "infrastructure.view")
         if denied:
             return denied
         with get_database_connection() as conn, conn.cursor() as cur:
@@ -703,7 +485,7 @@ def register_infrastructure_routes(
 
     @app.get("/api/v1/infrastructure/server-groups")
     def list_server_groups(authorization: str | None = Header(default=None)):
-        access, denied = authorize(authorization, "view")
+        access, denied = authorize(authorization, "infrastructure.view")
         if denied:
             return denied
         with get_database_connection() as conn, conn.cursor() as cur:
@@ -729,7 +511,7 @@ def register_infrastructure_routes(
 
     @app.get("/api/v1/infrastructure/servers")
     def list_servers(authorization: str | None = Header(default=None)):
-        access, denied = authorize(authorization, "view")
+        access, denied = authorize(authorization, "infrastructure.view")
         if denied:
             return denied
 
@@ -765,7 +547,7 @@ def register_infrastructure_routes(
 
     @app.get("/api/v1/infrastructure/servers/{server_public_id}/telemetry")
     def get_server_telemetry(server_public_id: UUID, authorization: str | None = Header(default=None)):
-        access, denied = authorize(authorization, "view")
+        access, denied = authorize(authorization, "infrastructure.view")
         if denied:
             return denied
         with get_database_connection() as conn, conn.cursor() as cur:
@@ -798,12 +580,12 @@ def register_infrastructure_routes(
 
     @app.post("/api/v1/infrastructure/data-centers")
     def create_data_center(data: DataCenterCreateRequest, authorization: str | None = Header(default=None)):
-        access, denied = authorize(authorization, "manage")
+        access, denied = authorize(authorization, "infrastructure.sites.create")
         if denied:
             return denied
-        # A new data center is not below any node: only full access may add one.
-        if not access.full:
-            return _error(403, "Only administrators with full access may create data centers.")
+        # A new data center is not below any node: only access to everything may add one.
+        if not access.global_scope:
+            return outside("organization: only administrators with access to everything may create data centers")
         with get_database_connection() as conn, conn.cursor() as cur:
             organization_id = resolve_org(cur, data.organization_id, access)
             if organization_id is None:
@@ -823,15 +605,22 @@ def register_infrastructure_routes(
                 ),
             )
             public_id, row_id = cur.fetchone()
+            audit_trail.record(cur, access.user_id, "data_center.create", "data_center", str(public_id),
+                               {"name": data.name.strip()}, access=access)
         return {"success": True, "id": row_id, "public_id": str(public_id), "created_by": access.username}
 
     @app.post("/api/v1/infrastructure/networks")
     def create_network(data: NetworkCreateRequest, authorization: str | None = Header(default=None)):
-        access, denied = authorize(authorization, "manage")
+        access, denied = authorize(authorization, "infrastructure.networks.create")
         if denied:
             return denied
         if not access.dc_ok(data.data_center_id):
-            return _error(403, "You do not have access to this data center.")
+            return outside("data center")
+        if data.zone_type.upper() not in ZONE_TYPES:
+            return _error(422, "Unknown network type.")
+        # The OT Administrator adds OT networks, the Infrastructure Administrator the others.
+        if not access.allows_domain("infrastructure.networks.create", data.zone_type):
+            return deny(403, "permission_denied", "Your role does not permit networks of this type.")
         with get_database_connection() as conn, conn.cursor() as cur:
             organization_id = resolve_org(cur, data.organization_id, access)
             if organization_id is None:
@@ -859,15 +648,17 @@ def register_infrastructure_routes(
                 ),
             )
             public_id, row_id = cur.fetchone()
+            audit_trail.record(cur, access.user_id, "network_zone.create", "network_zone", str(public_id),
+                               {"name": data.name.strip(), "zone_type": data.zone_type.upper()}, access=access)
         return {"success": True, "id": row_id, "public_id": str(public_id)}
 
     @app.post("/api/v1/infrastructure/server-groups")
     def create_server_group(data: ServerGroupCreateRequest, authorization: str | None = Header(default=None)):
-        access, denied = authorize(authorization, "manage")
+        access, denied = authorize(authorization, "infrastructure.groups.create")
         if denied:
             return denied
-        if not access.zone_ok(data.network_zone_id):
-            return _error(403, "You do not have access to this network zone.")
+        if not access.allows("infrastructure.groups.create", "network_zone", data.network_zone_id):
+            return outside("network zone")
         with get_database_connection() as conn, conn.cursor() as cur:
             organization_id = resolve_org(cur, data.organization_id, access)
             if organization_id is None:
@@ -900,15 +691,17 @@ def register_infrastructure_routes(
                 ),
             )
             public_id, row_id = cur.fetchone()
+            audit_trail.record(cur, access.user_id, "server_group.create", "server_group", str(public_id),
+                               {"name": data.name.strip()}, access=access)
         return {"success": True, "id": row_id, "public_id": str(public_id), "network_zone_id": data.network_zone_id}
 
     @app.post("/api/v1/infrastructure/servers")
     def create_server(data: ServerCreateRequest, authorization: str | None = Header(default=None)):
-        access, denied = authorize(authorization, "manage")
+        access, denied = authorize(authorization, "infrastructure.servers.create")
         if denied:
             return denied
-        if not access.group_ok(data.server_group_id):
-            return _error(403, "You do not have access to this server group.")
+        if not access.allows("infrastructure.servers.create", "server_group", data.server_group_id):
+            return outside("server group")
         try:
             management_ip = data.management_ip or data.public_ip
             if management_ip:
@@ -984,6 +777,8 @@ def register_infrastructure_routes(
                          VALUES (%s,%s,%s,NOW() + INTERVAL '30 minutes')""",
                 (server_id, _sha256(raw_token), access.user_id),
             )
+            audit_trail.record(cur, access.user_id, "server.create", "server", str(public_id),
+                               {"name": data.name.strip(), "type": data.server_type}, access=access)
         return {
             "success": True,
             "server": {"id": server_id, "public_id": str(public_id), "name": data.name},
@@ -1002,7 +797,7 @@ def register_infrastructure_routes(
 
     @app.post("/api/v1/infrastructure/servers/{server_public_id}/enrollment")
     def renew_enrollment(server_public_id: UUID, authorization: str | None = Header(default=None)):
-        access, denied = authorize(authorization, "operate")
+        access, denied = authorize(authorization, "agents.enroll")
         if denied:
             return denied
         raw_token = secrets.token_urlsafe(32)
@@ -1011,8 +806,8 @@ def register_infrastructure_routes(
             server = cur.fetchone()
             if not server:
                 return _error(404, "Server was not found.")
-            if not access.server_ok(server[0]):
-                return _error(403, "You do not have access to this server.")
+            if not access.allows("agents.enroll", "server", server[0]):
+                return outside("server")
             cur.execute(
                 "UPDATE server_agent_enrollment_tokens SET revoked_at=NOW() WHERE server_id=%s AND used_at IS NULL AND revoked_at IS NULL",
                 (server[0],),
@@ -1044,7 +839,7 @@ def register_infrastructure_routes(
         if not server:
             return None, _error(404, "Server was not found.")
         if not access.server_ok(server[0]):
-            return None, _error(403, "You do not have access to this server.")
+            return None, outside("server")
         cur.execute(
             f"""SELECT id, agent_version, agent_status, last_heartbeat_at,
                          COALESCE(last_heartbeat_at > NOW() - INTERVAL '{AGENT_ONLINE_SECONDS} seconds', FALSE),
@@ -1067,8 +862,8 @@ def register_infrastructure_routes(
             "online": agent["online"],
             "last_heartbeat_at": agent["last_heartbeat_at"],
             "controllable": state is not None,
-            "can_manage": access.can("manage"),
-            "can_revoke": access.is_super,
+            "can_manage": access.allows("agents.configure", "server", agent["server_id"]),
+            "can_revoke": access.is_super and access.allows("agents.revoke", "server", agent["server_id"]),
             "pending": False,
             "modules": [],
         }
@@ -1091,7 +886,7 @@ def register_infrastructure_routes(
 
     @app.get("/api/v1/infrastructure/servers/{server_public_id}/agent")
     def get_agent(server_public_id: UUID, authorization: str | None = Header(default=None)):
-        access, denied = authorize(authorization, "view")
+        access, denied = authorize(authorization, "infrastructure.view")
         if denied:
             return denied
         with get_database_connection() as conn, conn.cursor() as cur:
@@ -1104,7 +899,7 @@ def register_infrastructure_routes(
     def control_agent(
         server_public_id: UUID, data: AgentControlRequest, authorization: str | None = Header(default=None)
     ):
-        access, denied = authorize(authorization, "manage")
+        access, denied = authorize(authorization, "agents.configure")
         if denied:
             return denied
         requested = data.model_dump(exclude_defaults=True)
@@ -1114,6 +909,8 @@ def register_infrastructure_routes(
             agent, failed = load_agent(cur, access, str(server_public_id), lock=True)
             if failed:
                 return failed
+            if not access.allows("agents.configure", "server", agent["server_id"]):
+                return outside("server")
             state = agent["metadata"].get("state")
             if state is None:
                 return _error(409, "The agent does not support remote control. Reinstall the agent.")
@@ -1421,7 +1218,7 @@ def register_infrastructure_routes(
         page_size: int = Query(default=50, ge=1, le=500),
         authorization: str | None = Header(default=None),
     ):
-        access, denied = authorize(authorization, "view")
+        access, denied = authorize(authorization, "security.events.view")
         if denied:
             return denied
         scope = {"full": access.full, "servers": list(access.acc_server)}
@@ -1455,7 +1252,7 @@ def register_infrastructure_routes(
 
     @app.get("/api/v1/infrastructure/server-groups/{group_public_id}/servers")
     def get_group_servers(group_public_id: UUID, authorization: str | None = Header(default=None)):
-        access, denied = authorize(authorization, "view")
+        access, denied = authorize(authorization, "infrastructure.view")
         if denied:
             return denied
         with get_database_connection() as conn, conn.cursor() as cur:
@@ -1494,7 +1291,7 @@ def register_infrastructure_routes(
 
     @app.get("/api/v1/infrastructure/networks/{network_public_id}/server-groups")
     def get_network_groups(network_public_id: UUID, authorization: str | None = Header(default=None)):
-        access, denied = authorize(authorization, "view")
+        access, denied = authorize(authorization, "infrastructure.view")
         if denied:
             return denied
         with get_database_connection() as conn, conn.cursor() as cur:
@@ -1527,7 +1324,7 @@ def register_infrastructure_routes(
 
     @app.get("/api/v1/infrastructure/data-centers/{dc_public_id}/networks")
     def get_dc_networks(dc_public_id: UUID, authorization: str | None = Header(default=None)):
-        access, denied = authorize(authorization, "view")
+        access, denied = authorize(authorization, "infrastructure.view")
         if denied:
             return denied
         with get_database_connection() as conn, conn.cursor() as cur:
@@ -1569,7 +1366,7 @@ def register_infrastructure_routes(
     def refuse_deletion(object_type: str, public_id: UUID, authorization: str | None):
         from protected_operations import block  # it needs this module itself
 
-        access, denied = authorize(authorization, "manage")
+        access, denied = authorize(authorization, "infrastructure.view")
         if denied:
             return denied
         return block(

@@ -8083,6 +8083,1058 @@ Not sent to: %1.</source>
             <source>The keyring of the user did not answer in time. Unlock the keyring and try again.</source>
             <translation>Связка ключей пользователя не ответила вовремя. Разблокируйте связку и повторите.</translation>
         </message>
+        <message>
+            <source>Security Operations</source>
+            <translation>Центр безопасности</translation>
+        </message>
+        <message>
+            <source>OT Infrastructure</source>
+            <translation>Инфраструктура АСУТП</translation>
+        </message>
+        <message>
+            <source>Operations Center</source>
+            <translation>Оперативный центр</translation>
+        </message>
+        <message>
+            <source>Audit</source>
+            <translation>Аудит</translation>
+        </message>
+        <message>
+            <source>Insufficient permissions.</source>
+            <translation>Недостаточно прав.</translation>
+        </message>
+        <message>
+            <source>This object is outside your access area.</source>
+            <translation>Область доступа не разрешена: объект вне ваших областей.</translation>
+        </message>
+        <message>
+            <source>Your role has expired.</source>
+            <translation>Срок действия роли истёк.</translation>
+        </message>
+        <message>
+            <source>Your role is not valid yet.</source>
+            <translation>Роль ещё не вступила в силу.</translation>
+        </message>
+        <message>
+            <source>Your access was revoked.</source>
+            <translation>Доступ отозван.</translation>
+        </message>
+        <message>
+            <source>The operation is forbidden by the security policy.</source>
+            <translation>Операция запрещена политикой безопасности.</translation>
+        </message>
+        <message>
+            <source>Your account is blocked or no longer active.</source>
+            <translation>Учётная запись заблокирована или неактивна.</translation>
+        </message>
+        <message>
+            <source>Central has not been updated to version 1.10.0 yet.</source>
+            <translation>Central ещё не обновлён до версии 1.10.0.</translation>
+        </message>
+        <message>
+            <source>expired</source>
+            <translation>истёк</translation>
+        </message>
+        <message>
+            <source>%1 d %2 h</source>
+            <translation>%1 дн. %2 ч</translation>
+        </message>
+        <message>
+            <source>%1 h %2 min</source>
+            <translation>%1 ч %2 мин</translation>
+        </message>
+        <message>
+            <source>Incidents</source>
+            <translation>Инциденты</translation>
+        </message>
+        <message>
+            <source>Security policies</source>
+            <translation>Политики безопасности</translation>
+        </message>
+        <message>
+            <source>Reports</source>
+            <translation>Отчёты</translation>
+        </message>
+        <message>
+            <source>Administrators and access areas</source>
+            <translation>Администраторы и области доступа</translation>
+        </message>
+        <message>
+            <source>Roles and their history</source>
+            <translation>Роли и их история</translation>
+        </message>
+        <message>
+            <source>Roles: %1</source>
+            <translation>Роли: %1</translation>
+        </message>
+        <message>
+            <source>Access has ended</source>
+            <translation>Доступ закончился</translation>
+        </message>
+        <message>
+            <source>Access: %1 left</source>
+            <translation>Доступ: осталось %1</translation>
+        </message>
+        <message>
+            <source>Temporary access until %1. It is not extended automatically.</source>
+            <translation>Временный доступ до %1. Автоматически не продлевается.</translation>
+        </message>
+        <message>
+            <source>High</source>
+            <translation>Высокая</translation>
+        </message>
+        <message>
+            <source>Medium</source>
+            <translation>Средняя</translation>
+        </message>
+        <message>
+            <source>Low</source>
+            <translation>Низкая</translation>
+        </message>
+        <message>
+            <source>Under analysis</source>
+            <translation>Анализируется</translation>
+        </message>
+        <message>
+            <source>Response required</source>
+            <translation>Требует реагирования</translation>
+        </message>
+        <message>
+            <source>Being remediated</source>
+            <translation>Устраняется</translation>
+        </message>
+        <message>
+            <source>Resolved</source>
+            <translation>Решён</translation>
+        </message>
+        <message>
+            <source>Closed</source>
+            <translation>Закрыт</translation>
+        </message>
+        <message>
+            <source>Requested</source>
+            <translation>Заявка</translation>
+        </message>
+        <message>
+            <source>Assigned</source>
+            <translation>Назначена</translation>
+        </message>
+        <message>
+            <source>In progress</source>
+            <translation>В работе</translation>
+        </message>
+        <message>
+            <source>Done</source>
+            <translation>Выполнена</translation>
+        </message>
+        <message>
+            <source>Urgent</source>
+            <translation>Срочно</translation>
+        </message>
+        <message>
+            <source>Normal</source>
+            <translation>Обычный</translation>
+        </message>
+        <message>
+            <source>Status changed</source>
+            <translation>Статус изменён</translation>
+        </message>
+        <message>
+            <source>Responsible changed</source>
+            <translation>Ответственный изменён</translation>
+        </message>
+        <message>
+            <source>Changed</source>
+            <translation>Изменено</translation>
+        </message>
+        <message>
+            <source>Event linked</source>
+            <translation>Привязано событие</translation>
+        </message>
+        <message>
+            <source>Work report</source>
+            <translation>Отчёт о работе</translation>
+        </message>
+        <message>
+            <source>Last agent signal</source>
+            <translation>Последний сигнал агента</translation>
+        </message>
+        <message>
+            <source>Unauthorized access</source>
+            <translation>Несанкционированный доступ</translation>
+        </message>
+        <message>
+            <source>Password guessing</source>
+            <translation>Подбор пароля</translation>
+        </message>
+        <message>
+            <source>Malware</source>
+            <translation>Вредоносное ПО</translation>
+        </message>
+        <message>
+            <source>Suspicious connection</source>
+            <translation>Подозрительное подключение</translation>
+        </message>
+        <message>
+            <source>Policy violation</source>
+            <translation>Нарушение политики</translation>
+        </message>
+        <message>
+            <source>Compromised account</source>
+            <translation>Скомпрометированная учётная запись</translation>
+        </message>
+        <message>
+            <source>Data leak</source>
+            <translation>Утечка данных</translation>
+        </message>
+        <message>
+            <source>Configuration change</source>
+            <translation>Изменение конфигурации</translation>
+        </message>
+        <message>
+            <source>Service outage</source>
+            <translation>Отказ службы</translation>
+        </message>
+        <message>
+            <source>OT process anomaly</source>
+            <translation>Аномалия техпроцесса (OT)</translation>
+        </message>
+        <message>
+            <source>Open incidents</source>
+            <translation>Открытые инциденты</translation>
+        </message>
+        <message>
+            <source>All incidents</source>
+            <translation>Все инциденты</translation>
+        </message>
+        <message>
+            <source>Assigned to me</source>
+            <translation>Назначенные мне</translation>
+        </message>
+        <message>
+            <source>Search by title</source>
+            <translation>Поиск по названию</translation>
+        </message>
+        <message>
+            <source>Register incident</source>
+            <translation>Зарегистрировать инцидент</translation>
+        </message>
+        <message>
+            <source>Number</source>
+            <translation>Номер</translation>
+        </message>
+        <message>
+            <source>Title</source>
+            <translation>Название</translation>
+        </message>
+        <message>
+            <source>Detected</source>
+            <translation>Обнаружен</translation>
+        </message>
+        <message>
+            <source>Choose an incident.</source>
+            <translation>Выберите инцидент.</translation>
+        </message>
+        <message>
+            <source>Next step...</source>
+            <translation>Следующий этап...</translation>
+        </message>
+        <message>
+            <source>Responsible...</source>
+            <translation>Ответственный...</translation>
+        </message>
+        <message>
+            <source>Comment...</source>
+            <translation>Комментарий...</translation>
+        </message>
+        <message>
+            <source>Investigation...</source>
+            <translation>Расследование...</translation>
+        </message>
+        <message>
+            <source>Recommendations...</source>
+            <translation>Рекомендации...</translation>
+        </message>
+        <message>
+            <source>Severity...</source>
+            <translation>Критичность...</translation>
+        </message>
+        <message>
+            <source>History (kept after closing)</source>
+            <translation>История (сохраняется после закрытия)</translation>
+        </message>
+        <message>
+            <source>Results of the investigation</source>
+            <translation>Результаты расследования</translation>
+        </message>
+        <message>
+            <source>Recommendations for remediation</source>
+            <translation>Рекомендации по устранению</translation>
+        </message>
+        <message>
+            <source>No incidents.</source>
+            <translation>Инцидентов нет.</translation>
+        </message>
+        <message>
+            <source>Status: %1</source>
+            <translation>Статус: %1</translation>
+        </message>
+        <message>
+            <source>Severity: %1</source>
+            <translation>Критичность: %1</translation>
+        </message>
+        <message>
+            <source>Type: %1</source>
+            <translation>Тип: %1</translation>
+        </message>
+        <message>
+            <source>Server: %1</source>
+            <translation>Сервер: %1</translation>
+        </message>
+        <message>
+            <source>not tied to a server</source>
+            <translation>не привязан к серверу</translation>
+        </message>
+        <message>
+            <source>Network / data center: %1 / %2</source>
+            <translation>Сеть / площадка: %1 / %2</translation>
+        </message>
+        <message>
+            <source>Responsible: %1</source>
+            <translation>Ответственный: %1</translation>
+        </message>
+        <message>
+            <source>nobody yet</source>
+            <translation>пока никто</translation>
+        </message>
+        <message>
+            <source>Registered by %1, detected %2</source>
+            <translation>Зарегистрировал %1, обнаружен %2</translation>
+        </message>
+        <message>
+            <source>Investigation</source>
+            <translation>Расследование</translation>
+        </message>
+        <message>
+            <source>Recommendations</source>
+            <translation>Рекомендации</translation>
+        </message>
+        <message>
+            <source>Linked security events:</source>
+            <translation>Связанные события безопасности:</translation>
+        </message>
+        <message>
+            <source>Not tied to a server</source>
+            <translation>Не привязан к серверу</translation>
+        </message>
+        <message>
+            <source>The incident is registered.</source>
+            <translation>Инцидент зарегистрирован.</translation>
+        </message>
+        <message>
+            <source>Next step</source>
+            <translation>Следующий этап</translation>
+        </message>
+        <message>
+            <source>New status</source>
+            <translation>Новый статус</translation>
+        </message>
+        <message>
+            <source>What was found and done (required to close):</source>
+            <translation>Что найдено и сделано (обязательно для закрытия):</translation>
+        </message>
+        <message>
+            <source>Comment (optional):</source>
+            <translation>Комментарий (необязательно):</translation>
+        </message>
+        <message>
+            <source>The status is changed.</source>
+            <translation>Статус изменён.</translation>
+        </message>
+        <message>
+            <source>Nobody</source>
+            <translation>Никто</translation>
+        </message>
+        <message>
+            <source>Only administrators who may work on this incident are listed.</source>
+            <translation>В списке только администраторы, которым разрешено работать с этим инцидентом.</translation>
+        </message>
+        <message>
+            <source>The responsible person is set.</source>
+            <translation>Ответственный назначен.</translation>
+        </message>
+        <message>
+            <source>Comment</source>
+            <translation>Комментарий</translation>
+        </message>
+        <message>
+            <source>Comment:</source>
+            <translation>Комментарий:</translation>
+        </message>
+        <message>
+            <source>The comment is added.</source>
+            <translation>Комментарий добавлен.</translation>
+        </message>
+        <message>
+            <source>Saved.</source>
+            <translation>Сохранено.</translation>
+        </message>
+        <message>
+            <source>Port %1 is open (%2), the policy does not allow it</source>
+            <translation>Порт %1 открыт (%2), политика его не разрешает</translation>
+        </message>
+        <message>
+            <source>Module %1 fails: %2</source>
+            <translation>Модуль %1 с ошибкой: %2</translation>
+        </message>
+        <message>
+            <source>IT only</source>
+            <translation>Только IT</translation>
+        </message>
+        <message>
+            <source>OT only</source>
+            <translation>Только OT</translation>
+        </message>
+        <message>
+            <source> days of events</source>
+            <translation> дн. событий</translation>
+        </message>
+        <message>
+            <source>Build</source>
+            <translation>Сформировать</translation>
+        </message>
+        <message>
+            <source>Data center / network</source>
+            <translation>Площадка / сеть</translation>
+        </message>
+        <message>
+            <source>Reporting</source>
+            <translation>На связи</translation>
+        </message>
+        <message>
+            <source>Silent</source>
+            <translation>Молчат</translation>
+        </message>
+        <message>
+            <source>Never reported</source>
+            <translation>Ни разу не выходили на связь</translation>
+        </message>
+        <message>
+            <source>Open maintenance</source>
+            <translation>Открытые работы</translation>
+        </message>
+        <message>
+            <source>Events</source>
+            <translation>События</translation>
+        </message>
+        <message>
+            <source>High and critical</source>
+            <translation>Высокие и критические</translation>
+        </message>
+        <message>
+            <source>Silent server</source>
+            <translation>Молчащий сервер</translation>
+        </message>
+        <message>
+            <source>Criticality</source>
+            <translation>Критичность</translation>
+        </message>
+        <message>
+            <source>Last heartbeat</source>
+            <translation>Последний heartbeat</translation>
+        </message>
+        <message>
+            <source>Current policy violations</source>
+            <translation>Текущие нарушения политик</translation>
+        </message>
+        <message>
+            <source>Servers: %1, reporting: %2, silent: %3, never reported: %4, open maintenance: %5, events: %6 (high and critical: %7).</source>
+            <translation>Серверов: %1, на связи: %2, молчат: %3, ни разу не выходили на связь: %4, открытых работ: %5, событий: %6 (высоких и критических: %7).</translation>
+        </message>
+        <message>
+            <source>Built %1.</source>
+            <translation>Сформирован %1.</translation>
+        </message>
+        <message>
+            <source>Security events: %1 (%2)</source>
+            <translation>События безопасности: %1 (%2)</translation>
+        </message>
+        <message>
+            <source>Incidents: opened %1, closed %2, without responsible %3; %4</source>
+            <translation>Инциденты: открыто %1, закрыто %2, без ответственного %3; %4</translation>
+        </message>
+        <message>
+            <source>Average time to resolve: %1 h</source>
+            <translation>Среднее время устранения: %1 ч</translation>
+        </message>
+        <message>
+            <source>Most frequent events: %1</source>
+            <translation>Самые частые события: %1</translation>
+        </message>
+        <message>
+            <source>Refused</source>
+            <translation>Отказано</translation>
+        </message>
+        <message>
+            <source>Failure</source>
+            <translation>Ошибка</translation>
+        </message>
+        <message>
+            <source>User name</source>
+            <translation>Имя пользователя</translation>
+        </message>
+        <message>
+            <source>Any role</source>
+            <translation>Любая роль</translation>
+        </message>
+        <message>
+            <source>Action, e.g. role. or server.update</source>
+            <translation>Действие, например role. или server.update</translation>
+        </message>
+        <message>
+            <source>Any object</source>
+            <translation>Любой объект</translation>
+        </message>
+        <message>
+            <source>Incident</source>
+            <translation>Инцидент</translation>
+        </message>
+        <message>
+            <source>Maintenance task</source>
+            <translation>Задача обслуживания</translation>
+        </message>
+        <message>
+            <source>Security policy</source>
+            <translation>Политика безопасности</translation>
+        </message>
+        <message>
+            <source>Request (refusals)</source>
+            <translation>Запрос (отказы)</translation>
+        </message>
+        <message>
+            <source>Object identifier</source>
+            <translation>Идентификатор объекта</translation>
+        </message>
+        <message>
+            <source>Show</source>
+            <translation>Показать</translation>
+        </message>
+        <message>
+            <source>Export...</source>
+            <translation>Экспорт...</translation>
+        </message>
+        <message>
+            <source>When</source>
+            <translation>Когда</translation>
+        </message>
+        <message>
+            <source>Who</source>
+            <translation>Кто</translation>
+        </message>
+        <message>
+            <source>Permission</source>
+            <translation>Разрешение</translation>
+        </message>
+        <message>
+            <source>Previous</source>
+            <translation>Назад</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n record(s) found.</source>
+            <translation>
+                <numerusform>Найдена %n запись.</numerusform>
+                <numerusform>Найдено %n записи.</numerusform>
+                <numerusform>Найдено %n записей.</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Export the audit log</source>
+            <translation>Экспорт журнала аудита</translation>
+        </message>
+        <message>
+            <source>CSV table (*.csv)</source>
+            <translation>Таблица CSV (*.csv)</translation>
+        </message>
+        <message>
+            <source>%1 records written; narrow the filters for the rest.</source>
+            <translation>Записано %1 записей; для остальных сузьте фильтры.</translation>
+        </message>
+        <message>
+            <source>%1 records written.</source>
+            <translation>Записано записей: %1.</translation>
+        </message>
+        <message>
+            <source>Not finished</source>
+            <translation>Незавершённые</translation>
+        </message>
+        <message>
+            <source>All</source>
+            <translation>Все</translation>
+        </message>
+        <message>
+            <source>New request...</source>
+            <translation>Новая заявка...</translation>
+        </message>
+        <message>
+            <source>Work</source>
+            <translation>Работа</translation>
+        </message>
+        <message>
+            <source>Priority</source>
+            <translation>Приоритет</translation>
+        </message>
+        <message>
+            <source>Assignee</source>
+            <translation>Исполнитель</translation>
+        </message>
+        <message>
+            <source>Due</source>
+            <translation>Срок</translation>
+        </message>
+        <message>
+            <source>Choose a task.</source>
+            <translation>Выберите задачу.</translation>
+        </message>
+        <message>
+            <source>Assign...</source>
+            <translation>Назначить...</translation>
+        </message>
+        <message>
+            <source>Start work</source>
+            <translation>Начать работу</translation>
+        </message>
+        <message>
+            <source>Finish with a report...</source>
+            <translation>Завершить с отчётом...</translation>
+        </message>
+        <message>
+            <source>Cancel...</source>
+            <translation>Отменить...</translation>
+        </message>
+        <message>
+            <source>Your temporary access has ended. Central refuses every further action; ask a Super Administrator for a new period.</source>
+            <translation>Ваш временный доступ закончился. Central отклоняет любые действия; попросите супер-администратора выдать новый срок.</translation>
+        </message>
+        <message>
+            <source>Temporary access until %1 (%2 left). It is not extended automatically.</source>
+            <translation>Временный доступ до %1 (осталось %2). Автоматически не продлевается.</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n task(s).</source>
+            <translation>
+                <numerusform>%n задача.</numerusform>
+                <numerusform>%n задачи.</numerusform>
+                <numerusform>%n задач.</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Server: %1 (%2)</source>
+            <translation>Сервер: %1 (%2)</translation>
+        </message>
+        <message>
+            <source>Priority: %1</source>
+            <translation>Приоритет: %1</translation>
+        </message>
+        <message>
+            <source>Requested by: %1, %2</source>
+            <translation>Заявитель: %1, %2</translation>
+        </message>
+        <message>
+            <source>Assignee: %1</source>
+            <translation>Исполнитель: %1</translation>
+        </message>
+        <message>
+            <source>Due: %1</source>
+            <translation>Срок: %1</translation>
+        </message>
+        <message>
+            <source>Report of the work:</source>
+            <translation>Отчёт о работе:</translation>
+        </message>
+        <message>
+            <source>New maintenance task</source>
+            <translation>Новая задача обслуживания</translation>
+        </message>
+        <message>
+            <source>New maintenance request</source>
+            <translation>Новая заявка на обслуживание</translation>
+        </message>
+        <message>
+            <source>The request is registered. Assign it to somebody to make it a task.</source>
+            <translation>Заявка зарегистрирована. Назначьте исполнителя, чтобы она стала задачей.</translation>
+        </message>
+        <message>
+            <source>, access until %1</source>
+            <translation>, доступ до %1</translation>
+        </message>
+        <message>
+            <source>Nobody may carry out maintenance on this server now.</source>
+            <translation>Сейчас никому не разрешено обслуживать этот сервер.</translation>
+        </message>
+        <message>
+            <source>Assign</source>
+            <translation>Назначить</translation>
+        </message>
+        <message>
+            <source>Who carries out the work</source>
+            <translation>Кто выполняет работу</translation>
+        </message>
+        <message>
+            <source>Assigned.</source>
+            <translation>Назначено.</translation>
+        </message>
+        <message>
+            <source>Report of the work</source>
+            <translation>Отчёт о работе</translation>
+        </message>
+        <message>
+            <source>What was done, what was found, what remains:</source>
+            <translation>Что сделано, что обнаружено, что осталось:</translation>
+        </message>
+        <message>
+            <source>Why is the work cancelled?</source>
+            <translation>Почему работа отменена?</translation>
+        </message>
+        <message>
+            <source>Allowed open ports</source>
+            <translation>Разрешённые открытые порты</translation>
+        </message>
+        <message>
+            <source>Required agent modules</source>
+            <translation>Обязательные модули агента</translation>
+        </message>
+        <message>
+            <source>Whole organization</source>
+            <translation>Вся организация</translation>
+        </message>
+        <message>
+            <source>Data center %1</source>
+            <translation>Площадка %1</translation>
+        </message>
+        <message>
+            <source>Network %1</source>
+            <translation>Сеть %1</translation>
+        </message>
+        <message>
+            <source>Group %1</source>
+            <translation>Группа %1</translation>
+        </message>
+        <message>
+            <source>Server %1</source>
+            <translation>Сервер %1</translation>
+        </message>
+        <message>
+            <source>New policy...</source>
+            <translation>Новая политика...</translation>
+        </message>
+        <message>
+            <source>Change rules...</source>
+            <translation>Изменить правила...</translation>
+        </message>
+        <message>
+            <source>Turn off</source>
+            <translation>Выключить</translation>
+        </message>
+        <message>
+            <source>Archive...</source>
+            <translation>В архив...</translation>
+        </message>
+        <message>
+            <source>Policy</source>
+            <translation>Политика</translation>
+        </message>
+        <message>
+            <source>Covers</source>
+            <translation>Действует на</translation>
+        </message>
+        <message>
+            <source>Version</source>
+            <translation>Версия</translation>
+        </message>
+        <message>
+            <source>Why</source>
+            <translation>Причина</translation>
+        </message>
+        <message>
+            <source>Rules</source>
+            <translation>Правила</translation>
+        </message>
+        <message>
+            <source>Policies</source>
+            <translation>Политики</translation>
+        </message>
+        <message>
+            <source>Violation</source>
+            <translation>Нарушение</translation>
+        </message>
+        <message>
+            <source>Checked against what the agents report now. Servers whose agent never reported are not checked.</source>
+            <translation>Проверяется по текущим данным агентов. Серверы, агент которых ни разу не выходил на связь, не проверяются.</translation>
+        </message>
+        <message>
+            <source>Violations</source>
+            <translation>Нарушения</translation>
+        </message>
+        <message>
+            <source>Archived</source>
+            <translation>В архиве</translation>
+        </message>
+        <message>
+            <source>In force</source>
+            <translation>Действует</translation>
+        </message>
+        <message>
+            <source>Turned off</source>
+            <translation>Выключена</translation>
+        </message>
+        <message>
+            <source>Rules: %1</source>
+            <translation>Правила: %1</translation>
+        </message>
+        <message>
+            <source>Created by %1, last changed by %2 at %3</source>
+            <translation>Создал %1, последним изменил %2 в %3</translation>
+        </message>
+        <message>
+            <source>Turn on</source>
+            <translation>Включить</translation>
+        </message>
+        <message>
+            <source>New security policy</source>
+            <translation>Новая политика безопасности</translation>
+        </message>
+        <message>
+            <source>tcp/22, tcp/443  or  ssh, users, ports</source>
+            <translation>tcp/22, tcp/443  или  ssh, users, ports</translation>
+        </message>
+        <message>
+            <source>The policy is created.</source>
+            <translation>Политика создана.</translation>
+        </message>
+        <message>
+            <source>Change rules</source>
+            <translation>Изменить правила</translation>
+        </message>
+        <message>
+            <source>The rules are not valid. Example: tcp/22, udp/53.</source>
+            <translation>Правила записаны неверно. Пример: tcp/22, udp/53.</translation>
+        </message>
+        <message>
+            <source>Why is the policy changed?</source>
+            <translation>Почему меняется политика?</translation>
+        </message>
+        <message>
+            <source>A new version of the policy is saved.</source>
+            <translation>Сохранена новая версия политики.</translation>
+        </message>
+        <message>
+            <source>Reason:</source>
+            <translation>Причина:</translation>
+        </message>
+        <message>
+            <source>Archive</source>
+            <translation>В архив</translation>
+        </message>
+        <message>
+            <source>The policy stops applying; it and its versions stay. Reason:</source>
+            <translation>Политика перестанет действовать, но она и её версии сохранятся. Причина:</translation>
+        </message>
+        <message>
+            <source>The policy is archived.</source>
+            <translation>Политика перенесена в архив.</translation>
+        </message>
+        <message>
+            <source>Port %1 is open (%2)</source>
+            <translation>Порт %1 открыт (%2)</translation>
+        </message>
+        <message>
+            <source>Module %1 does not run</source>
+            <translation>Модуль %1 не работает</translation>
+        </message>
+        <message>
+            <source>Module %1 is turned off</source>
+            <translation>Модуль %1 выключен</translation>
+        </message>
+        <message>
+            <source>Module %1 fails</source>
+            <translation>Модуль %1 с ошибкой</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n violation(s).</source>
+            <translation>
+                <numerusform>%n нарушение.</numerusform>
+                <numerusform>%n нарушения.</numerusform>
+                <numerusform>%n нарушений.</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Revoked</source>
+            <translation>Отозвана</translation>
+        </message>
+        <message>
+            <source>Not started yet</source>
+            <translation>Ещё не началась</translation>
+        </message>
+        <message>
+            <source>Not valid (no end)</source>
+            <translation>Недействительна (нет срока окончания)</translation>
+        </message>
+        <message>
+            <source>Blocked</source>
+            <translation>Заблокирован</translation>
+        </message>
+        <message>
+            <source>Has not signed in yet</source>
+            <translation>Ещё не входил</translation>
+        </message>
+        <message>
+            <source>Search by name, login or email</source>
+            <translation>Поиск по имени, логину или почте</translation>
+        </message>
+        <message>
+            <source>Any state</source>
+            <translation>Любое состояние</translation>
+        </message>
+        <message>
+            <source>Roles</source>
+            <translation>Роли</translation>
+        </message>
+        <message>
+            <source>Choose an administrator.</source>
+            <translation>Выберите администратора.</translation>
+        </message>
+        <message>
+            <source>Until</source>
+            <translation>До</translation>
+        </message>
+        <message>
+            <source>Given by / reason</source>
+            <translation>Кто выдал / причина</translation>
+        </message>
+        <message>
+            <source>Revoked by / reason</source>
+            <translation>Кто отозвал / причина</translation>
+        </message>
+        <message>
+            <source>Assign role...</source>
+            <translation>Назначить роль...</translation>
+        </message>
+        <message>
+            <source>Revoke role...</source>
+            <translation>Отозвать роль...</translation>
+        </message>
+        <message>
+            <source>Block...</source>
+            <translation>Заблокировать...</translation>
+        </message>
+        <message>
+            <source>Unblock...</source>
+            <translation>Разблокировать...</translation>
+        </message>
+        <message>
+            <source>Assignments and their history</source>
+            <translation>Назначения и их история</translation>
+        </message>
+        <message>
+            <source>no valid role</source>
+            <translation>нет действующей роли</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n administrator(s).</source>
+            <translation>
+                <numerusform>%n администратор.</numerusform>
+                <numerusform>%n администратора.</numerusform>
+                <numerusform>%n администраторов.</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>State: %1</source>
+            <translation>Состояние: %1</translation>
+        </message>
+        <message>
+            <source>Blocked %1: %2</source>
+            <translation>Заблокирован %1: %2</translation>
+        </message>
+        <message>
+            <source>Access: everything</source>
+            <translation>Доступ: ко всему</translation>
+        </message>
+        <message>
+            <source>Access areas: %1</source>
+            <translation>Областей доступа: %1</translation>
+        </message>
+        <message>
+            <source>Last sign-in: %1</source>
+            <translation>Последний вход: %1</translation>
+        </message>
+        <message>
+            <source>no end</source>
+            <translation>бессрочно</translation>
+        </message>
+        <message>
+            <source>Assign role</source>
+            <translation>Назначить роль</translation>
+        </message>
+        <message>
+            <source>Starts later</source>
+            <translation>Начинается позже</translation>
+        </message>
+        <message>
+            <source>Ends</source>
+            <translation>Заканчивается</translation>
+        </message>
+        <message>
+            <source>Internal comment</source>
+            <translation>Служебный комментарий</translation>
+        </message>
+        <message>
+            <source>The administrator gains</source>
+            <translation>Администратор получит</translation>
+        </message>
+        <message>
+            <source>This role is temporary: it ends at most %1 days after its start, is not extended automatically, and needs chosen servers as its access area.</source>
+            <translation>Роль временная: заканчивается не позднее чем через %1 дн. после начала, автоматически не продлевается, а областью доступа должны быть выбранные серверы.</translation>
+        </message>
+        <message>
+            <source>Nothing new: the current roles already give all of it.</source>
+            <translation>Ничего нового: текущие роли уже дают всё это.</translation>
+        </message>
+        <message>
+            <source>The role is assigned.</source>
+            <translation>Роль назначена.</translation>
+        </message>
+        <message>
+            <source>Revoke role</source>
+            <translation>Отозвать роль</translation>
+        </message>
+        <message>
+            <source>The role %1 ends at once; the assignment stays in the history. Reason:</source>
+            <translation>Роль «%1» прекратится сразу, назначение останется в истории. Причина:</translation>
+        </message>
+        <message>
+            <source>The role is revoked.</source>
+            <translation>Роль отозвана.</translation>
+        </message>
+        <message>
+            <source>Block</source>
+            <translation>Заблокировать</translation>
+        </message>
+        <message>
+            <source>Block %1? All their sessions end at once and they cannot sign in until a Super Administrator unblocks them.</source>
+            <translation>Заблокировать %1? Все сеансы сразу завершатся, и войти можно будет только после разблокировки супер-администратором.</translation>
+        </message>
+        <message>
+            <source>Unblock</source>
+            <translation>Разблокировать</translation>
+        </message>
+        <message>
+            <source>The account is blocked.</source>
+            <translation>Учётная запись заблокирована.</translation>
+        </message>
+        <message>
+            <source>The account is unblocked.</source>
+            <translation>Учётная запись разблокирована.</translation>
+        </message>
 </context>
     <context>
         <name>RegistrationWindow</name>

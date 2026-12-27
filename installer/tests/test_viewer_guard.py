@@ -77,13 +77,20 @@ class ResponsibleTest(unittest.TestCase):
 
 class GuardTest(unittest.TestCase):
     def client(self, read_only):
+        # The person, then their valid roles (rbac.load_user, rbac.load_roles).
+        permissions = ["infrastructure.view", "security.events.view"] + ([] if read_only else ["agents.enroll"])
+        role = ("viewer" if read_only else "operator", "", "all", 80, "a", None, None, permissions)
+
         class Cursor:
             def execute(self, *_):
                 if read_only is None:
                     raise psycopg.OperationalError("down")
 
             def fetchone(self):
-                return (read_only,)
+                return (1, "v", False)
+
+            def fetchall(self):
+                return [role]
 
         @contextlib.contextmanager
         def cursor():

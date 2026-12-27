@@ -12,7 +12,7 @@ import unittest
 import uuid
 from contextlib import contextmanager
 
-from tests.central import DSN, INSTALLER, SCHEMA, CentralTest, create_database
+from tests.central import DSN, INSTALLER, SCHEMA, CentralTest, create_database, switch_role
 
 OPERATIONS = "/api/v1/operations"
 ARCHIVE = "infrastructure.archive"
@@ -372,7 +372,8 @@ class ProtectedOperationsTest(CentralTest):
         self.sql("INSERT INTO admin_access_grants (user_id, scope_type) VALUES (%s,'global')", self.users["olga"][0])
         for role in ("infrastructure_admin", "ot_admin", "security_admin", "operator", "viewer", "auditor"):
             with self.subTest(role):
-                self.sql("UPDATE user_roles SET role_id=(SELECT id FROM roles WHERE code=%s)", role)
+                with self.connect() as conn:
+                    switch_role(conn, self.users["olga"][0], role)
                 for kind, public_id, action in (
                     ("server", place["server"], ARCHIVE),
                     ("server", str(uuid.uuid4()), ARCHIVE),
@@ -854,7 +855,10 @@ class ProtectedOperationsTest(CentralTest):
         with self.connect_app() as conn, self.refused("super_admin_exists"):
             conn.execute("SELECT * FROM sg_bootstrap_super_admin('x','x@example.com','A','B','hash')")
         self.sql("DELETE FROM organization_members")
-        self.sql("DELETE FROM user_roles")
+        with self.connect() as conn:  # history since 1.10.0: only the owner, without its rules
+            conn.execute("ALTER TABLE user_roles DISABLE TRIGGER USER")
+            conn.execute("DELETE FROM user_roles")
+            conn.execute("ALTER TABLE user_roles ENABLE TRIGGER USER")
         self.sql("DELETE FROM users")
         with self.connect_app() as conn:
             self.assertEqual(
@@ -1175,6 +1179,8 @@ class MigrationTest(unittest.TestCase):
     def test_schema_and_migration_are_the_same(self):
         migration = (INSTALLER / "fastapi/migration_1.7.0_protected_operations.sql").read_text(encoding="utf-8")
         self.assertIn(migration[migration.index("DO $$") :], SCHEMA.read_text(encoding="utf-8"))
+        roles = (INSTALLER / "fastapi/migration_1.10.0_roles.sql").read_text(encoding="utf-8")
+        self.assertIn(roles.rstrip(), SCHEMA.read_text(encoding="utf-8"))
 
     def test_upgrade_check_and_rollback(self):
         import sys
@@ -1234,14 +1240,14 @@ class MigrationTest(unittest.TestCase):
         before = state()
         connection = connect()  # migrate.py --check
         with connection.cursor() as cur:
-            self.assertEqual(migrate.apply(cur), ["1.7.0", "1.8.0", "1.9.0"])
+            self.assertEqual(migrate.apply(cur), ["1.7.0", "1.8.0", "1.9.0", "1.10.0"])
         migrate.self_check(connection)
         connection.rollback()
         connection.close()
         self.assertEqual(state(), before)
 
         with connect() as conn, conn.cursor() as cur:
-            migrate.apply(cur)
+            migrate.apply(cur, up_to="1.9.0")
         with connect() as conn:  # the old routine event goes, the important one stays
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM server_telemetry_history").fetchone()[0], 1)
             conn.execute("SELECT sg_apply_retention()")
@@ -1250,7 +1256,7 @@ class MigrationTest(unittest.TestCase):
         with connect("serverguard_app") as conn, self.assertRaises(psycopg.errors.InsufficientPrivilege):
             conn.execute("DELETE FROM audit_logs")
         with connect() as conn, conn.cursor() as cur:
-            self.assertEqual(migrate.apply(cur), [])
+            self.assertEqual(migrate.apply(cur, up_to="1.9.0"), [])
 
         with tempfile.TemporaryDirectory() as directory:
             export = Path(directory) / "operations.json"
@@ -1276,7 +1282,9 @@ class MigrationTest(unittest.TestCase):
             conn.execute("CREATE TABLE later (id int)")
             conn.rollback()
         with connect() as conn, conn.cursor() as cur:
-            self.assertEqual(migrate.apply(cur), ["1.7.0", "1.8.0", "1.9.0"])
+            self.assertEqual(migrate.apply(cur), ["1.7.0", "1.8.0", "1.9.0", "1.10.0"])
+        with connect() as conn, conn.cursor() as cur, self.assertRaises(RuntimeError):  # 1.10.0 keeps its records
+            migrate.roll_back(cur, Path(tempfile.mkdtemp()) / "operations.json")
 
 
 if __name__ == "__main__":

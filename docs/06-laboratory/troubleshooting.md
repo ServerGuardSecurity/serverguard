@@ -2,7 +2,7 @@
 
 | Признак | Причина | Решение |
 |---|---|---|
-| `systemctl stop/restart` в контейнере не завершает процесс; агент «на связи» после остановки; два процесса агента | AppArmor Ubuntu 26.04 ([incus-architecture.md](incus-architecture.md#apparmor-на-ubuntu-2604)) | `bash serverguard-lab/scripts/04-apparmor-signals.sh` (sudo, ввести `yes`), затем перезапустить контейнеры. Временно — перезапуск контейнера целиком |
+| `systemctl stop/restart` в контейнере не завершает процесс; агент «на связи» после остановки; два процесса агента | AppArmor Ubuntu 26.04 ([incus-architecture.md](incus-architecture.md#apparmor-на-ubuntu-2604)) | Исправлено 27.12.2026 скриптом `serverguard-lab/scripts/04-apparmor-signals.sh`. Если повторилось — запустить его снова (sudo, `yes`) и перезапустить контейнер |
 | Агент остановлен, а Desktop показывает «на связи» до 90 с | `AGENT_ONLINE_SECONDS = 90` на Central | Подождать. Лаборатория показывает состояние службы сразу |
 | «ENOSPC guard: …» при создании или запуске | На `/` мало места с учётом роста пула | Освободить место или уменьшить `host_disk_reserve_gib` осознанно |
 | «at most 3 servers may run at once» | `max_running` | Остановить другой сервер или изменить в Settings |

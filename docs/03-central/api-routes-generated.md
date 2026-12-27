@@ -458,3 +458,84 @@
 | `name` | `str` | `Field(min_length=1, max_length=255)` |
 | `code` | `str | None` | `Field(default=None, max_length=128)` |
 | `description` | `str | None` | `None` |
+
+## Маршруты схемы 1.10.0 (роли и рабочие места)
+
+Права этих маршрутов проверяет `rbac.py` по разрешениям; таблица разрешений и областей — в [roles.md](roles.md).
+
+### Аудит
+
+| Метод | Путь | Тело запроса | Код |
+|---|---|---|---|
+| `GET` | `/api/v1/audit/logs` | — | [audit_api.py:159](../../installer/fastapi/audit_api.py#L159) |
+| `GET` | `/api/v1/audit/logs/export` | — | [audit_api.py:186](../../installer/fastapi/audit_api.py#L186) |
+| `GET` | `/api/v1/audit/history/{object_type}/{public_id}` | — | [audit_api.py:234](../../installer/fastapi/audit_api.py#L234) |
+| `GET` | `/api/v1/audit/me` | — | [audit_api.py:261](../../installer/fastapi/audit_api.py#L261) |
+
+### Инциденты безопасности
+
+| Метод | Путь | Тело запроса | Код |
+|---|---|---|---|
+| `GET` | `/api/v1/security/incidents` | — | [incidents_api.py:204](../../installer/fastapi/incidents_api.py#L204) |
+| `POST` | `/api/v1/security/incidents` | `IncidentCreate` | [incidents_api.py:246](../../installer/fastapi/incidents_api.py#L246) |
+| `GET` | `/api/v1/security/incidents/{incident}` | — | [incidents_api.py:274](../../installer/fastapi/incidents_api.py#L274) |
+| `GET` | `/api/v1/security/incidents/{incident}/assignees` | — | [incidents_api.py:315](../../installer/fastapi/incidents_api.py#L315) |
+| `PATCH` | `/api/v1/security/incidents/{incident}` | `IncidentUpdate` | [incidents_api.py:333](../../installer/fastapi/incidents_api.py#L333) |
+| `POST` | `/api/v1/security/incidents/{incident}/status` | `StatusChange` | [incidents_api.py:360](../../installer/fastapi/incidents_api.py#L360) |
+| `POST` | `/api/v1/security/incidents/{incident}/assign` | `Assignment` | [incidents_api.py:393](../../installer/fastapi/incidents_api.py#L393) |
+| `POST` | `/api/v1/security/incidents/{incident}/comments` | `Comment` | [incidents_api.py:420](../../installer/fastapi/incidents_api.py#L420) |
+| `POST` | `/api/v1/security/incidents/{incident}/events` | `EventLinks` | [incidents_api.py:432](../../installer/fastapi/incidents_api.py#L432) |
+
+### Правка инфраструктуры
+
+| Метод | Путь | Тело запроса | Код |
+|---|---|---|---|
+| `PATCH` | `/api/v1/infrastructure/data-centers/{public_id}` | `DataCenterUpdate` | [infrastructure_edit_api.py:138](../../installer/fastapi/infrastructure_edit_api.py#L138) |
+| `PATCH` | `/api/v1/infrastructure/networks/{public_id}` | `NetworkUpdate` | [infrastructure_edit_api.py:142](../../installer/fastapi/infrastructure_edit_api.py#L142) |
+| `PATCH` | `/api/v1/infrastructure/server-groups/{public_id}` | `GroupUpdate` | [infrastructure_edit_api.py:146](../../installer/fastapi/infrastructure_edit_api.py#L146) |
+| `PATCH` | `/api/v1/infrastructure/servers/{public_id}` | `ServerUpdate` | [infrastructure_edit_api.py:150](../../installer/fastapi/infrastructure_edit_api.py#L150) |
+
+### Обслуживание
+
+| Метод | Путь | Тело запроса | Код |
+|---|---|---|---|
+| `GET` | `/api/v1/maintenance/tasks` | — | [maintenance_api.py:161](../../installer/fastapi/maintenance_api.py#L161) |
+| `POST` | `/api/v1/maintenance/tasks` | `TaskCreate` | [maintenance_api.py:191](../../installer/fastapi/maintenance_api.py#L191) |
+| `GET` | `/api/v1/maintenance/assignees` | — | [maintenance_api.py:232](../../installer/fastapi/maintenance_api.py#L232) |
+| `GET` | `/api/v1/maintenance/tasks/{task}` | — | [maintenance_api.py:243](../../installer/fastapi/maintenance_api.py#L243) |
+| `POST` | `/api/v1/maintenance/tasks/{task}/assign` | `TaskAssign` | [maintenance_api.py:272](../../installer/fastapi/maintenance_api.py#L272) |
+| `POST` | `/api/v1/maintenance/tasks/{task}/start` | — | [maintenance_api.py:326](../../installer/fastapi/maintenance_api.py#L326) |
+| `POST` | `/api/v1/maintenance/tasks/{task}/complete` | `TaskComplete` | [maintenance_api.py:330](../../installer/fastapi/maintenance_api.py#L330) |
+| `POST` | `/api/v1/maintenance/tasks/{task}/cancel` | `Reason` | [maintenance_api.py:334](../../installer/fastapi/maintenance_api.py#L334) |
+| `POST` | `/api/v1/maintenance/tasks/{task}/comments` | `Comment` | [maintenance_api.py:350](../../installer/fastapi/maintenance_api.py#L350) |
+
+### Отчёты
+
+| Метод | Путь | Тело запроса | Код |
+|---|---|---|---|
+| `GET` | `/api/v1/reports/infrastructure` | — | [reports_api.py:43](../../installer/fastapi/reports_api.py#L43) |
+| `GET` | `/api/v1/reports/security` | — | [reports_api.py:110](../../installer/fastapi/reports_api.py#L110) |
+
+### Рабочее место, роли и блокировка
+
+| Метод | Путь | Тело запроса | Код |
+|---|---|---|---|
+| `GET` | `/api/v1/auth/workspace` | — | [roles_api.py:186](../../installer/fastapi/roles_api.py#L186) |
+| `GET` | `/api/v1/admin/roles` | — | [roles_api.py:228](../../installer/fastapi/roles_api.py#L228) |
+| `GET` | `/api/v1/admin/users` | — | [roles_api.py:259](../../installer/fastapi/roles_api.py#L259) |
+| `GET` | `/api/v1/admin/administrators/{admin_public_id}/roles` | — | [roles_api.py:325](../../installer/fastapi/roles_api.py#L325) |
+| `POST` | `/api/v1/admin/administrators/{admin_public_id}/roles` | `RoleAssignRequest` | [roles_api.py:369](../../installer/fastapi/roles_api.py#L369) |
+| `POST` | `/api/v1/admin/role-assignments/{assignment}/revoke` | `ReasonRequest` | [roles_api.py:394](../../installer/fastapi/roles_api.py#L394) |
+| `POST` | `/api/v1/admin/administrators/{admin_public_id}/block` | `ReasonRequest` | [roles_api.py:430](../../installer/fastapi/roles_api.py#L430) |
+| `POST` | `/api/v1/admin/administrators/{admin_public_id}/unblock` | `ReasonRequest` | [roles_api.py:434](../../installer/fastapi/roles_api.py#L434) |
+
+### Политики безопасности
+
+| Метод | Путь | Тело запроса | Код |
+|---|---|---|---|
+| `GET` | `/api/v1/security/policies` | — | [security_policies_api.py:159](../../installer/fastapi/security_policies_api.py#L159) |
+| `POST` | `/api/v1/security/policies` | `PolicyCreate` | [security_policies_api.py:169](../../installer/fastapi/security_policies_api.py#L169) |
+| `GET` | `/api/v1/security/policies/{policy}` | — | [security_policies_api.py:207](../../installer/fastapi/security_policies_api.py#L207) |
+| `PATCH` | `/api/v1/security/policies/{policy}` | `PolicyUpdate` | [security_policies_api.py:225](../../installer/fastapi/security_policies_api.py#L225) |
+| `POST` | `/api/v1/security/policies/{policy}/archive` | `Reason` | [security_policies_api.py:256](../../installer/fastapi/security_policies_api.py#L256) |
+| `GET` | `/api/v1/security/violations` | — | [security_policies_api.py:275](../../installer/fastapi/security_policies_api.py#L275) |

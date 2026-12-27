@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Read-only API for administrators whose role is 'viewer'.
+"""Read-only API for administrators who may only look (Viewer, Auditor).
 
-Returns the servers the viewer has access to, with their working state, and
-who is responsible for them. Only users whose primary role is 'viewer' may call
-these endpoints.
+Returns the servers they have access to, with their working state, and who is
+responsible for them. Administrators with any changing permission use the
+ordinary API instead.
 """
 
 import logging
@@ -12,32 +12,16 @@ import psycopg
 from fastapi import FastAPI, Header
 from fastapi.responses import JSONResponse
 
-from infrastructure_api import build_access
+from rbac import build_access, deny, is_read_only, load_user, refusal_code
 
 logger = logging.getLogger("serverguard.viewer")
 
-VIEWER_ROLE_CODE = "viewer"
 
 # Сервер считается рабочим, если его статус "online" и последний сигнал
 # получен не раньше, чем указанное количество минут назад.
 STALE_AFTER_MINUTES = 5
 
-# Тот же смысл доступа, что и в main.py: доступ к узлу включает всё, что внутри него.
-SERVER_ACCESS_CONDITION = """(
-    EXISTS (
-        SELECT 1 FROM admin_access_grants a
-        WHERE a.user_id = %(user_id)s AND (
-            a.scope_type = 'global'
-            OR (a.scope_type = 'server'       AND a.target_id = s.id)
-            OR (a.scope_type = 'server_group' AND a.target_id = s.server_group_id)
-            OR (a.scope_type = 'network_zone' AND a.target_id = s.network_zone_id)
-            OR (a.scope_type = 'data_center'
-                AND a.target_id IN (s.data_center_id, z.data_center_id))
-        )
-    )
-)"""
-
-VIEWER_SERVERS_QUERY = f"""
+VIEWER_SERVERS_QUERY = """
     SELECT s.public_id, s.name, s.hostname, s.server_type, s.criticality,
            s.status, s.last_seen_at, sa.agent_status,
            dc.name AS data_center_name,
@@ -54,34 +38,9 @@ VIEWER_SERVERS_QUERY = f"""
     LEFT JOIN server_groups g ON g.id = s.server_group_id
     LEFT JOIN server_agents sa ON sa.server_id = s.id
     WHERE s.deleted_at IS NULL
-      AND {SERVER_ACCESS_CONDITION}
+      AND (%(full)s OR s.id = ANY(%(servers)s::bigint[]))
     ORDER BY dc.name NULLS LAST, z.name NULLS LAST, s.name
 """
-
-
-def _load_user_role(cur, user_id: int):
-    """Return (role_code, is_super_admin) or (None, False) if the account is not active."""
-    cur.execute(
-        """SELECT u.is_super_admin,
-                  (SELECT r.code FROM user_roles ur
-                   JOIN roles r ON r.id = ur.role_id
-                   WHERE ur.user_id = u.id
-                     AND (ur.expires_at IS NULL OR ur.expires_at > NOW())
-                   ORDER BY r.code LIMIT 1)
-        FROM users u
-        WHERE u.id = %s
-          AND u.is_active = TRUE
-          AND u.status = 'active'
-          AND u.deleted_at IS NULL
-        LIMIT 1""",
-        (user_id,),
-    )
-    row = cur.fetchone()
-    if row is None:
-        return None, False
-
-    is_super, role_code = row
-    return role_code or "", bool(is_super)
 
 
 # Active administrators with their grants and the names of the granted nodes.
@@ -97,8 +56,8 @@ RESPONSIBLE_QUERY = """
     FROM users u
     LEFT JOIN LATERAL (
         SELECT r.code, r.name FROM user_roles ur JOIN roles r ON r.id = ur.role_id
-        WHERE ur.user_id = u.id AND (ur.expires_at IS NULL OR ur.expires_at > NOW())
-        ORDER BY r.code LIMIT 1
+        WHERE ur.user_id = u.id AND sg_role_is_valid(ur)
+        ORDER BY r.workspace_rank, r.code LIMIT 1
     ) role ON TRUE
     LEFT JOIN admin_access_grants a ON a.user_id = u.id
     LEFT JOIN data_centers dc
@@ -150,7 +109,7 @@ def register_viewer_routes(app: FastAPI, *, get_database_connection, verify_toke
     """Register viewer endpoints. Called from main.py."""
 
     def answer(authorization: str | None, failure: str, action):
-        """Run ``action(cursor, user_id)`` for a signed-in Viewer."""
+        """Run ``action(cursor, access)`` for a signed-in administrator who may only look."""
         payload = verify_token(authorization)
         if payload is None:
             return JSONResponse(
@@ -171,27 +130,18 @@ def register_viewer_routes(app: FastAPI, *, get_database_connection, verify_toke
 
         try:
             with get_database_connection() as conn, conn.cursor() as cur:
-                role_code, is_super = _load_user_role(cur, user_id)
-
-                if role_code is None:
+                user = load_user(cur, user_id)
+                if user is None:
                     return JSONResponse(
                         status_code=401,
-                        content={
-                            "success": False,
-                            "message": "User account is no longer active.",
-                        },
+                        content={"success": False, "message": "User account is no longer active."},
                     )
-
-                if is_super or role_code != VIEWER_ROLE_CODE:
-                    return JSONResponse(
-                        status_code=403,
-                        content={
-                            "success": False,
-                            "message": "This endpoint is available only for the viewer role.",
-                        },
-                    )
-
-                return action(cur, user_id)
+                access = build_access(cur, *user)
+                # The read-only API: for those who may only look (Viewer, Auditor).
+                if not access.can("infrastructure.view") or not is_read_only(access):
+                    return deny(403, refusal_code(cur, user_id, access) if not access.roles else "permission_denied",
+                                "This endpoint is available only for read-only roles.")
+                return action(cur, access)
 
         except (psycopg.Error, RuntimeError, OSError, ValueError):
             logger.exception("Viewer request failed")
@@ -204,10 +154,10 @@ def register_viewer_routes(app: FastAPI, *, get_database_connection, verify_toke
     def viewer_servers(authorization: str | None = Header(default=None)):
         """Servers the viewer may see, with their working state."""
 
-        def action(cur, user_id):
+        def action(cur, access):
             cur.execute(
                 VIEWER_SERVERS_QUERY,
-                {"user_id": user_id, "stale_minutes": STALE_AFTER_MINUTES},
+                {"full": access.full, "servers": sorted(access.acc_server), "stale_minutes": STALE_AFTER_MINUTES},
             )
             return _server_list(cur.fetchall())
 
@@ -217,8 +167,7 @@ def register_viewer_routes(app: FastAPI, *, get_database_connection, verify_toke
     def viewer_administrators(authorization: str | None = Header(default=None)):
         """Who is responsible for what the viewer sees."""
 
-        def action(cur, user_id):
-            access = build_access(cur, user_id, "", False)
+        def action(cur, access):
             cur.execute(RESPONSIBLE_QUERY)
             return {"success": True, "administrators": responsible_for(cur.fetchall(), access)}
 

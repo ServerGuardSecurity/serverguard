@@ -16,7 +16,7 @@ import uuid
 from pathlib import Path
 from unittest import mock
 
-from tests.central import DSN, INSTALLER, SCHEMA, create_database
+from tests.central import DSN, INSTALLER, SCHEMA, create_database, switch_role
 
 TOKENS = {"one": "a" * 48, "two": "b" * 48}
 
@@ -368,19 +368,13 @@ class SecurityEventsApiTest(unittest.TestCase):
         self.assertEqual(self.ports("norole").status_code, 403)
         self.assertEqual(self.ports("limited").status_code, 403)  # a viewer, although the server is granted
         with self.connect() as conn:
-            conn.execute(
-                "UPDATE user_roles SET role_id=(SELECT id FROM roles WHERE LOWER(code)='operator') WHERE user_id=%s",
-                (self.users["limited"],),
-            )
+            switch_role(conn, self.users["limited"], "operator")
         try:
             self.assertEqual(self.ports("limited").status_code, 200)
             self.assertEqual(self.ports("limited", "two").status_code, 403)
         finally:
             with self.connect() as conn:
-                conn.execute(
-                    "UPDATE user_roles SET role_id=(SELECT id FROM roles WHERE LOWER(code)='viewer') WHERE user_id=%s",
-                    (self.users["limited"],),
-                )
+                switch_role(conn, self.users["limited"], "viewer")
 
     def test_port_events(self):
         self.send(

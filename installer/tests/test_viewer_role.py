@@ -3,7 +3,7 @@
 import unittest
 import uuid
 
-from tests.central import CentralTest
+from tests.central import CentralTest, switch_role
 
 SERVERS = "/api/v1/infrastructure/servers"
 VIEWER_SERVERS = "/api/v1/viewer/servers"
@@ -18,10 +18,7 @@ class ViewerRoleTest(CentralTest):
 
     def role(self, code, expires=None):
         with self.connect() as conn:
-            conn.execute(
-                "UPDATE user_roles SET role_id=(SELECT id FROM roles WHERE code=%s), expires_at=NOW() + %s::interval",
-                (code, expires),
-            )
+            switch_role(conn, self.users["olga"][0], code, expires)
 
     def test_looks_but_changes_nothing(self):
         token, server = self.viewer()

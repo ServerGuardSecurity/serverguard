@@ -44,6 +44,10 @@ QPushButton#networkButton,
 QPushButton#mapButton,
 QPushButton#accessButton,
 QPushButton#operationsButton,
+QPushButton#securityButton,
+QPushButton#maintenanceButton,
+QPushButton#reportsButton,
+QPushButton#auditButton,
 QPushButton#settingsButton {
     background: transparent;
     color: #77766E;
@@ -60,6 +64,10 @@ QPushButton#networkButton:hover,
 QPushButton#mapButton:hover,
 QPushButton#accessButton:hover,
 QPushButton#operationsButton:hover,
+QPushButton#securityButton:hover,
+QPushButton#maintenanceButton:hover,
+QPushButton#reportsButton:hover,
+QPushButton#auditButton:hover,
 QPushButton#settingsButton:hover {
     background: #F2F0E9;
     color: #22231F;
@@ -72,6 +80,10 @@ QPushButton#networkButton:checked,
 QPushButton#mapButton:checked,
 QPushButton#accessButton:checked,
 QPushButton#operationsButton:checked,
+QPushButton#securityButton:checked,
+QPushButton#maintenanceButton:checked,
+QPushButton#reportsButton:checked,
+QPushButton#auditButton:checked,
 QPushButton#settingsButton:checked {
     background: #292A26;
     color: #FFFFFF;

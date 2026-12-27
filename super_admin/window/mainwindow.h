@@ -4,9 +4,11 @@
 #include "common/secureconfig.h"
 #include "common/serverdata.h"
 #include "common/sshaccess.h"
+#include "common/workspace.h"
 #include "super_admin/updates/programupdate.h"
 
 #include <QMainWindow>
+#include <QHash>
 #include <QString>
 #include <QtGlobal>
 
@@ -27,6 +29,12 @@ class MainServerDialog;
 class NotificationCenter;
 class NotificationsView;
 class OverviewController;
+class AuditView;
+class IncidentsView;
+class MaintenanceView;
+class PoliciesView;
+class ReportsView;
+class RolesView;
 
 namespace Ui
 {
@@ -83,6 +91,13 @@ private:
     void setupUi();
     void applyStyle();
     void connectNavigation();
+    // Sections of the roles: Security, Maintenance, Reports, Audit, and the
+    // roles tab of Access. They are built once Central says what the
+    // administrator may do (GET /api/v1/auth/workspace).
+    void loadWorkspace();
+    void applyWorkspace(const Workspace& workspace);
+    QPushButton* addSection(const QString& objectName, const QString& text, QWidget* page);
+    void showAccessTime();
     void setupSettingsPage();
     void offerEmailSettings();
     void explainMissingEmail(const QString& reason);
@@ -124,6 +139,11 @@ private:
     ProgramUpdate::Release release_;  // what was found last
 
     QTreeWidget* infrastructureTree = nullptr;
+
+    Workspace workspace_;
+    ApiClient* workspaceApi_ = nullptr;
+    QLabel* accessTime_ = nullptr;
+    QHash<QString, QPushButton*> sectionButtons_;  // section code -> button
 };
 
 #endif // MAINWINDOW_H

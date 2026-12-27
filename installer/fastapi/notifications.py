@@ -32,7 +32,7 @@ from fastapi.responses import JSONResponse
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from infrastructure_api import Access, build_access
+from rbac import Access, build_access
 import lifecycle
 
 logger = logging.getLogger("serverguard.notifications")
@@ -88,6 +88,35 @@ EVENT_CATEGORIES: dict[str, str] = {
 
 # A viewer never gets security and administration messages.
 VIEWER_CATEGORIES = {"connections", "servers", "controllers"}
+# What each role is told about. Several roles: everything of each of them.
+# Where (which servers) is decided by the access of the recipient, so an OT
+# Administrator hears only of OT servers.
+ROLE_CATEGORIES: dict[str, set[str]] = {
+    "super_admin": set(CATEGORIES),
+    "infrastructure_admin": {"connections", "servers", "controllers", "security", "system"},
+    "security_admin": {"security", "administration", "system"},
+    "ot_admin": {"connections", "servers", "controllers", "security", "system"},
+    "operator": {"connections", "servers", "controllers", "security", "system"},
+    "maintenance_support": {"connections", "servers", "system"},
+    "auditor": {"administration", "security"},
+    "viewer": VIEWER_CATEGORIES,
+}
+EVENT_CATEGORIES.update({
+    "incident_registered": "security",
+    "incident_assigned": "security",
+    "incident_status_changed": "security",
+    "maintenance_task_assigned": "servers",
+    "maintenance_task_finished": "servers",
+    "role_assigned": "administration",
+    "role_revoked": "administration",
+    "administrator_blocked": "administration",
+    "administrator_unblocked": "administration",
+    "security_policy_changed": "security",
+})
+
+
+def categories_of(access: Access) -> set[str]:
+    return set().union(*(ROLE_CATEGORIES.get(role.code, set()) for role in access.roles)) if access.roles else set()
 
 
 # ==========================================================================
@@ -206,11 +235,14 @@ def group_keys(event: Event) -> list[str]:
 
 def is_allowed(recipient: Recipient, event: Event) -> bool:
     """What the user may know about, whatever the personal settings are."""
-    if event.category not in recipient.categories or not recipient.access.can("view"):
+    if event.category not in recipient.categories or not recipient.access.can("infrastructure.view"):
         return False
     if event.server_id is not None:
         return recipient.access.server_ok(event.server_id)
     if is_about_operation(event) and event.details.get("initiator_id") == recipient.id:
+        return True
+    # Work given to somebody by name (an incident, a maintenance task, a role).
+    if recipient.id in (event.details.get("recipient_ids") or ()):
         return True
     return recipient.access.full
 
@@ -414,7 +446,7 @@ def load_recipients(cur, user_id: int | None = None) -> list[Recipient]:
     cur.execute(
         """SELECT u.id, u.username, u.is_super_admin, p.settings,
                      ARRAY(SELECT LOWER(r.code) FROM user_roles ur JOIN roles r ON r.id=ur.role_id
-                           WHERE ur.user_id=u.id AND (ur.expires_at IS NULL OR ur.expires_at > NOW()))
+                           WHERE ur.user_id=u.id AND sg_role_is_valid(ur))
                    FROM users u LEFT JOIN notification_preferences p ON p.user_id=u.id
                    WHERE u.is_active AND u.status='active' AND u.deleted_at IS NULL
                      AND (%(user)s::bigint IS NULL OR u.id=%(user)s::bigint)""",
@@ -426,15 +458,15 @@ def load_recipients(cur, user_id: int | None = None) -> list[Recipient]:
             preferences = Preferences(**(settings or {}))
         except (TypeError, ValueError):
             preferences = Preferences()
-        only_viewer = not is_super and set(roles) <= {"viewer"}
+        access = build_access(cur, number, username, bool(is_super))
         result.append(
             Recipient(
                 id=number,
                 username=username,
                 is_super=bool(is_super),
                 preferences=preferences,
-                access=build_access(cur, number, username, bool(is_super)),
-                categories=set(VIEWER_CATEGORIES if only_viewer else CATEGORIES),
+                access=access,
+                categories=categories_of(access),
             )
         )
     return result
@@ -838,7 +870,7 @@ def register_notification_routes(
                 found = load_recipients(cur, int(payload["sub"]))
                 if not found:
                     raise Denied(401, "User is no longer active.")
-                if not found[0].access.can("view"):
+                if not found[0].access.can("infrastructure.view"):
                     raise Denied(403, "Your role does not permit this action.")
                 return {"success": True, **action(cur, found[0])}
         except Denied as denied:  # raised through the transaction: nothing is saved
@@ -1076,15 +1108,18 @@ def register_notification_routes(
 
     @app.post("/api/v1/notifications/{notification}/ack")
     def acknowledge(notification: UUID, authorization: str | None = Header(default=None)):
-        return answer(
-            authorization,
-            lambda cur, user: mark(
+        def action(cur, user: Recipient):
+            # Acknowledging says "I am handling it": not for those who only look.
+            if not user.access.can("notifications.acknowledge"):
+                raise Denied(403, "Your role does not permit this action.")
+            return mark(
                 cur,
                 user,
                 "read_at=COALESCE(read_at,NOW()), acknowledged_at=COALESCE(acknowledged_at,NOW())",
                 notification,
-            ),
-        )
+            )
+
+        return answer(authorization, action)
 
     @app.get("/api/v1/notifications/{notification}")
     def get_notification(notification: UUID, authorization: str | None = Header(default=None)):
