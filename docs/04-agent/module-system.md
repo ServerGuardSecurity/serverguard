@@ -1,6 +1,6 @@
 # Модульная система агента
 
-Диаграмма: [04 — модульная структура агента](../02-architecture/diagrams/04-agent-modules.drawio).
+Диаграмма: [04 — модульная структура агента](../02-architecture/diagrams/04-agent-modules.png).
 
 ## Загрузчик
 

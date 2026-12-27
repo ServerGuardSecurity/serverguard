@@ -1,6 +1,6 @@
 # Архитектура ServerGuard Agent
 
-Диаграммы: [03 — архитектура агента](diagrams/03-agent.drawio), [04 — модули](diagrams/04-agent-modules.drawio). Подробно: [04-agent/](../04-agent/).
+Диаграммы: [03 — архитектура агента](diagrams/03-agent.png), [04 — модули](diagrams/04-agent-modules.png). Подробно: [04-agent/](../04-agent/).
 
 ## Устройство
 

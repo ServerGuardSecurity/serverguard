@@ -1,6 +1,6 @@
 # Жизненный цикл агента
 
-Диаграммы: [13 — регистрация](../02-architecture/diagrams/13-agent-enrollment.drawio), [20 — потеря связи с Central](../02-architecture/diagrams/20-central-outage.drawio).
+Диаграммы: [13 — регистрация](../02-architecture/diagrams/13-agent-enrollment.png), [20 — потеря связи с Central](../02-architecture/diagrams/20-central-outage.png).
 
 ## 1. Запуск
 

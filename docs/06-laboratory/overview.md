@@ -1,6 +1,6 @@
 # ServerGuard Agent Lab: обзор
 
-Диаграммы: [08 — архитектура лаборатории](../02-architecture/diagrams/08-lab.drawio), [17 — жизненный цикл контейнера](../02-architecture/diagrams/17-lab-container-lifecycle.drawio).
+Диаграммы: [08 — архитектура лаборатории](../02-architecture/diagrams/08-lab.png), [17 — жизненный цикл контейнера](../02-architecture/diagrams/17-lab-container-lifecycle.png).
 
 **Отдельная программа** в `serverguard-lab/`. Она не собирается вместе с Desktop, не устанавливается с Central и не изменяет код агента или Central. Её задача — дать разработчику на одном ноутбуке несколько изолированных мини-серверов Ubuntu, чтобы ставить на них агента ServerGuard и проверять его работу с **существующим** Central.
 

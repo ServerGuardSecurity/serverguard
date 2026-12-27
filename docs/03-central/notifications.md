@@ -1,6 +1,6 @@
 # Уведомления
 
-Диаграмма: [16 — система уведомлений](../02-architecture/diagrams/16-notifications.drawio). Код: `installer/fastapi/notifications.py`.
+Диаграмма: [16 — система уведомлений](../02-architecture/diagrams/16-notifications.png). Код: `installer/fastapi/notifications.py`.
 
 ## Поток
 

@@ -1,6 +1,6 @@
 # Архитектура системы
 
-Диаграммы: [01 — общая архитектура](diagrams/01-serverguard-overview.drawio), [06 — Desktop, Central, БД и агент](diagrams/06-desktop-central-db-agent.drawio), [07 — сеть](diagrams/07-network.drawio).
+Диаграммы: [01 — общая архитектура](diagrams/01-serverguard-overview.png), [06 — Desktop, Central, БД и агент](diagrams/06-desktop-central-db-agent.png), [07 — сеть](diagrams/07-network.png).
 
 ## Компоненты и потоки
 

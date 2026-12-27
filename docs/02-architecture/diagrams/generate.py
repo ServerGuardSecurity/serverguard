@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Generates the ServerGuard architecture diagrams as editable draw.io files.
 
-    python3 docs/02-architecture/diagrams/generate.py            # writes NN-name.drawio and README.md here
-    drawio -x -f png -o docs/02-architecture/diagrams/ docs/02-architecture/diagrams/   # optional PNG export
+    python3 docs/02-architecture/diagrams/generate.py            # writes ServerGuard-diagrams.drawio (one page per diagram) and README.md here
+    # optional PNG export, one file per page; rename the output to NN-name.png (see README.md)
+    drawio -x -f png -a -o docs/02-architecture/diagrams/ docs/02-architecture/diagrams/ServerGuard-diagrams.drawio
 
-Every diagram has a title, a legend, trust boundaries (red dashed frames), protocol labels on
-the arrows and a description under the drawing. The files can be edited by hand in draw.io;
-re-running this script overwrites them, so either edit the data here or stop using the script
-for the file you changed by hand.
+Every diagram (one page of the file) has a title, a legend, trust boundaries (red dashed frames), protocol labels on
+the arrows and a description under the drawing. The file can be edited by hand in draw.io;
+re-running this script overwrites it, so either edit the data here or stop using the script
+once you edit the file by hand.
 
 Only the standard library is used.
 """
@@ -130,7 +131,7 @@ class Diagram:
             xs[key.split(":")[-1]] = x
         return xs
 
-    def xml(self) -> str:
+    def page(self) -> str:
         if self.auto_height:
             self.height = max(self.bottom, 420) + 20
         head = [_vertex("title", f"<b>{_esc(self.title)}</b>", "text;html=1;fontSize=18;align=left;verticalAlign=top;",
@@ -141,11 +142,13 @@ class Diagram:
                     self.width - 40, 110, raw=True)]
         cells = "".join(head + body)
         return (
-            '<mxfile host="generate.py" type="device">'
             f'<diagram id="{self.file}" name="{_esc(self.title)}">'
             f'<mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" '
             f'fold="1" page="1" pageScale="1" pageWidth="{self.width + 260}" pageHeight="{self.height + 140}" math="0" shadow="0">'
-            f'<root><mxCell id="0"/><mxCell id="1" parent="0"/>{cells}</root></mxGraphModel></diagram></mxfile>\n')
+            f'<root><mxCell id="0"/><mxCell id="1" parent="0"/>{cells}</root></mxGraphModel></diagram>')
+
+    def xml(self) -> str:
+        return f'<mxfile host="generate.py" type="device">{self.page()}</mxfile>\n'
 
     def _legend(self) -> list[str]:
         x, y = self.width + 20, 50
@@ -729,18 +732,25 @@ def d20() -> Diagram:
                  ("api", "desk", "server_back", "https")], trust=[("Сервер A", ["ag"]), ("Сервер B", ["peer"])])
 
 
+ALL_IN_ONE = "ServerGuard-diagrams.drawio"
+
 DIAGRAMS = [d01, d02, d03, d04, d05, d06, d07, d08, d09, d10, d11, d12, d13, d14, d15, d16, d17, d18, d19, d20]
 
 
 def main() -> int:
-    index = ["# Диаграммы", "", "Исходники — редактируемые файлы draw.io (`.drawio`), созданы `generate.py`. "
-             "PNG — экспорт для просмотра (`drawio -x -f png`).", "",
-             "| № | Файл | Описание |", "|---|---|---|"]
+    index = ["# Диаграммы", "", "PNG — картинки для просмотра, по одной на страницу (`drawio -x -f png -a`). "
+             "Номер в таблице = номер страницы в файле draw.io.", "",
+             "| № | Диаграмма | Описание |", "|---|---|---|"]
+    pages = []
     for make in DIAGRAMS:
         d = make()
-        (HERE / f"{d.file}.drawio").write_text(d.xml(), encoding="utf-8")
-        svg = f" · [PNG]({d.file}.png)" if (HERE / f"{d.file}.png").exists() else ""
-        index.append(f"| {d.file[:2]} | [{d.title[4:]}]({d.file}.drawio){svg} | {d.description} |")
+        pages.append(d.page())
+        name = f"[{d.title[4:]}]({d.file}.png)" if (HERE / f"{d.file}.png").exists() else d.title[4:]
+        index.append(f"| {d.file[:2]} | {name} | {d.description} |")
+    (HERE / ALL_IN_ONE).write_text(
+        '<mxfile host="generate.py" type="device">' + "".join(pages) + "</mxfile>\n", encoding="utf-8")
+    index[2:2] = [f"Исходник — один редактируемый файл draw.io, {len(DIAGRAMS)} страниц, по диаграмме на страницу: "
+                  f"[{ALL_IN_ONE}]({ALL_IN_ONE}). Его создаёт `generate.py`.", ""]
     (HERE / "README.md").write_text("\n".join(index) + "\n", encoding="utf-8")
     print(f"{len(DIAGRAMS)} diagrams written to {HERE}")
     return 0

@@ -1,6 +1,6 @@
 # События безопасности
 
-Диаграмма: [15 — обработка событий безопасности](../02-architecture/diagrams/15-security-events.drawio).
+Диаграмма: [15 — обработка событий безопасности](../02-architecture/diagrams/15-security-events.png).
 
 ## Путь события
 

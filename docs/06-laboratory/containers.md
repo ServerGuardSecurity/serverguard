@@ -1,6 +1,6 @@
 # Мини-серверы (контейнеры)
 
-Диаграмма: [17 — жизненный цикл лабораторного контейнера](../02-architecture/diagrams/17-lab-container-lifecycle.drawio).
+Диаграмма: [17 — жизненный цикл лабораторного контейнера](../02-architecture/diagrams/17-lab-container-lifecycle.png).
 
 ## Атрибуты
 

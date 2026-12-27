@@ -1,6 +1,6 @@
 # Архитектура Desktop
 
-Общая схема слоёв и классов — [02-architecture/desktop-architecture.md](../02-architecture/desktop-architecture.md). Диаграмма: [05 — Desktop](../02-architecture/diagrams/05-desktop.drawio).
+Общая схема слоёв и классов — [02-architecture/desktop-architecture.md](../02-architecture/desktop-architecture.md). Диаграмма: [05 — Desktop](../02-architecture/diagrams/05-desktop.png).
 
 ## Запуск
 

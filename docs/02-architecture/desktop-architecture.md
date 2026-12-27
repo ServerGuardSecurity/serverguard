@@ -1,6 +1,6 @@
 # Архитектура ServerGuard Desktop
 
-Диаграмма: [05 — архитектура Desktop](diagrams/05-desktop.drawio). Подробно: [05-desktop/](../05-desktop/).
+Диаграмма: [05 — архитектура Desktop](diagrams/05-desktop.png). Подробно: [05-desktop/](../05-desktop/).
 
 ## Технологии
 

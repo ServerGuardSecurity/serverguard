@@ -1,6 +1,6 @@
 # Архитектура ServerGuard Central
 
-Диаграмма: [02 — архитектура Central](diagrams/02-central.drawio). Подробности API — [03-central/api-reference.md](../03-central/api-reference.md), БД — [03-central/database.md](../03-central/database.md).
+Диаграмма: [02 — архитектура Central](diagrams/02-central.png). Подробности API — [03-central/api-reference.md](../03-central/api-reference.md), БД — [03-central/database.md](../03-central/database.md).
 
 ## Технологии
 

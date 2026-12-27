@@ -1,6 +1,6 @@
 # Телеметрия
 
-Диаграмма: [14 — передача телеметрии](../02-architecture/diagrams/14-telemetry.drawio).
+Диаграмма: [14 — передача телеметрии](../02-architecture/diagrams/14-telemetry.png).
 
 ## Что собирается ✅
 

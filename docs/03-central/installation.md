@@ -66,7 +66,7 @@ sudo .venv/bin/python migrate.py --check    # выполнить всё в тр�
 sudo .venv/bin/python migrate.py            # резервная копия, затем обновление
 ```
 
-Диаграмма: [19 — процесс обновления](../02-architecture/diagrams/19-update.drawio).
+Диаграмма: [19 — процесс обновления](../02-architecture/diagrams/19-update.png).
 
 ## Резервное копирование ✅ частично
 

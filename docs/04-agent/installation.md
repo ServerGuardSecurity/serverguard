@@ -1,6 +1,6 @@
 # Установка агента
 
-Диаграмма: [18 — развёртывание агента](../02-architecture/diagrams/18-agent-deployment.drawio).
+Диаграмма: [18 — развёртывание агента](../02-architecture/diagrams/18-agent-deployment.png).
 
 ## Требования к серверу
 

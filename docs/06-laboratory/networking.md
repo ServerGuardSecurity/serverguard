@@ -1,6 +1,6 @@
 # Сеть лаборатории
 
-Диаграмма: [07 — сетевая архитектура](../02-architecture/diagrams/07-network.drawio).
+Диаграмма: [07 — сетевая архитектура](../02-architecture/diagrams/07-network.png).
 
 ## Текущая схема ✅
 

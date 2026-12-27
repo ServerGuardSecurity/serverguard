@@ -1,6 +1,6 @@
 # Взаимодействие компонентов
 
-Диаграммы: [06 — Desktop, Central, БД, агент](diagrams/06-desktop-central-db-agent.drawio), [13 — регистрация агента](diagrams/13-agent-enrollment.drawio), [14 — телеметрия](diagrams/14-telemetry.drawio), [15 — события безопасности](diagrams/15-security-events.drawio), [20 — потеря связи](diagrams/20-central-outage.drawio).
+Диаграммы: [06 — Desktop, Central, БД, агент](diagrams/06-desktop-central-db-agent.png), [13 — регистрация агента](diagrams/13-agent-enrollment.png), [14 — телеметрия](diagrams/14-telemetry.png), [15 — события безопасности](diagrams/15-security-events.png), [20 — потеря связи](diagrams/20-central-outage.png).
 
 ## Desktop → Central → PostgreSQL
 
