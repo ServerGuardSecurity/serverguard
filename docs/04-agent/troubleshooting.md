@@ -22,7 +22,7 @@ sudo systemctl status serverguard-agent --no-pager
 sudo python3 /usr/local/lib/serverguard_agent.py --version
 sudo python3 /usr/local/lib/serverguard_agent.py modules
 sudo python3 -c "import json;c=json.load(open('/etc/serverguard-agent/config.json'));print(c['central_api_url'], 'enrolled' if c.get('agent_token') else 'not enrolled')"
-sudo python3 -c "import json;print(len(json.load(open('/var/lib/serverguard-agent/events.json'))),'events pending')"
+sudo python3 /usr/local/lib/serverguard_agent.py queue   # события, ждущие Central (у агентов без этой команды — /var/lib/serverguard-agent/events.json)
 ```
 
 Не выводите `config.json` целиком: в нём `agent_token`.

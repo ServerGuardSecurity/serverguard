@@ -56,7 +56,7 @@
 | `/etc/serverguard-agent/config.json` | 0600, каталог 0750 | адрес Central, отпечатки, токен агента, интервалы |
 | `/etc/serverguard-agent/modules.json` | 0600 | переключатели; сохраняется при переустановке |
 | `/var/lib/serverguard-agent/<модуль>.json` | 0600, каталог 0700 | базовое состояние каждого модуля |
-| `/var/lib/serverguard-agent/events.json` | 0600 | очередь неотправленных событий |
+| `/var/lib/serverguard-agent/outbox.sqlite3` (+ `-wal`, `-shm`) | 0600 | очередь неотправленных событий (SQLite); прежний `events.json` переносится при первом запуске и остаётся как `events.json.migrated` |
 | `/var/lib/serverguard-agent/agent.json` | 0600 | применённая версия конфигурации |
 | `/var/lib/serverguard-agent/relay.json` | 0600 | соседи, ключи и порт пересылки, полученные в heartbeat (нужны именно тогда, когда Central недоступен) |
 

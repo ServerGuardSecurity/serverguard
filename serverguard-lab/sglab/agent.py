@@ -122,10 +122,19 @@ try:
 except (OSError, ValueError):
     out["switches"] = {}
 ev = None
-try:
-    ev = json.load(open(os.path.join(P["state"], "events.json")))
-except (OSError, ValueError): pass
-out["events_pending"] = len(ev) if isinstance(ev, list) else (len(ev.get("pending", [])) if isinstance(ev, dict) else 0)
+queue = None
+if out["installed"] and os.path.exists(os.path.join(P["state"], "outbox.sqlite3")):
+    try:  # agents since the SQLite queue know best themselves
+        queue = json.loads(sh("python3", P["entry"], "queue", "--json", t=30) or "null")
+    except ValueError: pass
+if isinstance(queue, dict):
+    out["events_pending"] = queue.get("events", 0)
+    out["events_queue"] = queue
+else:
+    try:
+        ev = json.load(open(os.path.join(P["state"], "events.json")))
+    except (OSError, ValueError): pass
+    out["events_pending"] = len(ev) if isinstance(ev, list) else (len(ev.get("pending", [])) if isinstance(ev, dict) else 0)
 mods = []
 if out["installed"]:
     for line in sh("python3", P["entry"], "modules", t=30).splitlines():

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
+import sqlite3
 import sys
 
 from sg_agent import VERSION
@@ -20,7 +22,13 @@ def main(arguments: list[str]) -> int:
     commands.add_parser("modules", help="list modules and their state")
     for command in ("enable", "disable"):
         commands.add_parser(command, help=f"{command} a module").add_argument("name")
+    commands.add_parser("queue", help="events waiting for Central").add_argument(
+        "--json", action="store_true", help="machine-readable output"
+    )
     options = parser.parse_args(arguments)
+
+    if options.command == "queue":
+        return show_queue(options.json)
 
     if options.command in (None, "run"):
         logs.configure()
@@ -50,4 +58,26 @@ def main(arguments: list[str]) -> int:
         else:
             state = "off"
         print(f"{name:34} {state:20} {titles[name]}")
+    return 0
+
+
+def show_queue(as_json: bool) -> int:
+    from sg_agent.core.outbox import Outbox
+
+    try:
+        outbox = Outbox()
+        summary = outbox.summary()
+        outbox.close()
+    except (PermissionError, sqlite3.OperationalError) as error:
+        print(f"The queue cannot be opened ({error}): run with sudo.", file=sys.stderr)
+        return 1
+    if as_json:
+        print(json.dumps(summary, ensure_ascii=False))
+        return 0
+    print(f"Waiting for Central: {summary['events']} events, {summary['bytes']} bytes")
+    print(f"  important: {summary['important']}, routine: {summary['routine']}")
+    lost = summary["lost_not_reported"]
+    if lost:
+        print("  not kept, to be reported: " + ", ".join(f"{n} x {t}" for t, n in sorted(lost.items())))
+    print(f"  file: {summary['path']}")
     return 0

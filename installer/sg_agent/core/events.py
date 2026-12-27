@@ -1,4 +1,8 @@
-"""Disk-backed queue of security events waiting for Central."""
+"""Queue of security events waiting for Central.
+
+The interface is the one modules have always used (add) and the runner
+(send); the events themselves are kept by core/outbox.py.
+"""
 
 from __future__ import annotations
 
@@ -7,53 +11,49 @@ import time
 import uuid
 
 from sg_agent import VERSION
-from sg_agent.core import storage
 from sg_agent.core.central import Central
+from sg_agent.core.outbox import Outbox
 
-MAX_PENDING = 5000
 MAX_PER_REQUEST = 100
+
+
+def make_event(category: str, event_type: str, details: dict) -> dict:
+    return {
+        "event_id": str(uuid.uuid4()),
+        "event_type": event_type,
+        "category": category,
+        "hostname": socket.gethostname(),
+        "agent_version": VERSION,
+        "detected_at": time.time(),
+        "details": details,
+    }
 
 
 class EventQueue:
     def __init__(self) -> None:
-        saved = storage.read_json(storage.state_path("events"))
-        self.pending: list[dict] = saved if isinstance(saved, list) else []
+        self.outbox = Outbox()
+
+    @property
+    def pending(self) -> list[dict]:
+        """Every event still waiting, in the order they are sent."""
+        return self.outbox.events()
 
     def add(self, category: str, events: list[tuple[str, dict]]) -> None:
-        """Queue (event_type, details) pairs and store them on disk."""
-        if not events:
-            return
-        self.pending.extend(
-            {
-                "event_id": str(uuid.uuid4()),
-                "event_type": event_type,
-                "category": category,
-                "hostname": socket.gethostname(),
-                "agent_version": VERSION,
-                "detected_at": time.time(),
-                "details": details,
-            }
-            for event_type, details in events
-        )
-        # Bound disk usage while Central is unavailable.
-        del self.pending[:-MAX_PENDING]
-        self._save()
+        """Queue (event_type, details) pairs; they are on disk when this returns."""
+        if events:
+            self.outbox.add(make_event(category, event_type, details) for event_type, details in events)
 
     def send(self, central: Central) -> None:
         """Send one batch. Events leave the queue only after Central confirms.
 
         A batch can arrive twice if the connection breaks after delivery, so
-        Central should treat event_id as unique.
+        Central treats event_id as unique.
         """
-        if not self.pending:
+        batch = self.outbox.take(MAX_PER_REQUEST, lambda event_type, details: make_event("agent", event_type, details))
+        if not batch:
             return
-        batch = self.pending[:MAX_PER_REQUEST]
         central.call(
             "/api/v1/agents/security-events",
             {"agent_version": VERSION, "hostname": socket.gethostname(), "events": batch},
         )
-        del self.pending[: len(batch)]
-        self._save()
-
-    def _save(self) -> None:
-        storage.write_json(storage.state_path("events"), self.pending)
+        self.outbox.confirm(event["event_id"] for event in batch)
