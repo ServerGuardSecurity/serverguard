@@ -54,6 +54,7 @@ from reports_api import register_report_routes
 from access_api import register_access_routes
 from ssh_api import register_ssh_routes
 from server_operations_api import register_server_operation_routes
+from database_api import register_database_routes
 from roles_api import register_role_routes
 from security_policies_api import register_policy_routes
 
@@ -2228,6 +2229,7 @@ for register in (
     register_access_routes,
     register_ssh_routes,
     register_server_operation_routes,
+    register_database_routes,
     register_incident_routes,
     register_maintenance_routes,
     register_audit_routes,

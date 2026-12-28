@@ -68,7 +68,10 @@ class FakeCursor:
         elif "FROM admin_access_grants g" in sql:  # the bindings of 1.13.0: plain allows of the person
             self.rows = [(f"b{n}", scope, target, "allow", None, None, {}, None, None)
                          for n, (scope, target) in enumerate(self.grants)]
-        elif "FROM network_subnets" in sql or "network_subnet_id" in sql or "FROM maintenance_tasks" in sql:
+        elif "to_regclass" in sql:
+            self.one, self.rows = (False,), []
+        elif ("FROM network_subnets" in sql or "network_subnet_id" in sql or "FROM maintenance_tasks" in sql
+              or "FROM managed_database" in sql):
             self.rows = []
         elif "FROM user_roles ur JOIN roles r" in sql:
             codes = list(self.roles)

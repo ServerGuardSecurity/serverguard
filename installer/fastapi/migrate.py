@@ -47,6 +47,7 @@ MIGRATIONS = [
     ("1.14.0", "migration_1.14.0_ssh_sessions.sql"),
     ("1.15.0", "migration_1.15.0_ssh_bastions.sql"),
     ("1.16.0", "migration_1.16.0_server_operations.sql"),
+    ("1.17.0", "migration_1.17.0_databases.sql"),
 ]
 ROLLBACK = ("1.7.0", "rollback_1.7.0.sql")
 

@@ -110,6 +110,9 @@ class Tree:
     group_subnets: dict[int, int] = field(default_factory=dict)
     server_subnets: dict[int, int] = field(default_factory=dict)
     organization: int | None = None
+    # Since 1.17.0: databases below the servers.
+    db_instances: dict[int, int] = field(default_factory=dict)  # instance -> server
+    db_objects: dict[int, tuple[int, int | None, str]] = field(default_factory=dict)  # object -> (instance, parent, kind)
 
 
 _schema: dict[str, bool] = {}  # once a database has 1.13.0, it keeps it
@@ -124,6 +127,14 @@ def has_bindings(cur) -> bool:
         )
         _schema["1.13.0"] = cur.fetchone() is not None
     return _schema["1.13.0"]
+
+
+def has_databases(cur) -> bool:
+    """The database has the registry of databases of 1.17.0."""
+    if not _schema.get("1.17.0"):
+        cur.execute("SELECT to_regclass('public.managed_database_objects') IS NOT NULL")
+        _schema["1.17.0"] = bool(cur.fetchone()[0])
+    return _schema["1.17.0"]
 
 
 def load_tree(cur) -> Tree:
@@ -143,6 +154,11 @@ def load_tree(cur) -> Tree:
         tree.group_subnets = {row[0]: row[1] for row in cur.fetchall()}
         cur.execute("SELECT id, network_subnet_id FROM servers WHERE deleted_at IS NULL AND network_subnet_id IS NOT NULL")
         tree.server_subnets = {row[0]: row[1] for row in cur.fetchall()}
+    if has_databases(cur):
+        cur.execute("SELECT id, server_id FROM managed_databases WHERE deleted_at IS NULL")
+        tree.db_instances = {row[0]: row[1] for row in cur.fetchall()}
+        cur.execute("SELECT id, managed_database_id, parent_id, kind FROM managed_database_objects WHERE deleted_at IS NULL")
+        tree.db_objects = {row[0]: (row[1], row[2], row[3]) for row in cur.fetchall()}
     return tree
 
 

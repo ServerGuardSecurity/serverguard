@@ -270,7 +270,8 @@ def register_server_operation_routes(
         def work():
             with get_database_connection() as conn, conn.cursor() as cur:
                 access, _ = caller(cur, authorization)
-                ident, *_, status, _expires, _server_public, _bastion, owner = own_run(cur, access, run_id)
+                (ident, server_id, operation, _permission, parameters, _login, _command, status, _expires,
+                 _server_public, _bastion, owner) = own_run(cur, access, run_id)
                 if owner != access.user_id:
                     raise Refused(404, "not_found", "The run was not found.")
                 if status != "authorized":
@@ -282,9 +283,15 @@ def register_server_operation_routes(
                        WHERE id=%s""",
                     (final, data.exit_code, output, ident),
                 )
+                discovered = 0
+                if final == "succeeded" and operation in ("db_list", "db_schemas"):
+                    import database_api  # stage 10: what the run listed goes into the registry
+
+                    discovered = database_api.discover(cur, server_id, operation, parameters, output)
                 audit_trail.record(cur, access.user_id, "server.operation.result", "operation_run", str(run_id),
-                                   access=access, details={"exit_code": data.exit_code, "status": final})
-            return {"status": final}
+                                   access=access, details={"exit_code": data.exit_code, "status": final,
+                                                           "discovered": discovered})
+            return {"status": final, "discovered": discovered}
 
         return answer(work)
 

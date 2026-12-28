@@ -146,6 +146,17 @@ class Hierarchy:
             hierarchy.add(("server", server), ("server_group", group) if group in tree.groups else None,
                           ("subnet", subnet) if subnet in subnets else None,
                           ("network_zone", zone), ("data_center", dc))
+        for instance, server in getattr(tree, "db_instances", {}).items():
+            if server in tree.servers:
+                hierarchy.add(("database_instance", instance), ("server", server))
+        objects = getattr(tree, "db_objects", {})
+        for ident, (instance, parent, kind) in objects.items():
+            if ("database_instance", instance) not in hierarchy.parents:
+                continue
+            if kind == "database":
+                hierarchy.add(("database", ident), ("database_instance", instance))
+            elif parent in objects:
+                hierarchy.add(("database_schema", ident), ("database", parent))
         return hierarchy
 
 

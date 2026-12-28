@@ -4129,6 +4129,10 @@ Role: %4</source>
             <translation>Отправка…</translation>
         </message>
         <message>
+            <source>The agent restarts with its next heartbeat.</source>
+            <translation>Агент перезапустится при следующем сигнале.</translation>
+        </message>
+        <message>
             <source>Revoke agent</source>
             <translation>Отзыв агента</translation>
         </message>
@@ -5126,8 +5130,40 @@ Enrollment token (copy once):
             <translation>Завершить сессию...</translation>
         </message>
         <message>
+            <source>Allowed, not finished</source>
+            <translation>Разрешено, не завершено</translation>
+        </message>
+        <message>
+            <source>Approve...</source>
+            <translation>Одобрить...</translation>
+        </message>
+        <message>
+            <source>Reject...</source>
+            <translation>Отклонить...</translation>
+        </message>
+        <message>
             <source>As</source>
             <translation>Под именем</translation>
+        </message>
+        <message>
+            <source>Exit code</source>
+            <translation>Код выхода</translation>
+        </message>
+        <message>
+            <source>Approved by</source>
+            <translation>Одобрил</translation>
+        </message>
+        <message>
+            <source>Approve operation</source>
+            <translation>Одобрить операцию</translation>
+        </message>
+        <message>
+            <source>Reject operation</source>
+            <translation>Отклонить операцию</translation>
+        </message>
+        <message>
+            <source>You confirm as the second administrator. Why?</source>
+            <translation>Вы подтверждаете как второй администратор. Почему?</translation>
         </message>
         <message>
             <source>Started</source>
@@ -5564,6 +5600,10 @@ Remote: %2
         <message>
             <source>sshd of the server will accept short SSH certificates signed by Central: the server itself then refuses whoever has no access.</source>
             <translation>sshd сервера будет принимать короткие SSH-сертификаты, подписанные Central: сервер сам откажет тем, у кого нет доступа.</translation>
+        </message>
+        <message>
+            <source>Operations...</source>
+            <translation>Операции...</translation>
         </message>
         <message>
             <source>Agent control</source>
@@ -7353,6 +7393,10 @@ Choose another key file for this server?</source>
             <translation>SSH-сессии</translation>
         </message>
         <message>
+            <source>Server operations</source>
+            <translation>Операции на серверах</translation>
+        </message>
+        <message>
             <source>Bastions</source>
             <translation>Bastion-хосты</translation>
         </message>
@@ -8093,8 +8137,64 @@ It is usually next to it, with the same name without .pub.</source>
             <translation>прокси</translation>
         </message>
         <message>
+            <source>Register a database server...</source>
+            <translation>Зарегистрировать СУБД...</translation>
+        </message>
+        <message>
+            <source>Operations on the server...</source>
+            <translation>Операции на сервере...</translation>
+        </message>
+        <message>
+            <source>Server:</source>
+            <translation>Сервер:</translation>
+        </message>
+        <message>
+            <source>You may</source>
+            <translation>Вам разрешено</translation>
+        </message>
+        <message>
+            <source>Databases appear after the operation "List databases" on the server. Queries run through the client of the database on the server; no password of a database is kept anywhere.</source>
+            <translation>Базы появляются после операции «Список баз данных» на сервере. Запросы выполняются клиентом СУБД на сервере; пароли баз нигде не хранятся.</translation>
+        </message>
+        <message>
+            <source>PostgreSQL, port %1</source>
+            <translation>PostgreSQL, порт %1</translation>
+        </message>
+        <message>
+            <source>see</source>
+            <translation>видеть</translation>
+        </message>
+        <message>
+            <source>read data</source>
+            <translation>читать данные</translation>
+        </message>
+        <message>
+            <source>back up</source>
+            <translation>резервная копия</translation>
+        </message>
+        <message>
+            <source>restore</source>
+            <translation>восстановление</translation>
+        </message>
+        <message>
             <source>database</source>
             <translation>база данных</translation>
+        </message>
+        <message>
+            <source>schema</source>
+            <translation>схема</translation>
+        </message>
+        <message>
+            <source>No database server is registered on this server.</source>
+            <translation>На этом сервере не зарегистрирована СУБД.</translation>
+        </message>
+        <message>
+            <source>Register a database server</source>
+            <translation>Регистрация СУБД</translation>
+        </message>
+        <message>
+            <source>Name of the PostgreSQL server on %1 (port 5432):</source>
+            <translation>Название PostgreSQL на %1 (порт 5432):</translation>
         </message>
         <message>
             <source>in-memory storage</source>
@@ -10402,6 +10502,46 @@ Not sent to: %1.</source>
             <source>The bastion did not open a connection to %1:%2 (%3). Its SSH server must allow forwarding for this user (a certificate of ServerGuard allows it; a key in authorized_keys with no-port-forwarding does not).</source>
             <translation>Bastion не открыл соединение с %1:%2 (%3). Его SSH-сервер должен разрешать переадресацию этому пользователю (сертификат ServerGuard её разрешает, ключ в authorized_keys с no-port-forwarding — нет).</translation>
         </message>
+        <message>
+            <source>Operations on %1</source>
+            <translation>Операции на %1</translation>
+        </message>
+        <message>
+            <source>Sign in as</source>
+            <translation>Войти как</translation>
+        </message>
+        <message>
+            <source>Run</source>
+            <translation>Выполнить</translation>
+        </message>
+        <message>
+            <source> (needs a second administrator)</source>
+            <translation> (нужен второй администратор)</translation>
+        </message>
+        <message>
+            <source>You may run no operation on this server.</source>
+            <translation>На этом сервере вам не разрешена ни одна операция.</translation>
+        </message>
+        <message>
+            <source>Asking Central…</source>
+            <translation>Запрос к Central…</translation>
+        </message>
+        <message>
+            <source>$ %1</source>
+            <translation>$ %1</translation>
+        </message>
+        <message>
+            <source>Waiting for a second administrator to approve. Run it from the journal of operations once approved.</source>
+            <translation>Ожидает одобрения второго администратора. После одобрения запустите из журнала операций.</translation>
+        </message>
+        <message>
+            <source>Running on the server…</source>
+            <translation>Выполняется на сервере…</translation>
+        </message>
+        <message>
+            <source>Finished with exit code %1.</source>
+            <translation>Завершено с кодом %1.</translation>
+        </message>
     </context>
     <context>
         <name>RegistrationWindow</name>
@@ -10541,6 +10681,65 @@ infrastructure.</source>
         <message>
             <source>Description:</source>
             <translation>Описание:</translation>
+        </message>
+    </context>
+    <context>
+        <name>ServerOperationsDialog</name>
+        <message>
+            <source>Uptime and load</source>
+            <translation>Время работы и нагрузка</translation>
+        </message>
+        <message>
+            <source>Disk usage</source>
+            <translation>Заполнение дисков</translation>
+        </message>
+        <message>
+            <source>Memory</source>
+            <translation>Память</translation>
+        </message>
+        <message>
+            <source>Service status</source>
+            <translation>Состояние службы</translation>
+        </message>
+        <message>
+            <source>Last log lines of a service</source>
+            <translation>Последние строки журнала службы</translation>
+        </message>
+        <message>
+            <source>Pending package updates</source>
+            <translation>Доступные обновления пакетов</translation>
+        </message>
+        <message>
+            <source>Restart a service</source>
+            <translation>Перезапуск службы</translation>
+        </message>
+        <message>
+            <source>Install package updates</source>
+            <translation>Установка обновлений пакетов</translation>
+        </message>
+        <message>
+            <source>Reboot the server</source>
+            <translation>Перезагрузка сервера</translation>
+        </message>
+        <message>
+            <source>List databases</source>
+            <translation>Список баз данных</translation>
+        </message>
+        <message>
+            <source>List schemas</source>
+            <translation>Список схем</translation>
+        </message>
+        <message>
+            <source>Read data</source>
+            <translation>Чтение данных</translation>
+        </message>
+        <message>
+            <source>Back up a database</source>
+            <translation>Резервная копия базы</translation>
+        </message>
+        <message>
+            <source>Restore a database from a backup</source>
+            <translation>Восстановление базы из копии</translation>
         </message>
     </context>
     <context>

@@ -133,6 +133,24 @@ def node_of(cur, level: str, public_id: UUID | None) -> model.Node:
         if public_id is not None:
             raise Refused(422, "invalid_target", "Access to everything names no object.")
         return model.GLOBAL
+    if level in ("database_instance", "database", "database_schema"):
+        if public_id is None:
+            raise Refused(422, "invalid_target", "Name the object.")
+        try:
+            with cur.connection.transaction():
+                if level == "database_instance":
+                    cur.execute("SELECT id FROM managed_databases WHERE public_id=%s AND deleted_at IS NULL",
+                                (str(public_id),))
+                else:
+                    cur.execute("SELECT id FROM managed_database_objects WHERE public_id=%s AND kind=%s "
+                                "AND deleted_at IS NULL",
+                                (str(public_id), "database" if level == "database" else "schema"))
+                row = cur.fetchone()
+        except psycopg.errors.UndefinedTable as error:
+            raise Refused(422, "level_not_available", "This level has no objects yet.") from error
+        if row is None:
+            raise Refused(404, "not_found", "The object was not found.")
+        return (level, row[0])
     table = LEVEL_TABLES.get(level)
     if table is None:
         raise Refused(422, "level_not_available", "This level has no objects yet.")

@@ -39,6 +39,7 @@
 #include "super_admin/access/sshsessionsview.h"
 #include "super_admin/access/bastionsview.h"
 #include "super_admin/access/operationsjournalview.h"
+#include "super_admin/access/databasesview.h"
 #include "super_admin/assets/serveroperationsdialog.h"
 #include "common/ssh/sshsessionmanager.h"
 #include "super_admin/access/bindingsview.h"
@@ -505,6 +506,20 @@ void MainWindow::applyWorkspace(const Workspace& workspace)
             operationsJournal = new OperationsJournalView(api);
             tabs->addTab(operationsJournal, QObject::tr("Server operations"));
         }
+        DatabasesView* databases = nullptr;
+        if (workspace.can("databases.view"_s))
+        {
+            databases = new DatabasesView(api, workspace.can("databases.manage"_s));
+            databases->openOperations = [this, api](const QString& serverId, const QString& serverName)
+            {
+                if (!sshSessions_)
+                    sshSessions_ = new SshSessionManager(api, this);
+                auto* dialog = new ServerOperationsDialog(api, sshSessions_, serverId, serverName, QString(), this);
+                dialog->setAttribute(Qt::WA_DeleteOnClose);
+                dialog->show();
+            };
+            tabs->addTab(databases, QObject::tr("Databases"));
+        }
         BastionsView* bastions = nullptr;
         if (workspace.can("ssh.bastions.manage"_s) || workspace.can("ssh.connect"_s))
         {
@@ -512,8 +527,10 @@ void MainWindow::applyWorkspace(const Workspace& workspace)
             tabs->addTab(bastions, QObject::tr("Bastions"));
         }
         connect(tabs, &QTabWidget::currentChanged, this,
-                [tabs, customRoles, bindings, sshJournal, bastions, operationsJournal](int index)
+                [tabs, customRoles, bindings, sshJournal, bastions, operationsJournal, databases](int index)
                 {
+                    if (databases && tabs->widget(index) == databases)
+                        databases->reload();
                     if (operationsJournal && tabs->widget(index) == operationsJournal)
                         operationsJournal->reload();
                     if (bastions && tabs->widget(index) == bastions)
