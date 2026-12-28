@@ -48,6 +48,8 @@ QPushButton#securityButton,
 QPushButton#maintenanceButton,
 QPushButton#reportsButton,
 QPushButton#auditButton,
+QPushButton#relayButton,
+QToolButton#moreSectionsButton,
 QPushButton#settingsButton {
     background: transparent;
     color: #77766E;
@@ -68,6 +70,8 @@ QPushButton#securityButton:hover,
 QPushButton#maintenanceButton:hover,
 QPushButton#reportsButton:hover,
 QPushButton#auditButton:hover,
+QPushButton#relayButton:hover,
+QToolButton#moreSectionsButton:hover,
 QPushButton#settingsButton:hover {
     background: #F2F0E9;
     color: #22231F;
@@ -84,6 +88,8 @@ QPushButton#securityButton:checked,
 QPushButton#maintenanceButton:checked,
 QPushButton#reportsButton:checked,
 QPushButton#auditButton:checked,
+QPushButton#relayButton:checked,
+QToolButton#moreSectionsButton:checked,
 QPushButton#settingsButton:checked {
     background: #292A26;
     color: #FFFFFF;

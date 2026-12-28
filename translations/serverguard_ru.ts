@@ -1335,6 +1335,65 @@ infrastructure.</source>
         </message>
     </context>
     <context>
+        <name>PermissionManager</name>
+        <message>
+            <source>Infrastructure</source>
+            <translation>Инфраструктура</translation>
+        </message>
+        <message>
+            <source>Map</source>
+            <translation>Карта</translation>
+        </message>
+        <message>
+            <source>Agents</source>
+            <translation>Агенты</translation>
+        </message>
+        <message>
+            <source>Security</source>
+            <translation>Безопасность</translation>
+        </message>
+        <message>
+            <source>Reports</source>
+            <translation>Отчёты</translation>
+        </message>
+        <message>
+            <source>Audit</source>
+            <translation>Аудит</translation>
+        </message>
+        <message>
+            <source>Administrators</source>
+            <translation>Администраторы</translation>
+        </message>
+        <message>
+            <source>Central</source>
+            <translation>Central</translation>
+        </message>
+        <message>
+            <source>Notifications</source>
+            <translation>Уведомления</translation>
+        </message>
+        <message>
+            <source>Maintenance</source>
+            <translation>Обслуживание</translation>
+        </message>
+        <message>
+            <source>Access</source>
+            <translation>Доступ</translation>
+        </message>
+        <message>
+            <source>Roles</source>
+            <translation>Роли</translation>
+        </message>
+        <message>
+            <source>SSH</source>
+            <translation>SSH</translation>
+        </message>
+        <message>
+            <source>Databases</source>
+            <translation>Базы данных</translation>
+        </message>
+    </context>
+    <context>
         <name>PickDialog</name>
         <message>
             <source>Select item</source>
@@ -3140,8 +3199,24 @@ More notifications: %1</source>
             <translation>Серверы</translation>
         </message>
         <message>
+            <source>Everything</source>
+            <translation>Всё</translation>
+        </message>
+        <message>
+            <source>Network zone</source>
+            <translation>Сетевая зона</translation>
+        </message>
+        <message>
             <source>Server</source>
             <translation>Сервер</translation>
+        </message>
+        <message>
+            <source>Database</source>
+            <translation>База данных</translation>
+        </message>
+        <message>
+            <source>Database schema</source>
+            <translation>Схема БД</translation>
         </message>
         <message>
             <source>Confirmation</source>
@@ -4170,8 +4245,124 @@ Revoke access?</source>
             <translation>Удалить сервер</translation>
         </message>
         <message>
+            <source>IT networks</source>
+            <translation>Сети IT</translation>
+        </message>
+        <message>
+            <source>OT networks</source>
+            <translation>Сети OT</translation>
+        </message>
+        <message>
+            <source>The code is 3-64 lower-case letters, digits and underscores, starting with a letter.</source>
+            <translation>Код — 3–64 строчные латинские буквы, цифры и подчёркивания, первая — буква.</translation>
+        </message>
+        <message>
+            <source>The role needs a name.</source>
+            <translation>Укажите название роли.</translation>
+        </message>
+        <message>
+            <source>Choose at least one permission.</source>
+            <translation>Выберите хотя бы одно разрешение.</translation>
+        </message>
+        <message>
+            <source>Unknown permission: %1</source>
+            <translation>Неизвестное разрешение: %1</translation>
+        </message>
+        <message>
+            <source>A time limit is 1 to 365 days.</source>
+            <translation>Срок — от 1 до 365 дней.</translation>
+        </message>
+        <message>
+            <source>New role...</source>
+            <translation>Новая роль...</translation>
+        </message>
+        <message>
+            <source>Limit</source>
+            <translation>Срок</translation>
+        </message>
+        <message>
+            <source>Risk</source>
+            <translation>Риск</translation>
+        </message>
+        <message>
+            <source>system</source>
+            <translation>системная</translation>
+        </message>
+        <message>
+            <source>custom</source>
+            <translation>своя</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n day(s)</source>
+            <translation>
+            <numerusform>%n день</numerusform>
+            <numerusform>%n дня</numerusform>
+            <numerusform>%n дней</numerusform>
+        </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n role(s)</source>
+            <translation>
+            <numerusform>%n роль</numerusform>
+            <numerusform>%n роли</numerusform>
+            <numerusform>%n ролей</numerusform>
+        </translation>
+        </message>
+        <message>
+            <source>Dangerous: never part of a system role</source>
+            <translation>Опасное: в системные роли не входит</translation>
+        </message>
+        <message>
+            <source>The list of permissions is not loaded yet.</source>
+            <translation>Список разрешений ещё не загружен.</translation>
+        </message>
+        <message>
+            <source>New role</source>
+            <translation>Новая роль</translation>
+        </message>
+        <message>
+            <source>Change role</source>
+            <translation>Изменить роль</translation>
+        </message>
+        <message>
+            <source>no limit</source>
+            <translation>без срока</translation>
+        </message>
+        <message>
+            <source>Code</source>
+            <translation>Код</translation>
+        </message>
+        <message>
             <source>Name</source>
             <translation>Название</translation>
+        </message>
+        <message>
+            <source>Every assignment ends within</source>
+            <translation>Каждое назначение заканчивается через</translation>
+        </message>
+        <message>
+            <source>Dangerous permissions (%1): everybody with this role can use them inside their access. Give the role only to people who need it.</source>
+            <translation>Опасные разрешения (%1): ими сможет пользоваться каждый с этой ролью в пределах своей области. Выдавайте роль только тем, кому она нужна.</translation>
+        </message>
+        <message>
+            <source>The role was saved.</source>
+            <translation>Роль сохранена.</translation>
+        </message>
+        <message>
+            <source>Archive role</source>
+            <translation>Архивировать роль</translation>
+        </message>
+        <message>
+            <source>Every assignment of "%1" ends now and stays in the history. Why?</source>
+            <translation>Все назначения роли «%1» закончатся сейчас и останутся в истории. Почему?</translation>
+        </message>
+        <message numerus="yes">
+            <source>Archived; %n assignment(s) ended.</source>
+            <translation>
+            <numerusform>В архиве; закончилось %n назначение.</numerusform>
+            <numerusform>В архиве; закончилось %n назначения.</numerusform>
+            <numerusform>В архиве; закончилось %n назначений.</numerusform>
+        </translation>
         </message>
         <message>
             <source>Type</source>
@@ -6986,6 +7177,14 @@ Choose another key file for this server?</source>
             <translation>Установка агента ServerGuard</translation>
         </message>
         <message>
+            <source>Roles and permissions</source>
+            <translation>Роли и разрешения</translation>
+        </message>
+        <message>
+            <source>Access and exceptions</source>
+            <translation>Области и исключения</translation>
+        </message>
+        <message>
             <source>=== ServerGuard Agent Installation ===
 
 </source>
@@ -7966,16 +8165,16 @@ The password of the user %2 on the server is needed, not the one of ServerGuard.
             <translation>В программе другие файлы этой же версии. Сначала будет сделана копия базы.</translation>
         </message>
         <message>
-            <source>&lt;ol&gt;&lt;li&gt;Use or create a Gmail mailbox for the company.&lt;/li&gt;&lt;li&gt;Turn on 2-Step Verification: &lt;a href=&quot;https://myaccount.google.com/security&quot;&gt;myaccount.google.com/security&lt;/a&gt;.&lt;/li&gt;&lt;li&gt;Create an app password: &lt;a href=&quot;https://myaccount.google.com/apppasswords&quot;&gt;myaccount.google.com/apppasswords&lt;/a&gt;. Google shows 16 letters once.&lt;/li&gt;&lt;li&gt;Sender address and SMTP login: the full address of this mailbox.&lt;/li&gt;&lt;li&gt;Paste the 16 letters into “Application password”. The usual password of the mailbox does not work.&lt;/li&gt;&lt;/ol&gt;</source>
-            <translation>&lt;ol&gt;&lt;li&gt;Возьмите или создайте ящик Gmail для компании.&lt;/li&gt;&lt;li&gt;Включите двухэтапную аутентификацию: &lt;a href=&quot;https://myaccount.google.com/security&quot;&gt;myaccount.google.com/security&lt;/a&gt;.&lt;/li&gt;&lt;li&gt;Создайте пароль приложения: &lt;a href=&quot;https://myaccount.google.com/apppasswords&quot;&gt;myaccount.google.com/apppasswords&lt;/a&gt;. Google покажет 16 букв один раз.&lt;/li&gt;&lt;li&gt;Адрес отправителя и логин SMTP: полный адрес этого ящика.&lt;/li&gt;&lt;li&gt;Вставьте эти 16 букв в поле «Пароль приложения». Обычный пароль от почты не подойдёт.&lt;/li&gt;&lt;/ol&gt;</translation>
+            <source>&lt;ol&gt;&lt;li&gt;Use or create a Gmail mailbox for the company.&lt;/li&gt;&lt;li&gt;Turn on 2-Step Verification: &lt;a href="https://myaccount.google.com/security"&gt;myaccount.google.com/security&lt;/a&gt;.&lt;/li&gt;&lt;li&gt;Create an app password: &lt;a href="https://myaccount.google.com/apppasswords"&gt;myaccount.google.com/apppasswords&lt;/a&gt;. Google shows 16 letters once.&lt;/li&gt;&lt;li&gt;Sender address and SMTP login: the full address of this mailbox.&lt;/li&gt;&lt;li&gt;Paste the 16 letters into “Application password”. The usual password of the mailbox does not work.&lt;/li&gt;&lt;/ol&gt;</source>
+            <translation>&lt;ol&gt;&lt;li&gt;Возьмите или создайте ящик Gmail для компании.&lt;/li&gt;&lt;li&gt;Включите двухэтапную аутентификацию: &lt;a href="https://myaccount.google.com/security"&gt;myaccount.google.com/security&lt;/a&gt;.&lt;/li&gt;&lt;li&gt;Создайте пароль приложения: &lt;a href="https://myaccount.google.com/apppasswords"&gt;myaccount.google.com/apppasswords&lt;/a&gt;. Google покажет 16 букв один раз.&lt;/li&gt;&lt;li&gt;Адрес отправителя и логин SMTP: полный адрес этого ящика.&lt;/li&gt;&lt;li&gt;Вставьте эти 16 букв в поле «Пароль приложения». Обычный пароль от почты не подойдёт.&lt;/li&gt;&lt;/ol&gt;</translation>
         </message>
         <message>
-            <source>&lt;ol&gt;&lt;li&gt;In Yandex Mail open Settings → Mail programs and allow access for mail programs with app passwords.&lt;/li&gt;&lt;li&gt;Create an app password for mail: &lt;a href=&quot;https://id.yandex.ru/security/app-passwords&quot;&gt;id.yandex.ru/security/app-passwords&lt;/a&gt;.&lt;/li&gt;&lt;li&gt;Sender address and SMTP login: the full address of this mailbox.&lt;/li&gt;&lt;li&gt;Paste the app password into “Application password”.&lt;/li&gt;&lt;/ol&gt;</source>
-            <translation>&lt;ol&gt;&lt;li&gt;В Яндекс Почте откройте «Настройки» → «Почтовые программы» и разрешите доступ почтовым программам с паролями приложений.&lt;/li&gt;&lt;li&gt;Создайте пароль приложения для почты: &lt;a href=&quot;https://id.yandex.ru/security/app-passwords&quot;&gt;id.yandex.ru/security/app-passwords&lt;/a&gt;.&lt;/li&gt;&lt;li&gt;Адрес отправителя и логин SMTP: полный адрес этого ящика.&lt;/li&gt;&lt;li&gt;Вставьте пароль приложения в поле «Пароль приложения».&lt;/li&gt;&lt;/ol&gt;</translation>
+            <source>&lt;ol&gt;&lt;li&gt;In Yandex Mail open Settings → Mail programs and allow access for mail programs with app passwords.&lt;/li&gt;&lt;li&gt;Create an app password for mail: &lt;a href="https://id.yandex.ru/security/app-passwords"&gt;id.yandex.ru/security/app-passwords&lt;/a&gt;.&lt;/li&gt;&lt;li&gt;Sender address and SMTP login: the full address of this mailbox.&lt;/li&gt;&lt;li&gt;Paste the app password into “Application password”.&lt;/li&gt;&lt;/ol&gt;</source>
+            <translation>&lt;ol&gt;&lt;li&gt;В Яндекс Почте откройте «Настройки» → «Почтовые программы» и разрешите доступ почтовым программам с паролями приложений.&lt;/li&gt;&lt;li&gt;Создайте пароль приложения для почты: &lt;a href="https://id.yandex.ru/security/app-passwords"&gt;id.yandex.ru/security/app-passwords&lt;/a&gt;.&lt;/li&gt;&lt;li&gt;Адрес отправителя и логин SMTP: полный адрес этого ящика.&lt;/li&gt;&lt;li&gt;Вставьте пароль приложения в поле «Пароль приложения».&lt;/li&gt;&lt;/ol&gt;</translation>
         </message>
         <message>
-            <source>&lt;ol&gt;&lt;li&gt;Open &lt;a href=&quot;https://account.mail.ru/user/2-step-auth/passwords&quot;&gt;passwords for external applications&lt;/a&gt; in the Mail.ru account.&lt;/li&gt;&lt;li&gt;Create a password with access to sending mail (SMTP).&lt;/li&gt;&lt;li&gt;Sender address and SMTP login: the full address of this mailbox.&lt;/li&gt;&lt;li&gt;Paste this password into “Application password”.&lt;/li&gt;&lt;/ol&gt;</source>
-            <translation>&lt;ol&gt;&lt;li&gt;Откройте &lt;a href=&quot;https://account.mail.ru/user/2-step-auth/passwords&quot;&gt;пароли для внешних приложений&lt;/a&gt; в аккаунте Mail.ru.&lt;/li&gt;&lt;li&gt;Создайте пароль с доступом к отправке писем (SMTP).&lt;/li&gt;&lt;li&gt;Адрес отправителя и логин SMTP: полный адрес этого ящика.&lt;/li&gt;&lt;li&gt;Вставьте этот пароль в поле «Пароль приложения».&lt;/li&gt;&lt;/ol&gt;</translation>
+            <source>&lt;ol&gt;&lt;li&gt;Open &lt;a href="https://account.mail.ru/user/2-step-auth/passwords"&gt;passwords for external applications&lt;/a&gt; in the Mail.ru account.&lt;/li&gt;&lt;li&gt;Create a password with access to sending mail (SMTP).&lt;/li&gt;&lt;li&gt;Sender address and SMTP login: the full address of this mailbox.&lt;/li&gt;&lt;li&gt;Paste this password into “Application password”.&lt;/li&gt;&lt;/ol&gt;</source>
+            <translation>&lt;ol&gt;&lt;li&gt;Откройте &lt;a href="https://account.mail.ru/user/2-step-auth/passwords"&gt;пароли для внешних приложений&lt;/a&gt; в аккаунте Mail.ru.&lt;/li&gt;&lt;li&gt;Создайте пароль с доступом к отправке писем (SMTP).&lt;/li&gt;&lt;li&gt;Адрес отправителя и логин SMTP: полный адрес этого ящика.&lt;/li&gt;&lt;li&gt;Вставьте этот пароль в поле «Пароль приложения».&lt;/li&gt;&lt;/ol&gt;</translation>
         </message>
         <message>
             <source>&lt;ol&gt;&lt;li&gt;Ask the mail hosting or the administrator of your domain for the SMTP host, port, encryption, login and password.&lt;/li&gt;&lt;li&gt;Usually it is port 465 with SSL/TLS or port 587 with STARTTLS. Unencrypted connections are not used.&lt;/li&gt;&lt;li&gt;If the service has app passwords, create one and use it instead of the usual password.&lt;/li&gt;&lt;/ol&gt;</source>
@@ -8036,8 +8235,8 @@ Not sent to: %1.</source>
             <translation>У этого сервиса логин SMTP — полный адрес почты.</translation>
         </message>
         <message>
-        <source>Directly from the server</source>
-        <translation>Напрямую от сервера</translation>
+            <source>Directly from the server</source>
+            <translation>Напрямую от сервера</translation>
         </message>
         <message>
             <source>Through an intermediary</source>
@@ -8758,10 +8957,10 @@ Not sent to: %1.</source>
         <message numerus="yes">
             <source>%n neighbour(s)</source>
             <translation>
-                <numerusform>через %n соседа</numerusform>
-                <numerusform>через %n соседей</numerusform>
-                <numerusform>через %n соседей</numerusform>
-            </translation>
+            <numerusform>через %n соседа</numerusform>
+            <numerusform>через %n соседей</numerusform>
+            <numerusform>через %n соседей</numerusform>
+        </translation>
         </message>
         <message>
             <source>Relay</source>
@@ -8908,8 +9107,132 @@ Not sent to: %1.</source>
             <translation> Ещё на relay v1, теперь отключён: %1. Обновите на них агента и зарегистрируйте по SSH.</translation>
         </message>
         <message>
+            <source>Enter the first and the last name.</source>
+            <translation>Введите имя и фамилию.</translation>
+        </message>
+        <message>
+            <source>The login is 3-64 letters, digits, dots, dashes or underscores.</source>
+            <translation>Логин — 3–64 буквы, цифры, точки, дефисы или подчёркивания.</translation>
+        </message>
+        <message>
+            <source>Enter the email address.</source>
+            <translation>Введите адрес почты.</translation>
+        </message>
+        <message>
+            <source>Choose at least one role.</source>
+            <translation>Выберите хотя бы одну роль.</translation>
+        </message>
+        <message>
+            <source>Role %1 has no access yet.</source>
+            <translation>У роли «%1» ещё нет области доступа.</translation>
+        </message>
+        <message>
+            <source>Say why the administrator gets these roles.</source>
+            <translation>Укажите, зачем администратору эти роли.</translation>
+        </message>
+        <message>
+            <source>New administrator</source>
+            <translation>Новый администратор</translation>
+        </message>
+        <message>
+            <source>Who is it?</source>
+            <translation>Кто это?</translation>
+        </message>
+        <message>
+            <source>Several roles never add up: every role acts only in its own access. Roles with a time limit need an end.</source>
+            <translation>Роли не складываются: каждая действует только в своей области. Для ролей с ограничением срока нужна дата окончания.</translation>
+        </message>
+        <message>
+            <source>Why (stays in the history)</source>
+            <translation>Причина (останется в истории)</translation>
+        </message>
+        <message>
+            <source>Access of each role</source>
+            <translation>Область каждой роли</translation>
+        </message>
+        <message>
+            <source>Choose the objects for one role after the other. A checked node includes everything below it.</source>
+            <translation>Выберите объекты для каждой роли по очереди. Отмеченный узел включает всё, что ниже.</translation>
+        </message>
+        <message>
+            <source>Exceptions</source>
+            <translation>Исключения</translation>
+        </message>
+        <message>
+            <source>Objects the administrator must not reach with any role, even inside the access above. Leave empty if there are none.</source>
+            <translation>Объекты, недоступные администратору ни в одной роли, даже внутри выбранных областей. Если таких нет — оставьте пустым.</translation>
+        </message>
+        <message>
+            <source>Check and invite</source>
+            <translation>Проверка и приглашение</translation>
+        </message>
+        <message>
+            <source>The link works for 15 minutes</source>
+            <translation>Ссылка действует 15 минут</translation>
+        </message>
+        <message>
+            <source>The link works for 1 hour</source>
+            <translation>Ссылка действует 1 час</translation>
+        </message>
+        <message>
+            <source>The link works for 1 day</source>
+            <translation>Ссылка действует 1 день</translation>
+        </message>
+        <message>
+            <source>Create and invite</source>
+            <translation>Создать и пригласить</translation>
+        </message>
+        <message numerus="yes">
+            <source>This role must end within %n day(s).</source>
+            <translation>
+            <numerusform>Роль должна закончиться не позже чем через %n день.</numerusform>
+            <numerusform>Роль должна закончиться не позже чем через %n дня.</numerusform>
+            <numerusform>Роль должна закончиться не позже чем через %n дней.</numerusform>
+        </translation>
+        </message>
+        <message>
+            <source>No end</source>
+            <translation>Без окончания</translation>
+        </message>
+        <message>
+            <source>%1 %2, login %3, %4</source>
+            <translation>%1 %2, логин %3, %4</translation>
+        </message>
+        <message>
+            <source>, until %1</source>
+            <translation>, до %1</translation>
+        </message>
+        <message>
             <source>none</source>
             <translation>нет</translation>
+        </message>
+        <message>
+            <source>  access: %1</source>
+            <translation>  область: %1</translation>
+        </message>
+        <message>
+            <source>Exceptions (no role reaches them): %1</source>
+            <translation>Исключения (недоступны ни одной роли): %1</translation>
+        </message>
+        <message>
+            <source>Before inviting:</source>
+            <translation>Перед приглашением:</translation>
+        </message>
+        <message>
+            <source>Invitation</source>
+            <translation>Приглашение</translation>
+        </message>
+        <message>
+            <source>Give the link and the temporary password to %1 by two different ways. They are shown only now.</source>
+            <translation>Передайте ссылку и временный пароль пользователю %1 двумя разными способами. Они показываются только сейчас.</translation>
+        </message>
+        <message>
+            <source>Link</source>
+            <translation>Ссылка</translation>
+        </message>
+        <message>
+            <source>Temporary password</source>
+            <translation>Временный пароль</translation>
         </message>
         <message>
             <source>revoked</source>
@@ -9042,10 +9365,10 @@ Not sent to: %1.</source>
         <message numerus="yes">
             <source>Revoked. %n event(s) already in the journal were signed with this key after the compromise: check them.</source>
             <translation>
-                <numerusform>Отозван. %n событие в журнале подписано этим ключом после компрометации: проверьте его.</numerusform>
-                <numerusform>Отозван. %n события в журнале подписаны этим ключом после компрометации: проверьте их.</numerusform>
-                <numerusform>Отозван. %n событий в журнале подписаны этим ключом после компрометации: проверьте их.</numerusform>
-            </translation>
+            <numerusform>Отозван. %n событие в журнале подписано этим ключом после компрометации: проверьте его.</numerusform>
+            <numerusform>Отозван. %n события в журнале подписаны этим ключом после компрометации: проверьте их.</numerusform>
+            <numerusform>Отозван. %n событий в журнале подписаны этим ключом после компрометации: проверьте их.</numerusform>
+        </translation>
         </message>
         <message>
             <source>Revoked.</source>
@@ -9146,10 +9469,10 @@ Not sent to: %1.</source>
         <message numerus="yes">
             <source>%n record(s) found.</source>
             <translation>
-                <numerusform>Найдена %n запись.</numerusform>
-                <numerusform>Найдено %n записи.</numerusform>
-                <numerusform>Найдено %n записей.</numerusform>
-            </translation>
+            <numerusform>Найдена %n запись.</numerusform>
+            <numerusform>Найдено %n записи.</numerusform>
+            <numerusform>Найдено %n записей.</numerusform>
+        </translation>
         </message>
         <message>
             <source>Export the audit log</source>
@@ -9226,10 +9549,10 @@ Not sent to: %1.</source>
         <message numerus="yes">
             <source>%n task(s).</source>
             <translation>
-                <numerusform>%n задача.</numerusform>
-                <numerusform>%n задачи.</numerusform>
-                <numerusform>%n задач.</numerusform>
-            </translation>
+            <numerusform>%n задача.</numerusform>
+            <numerusform>%n задачи.</numerusform>
+            <numerusform>%n задач.</numerusform>
+        </translation>
         </message>
         <message>
             <source>Server: %1 (%2)</source>
@@ -9466,10 +9789,10 @@ Not sent to: %1.</source>
         <message numerus="yes">
             <source>%n violation(s).</source>
             <translation>
-                <numerusform>%n нарушение.</numerusform>
-                <numerusform>%n нарушения.</numerusform>
-                <numerusform>%n нарушений.</numerusform>
-            </translation>
+            <numerusform>%n нарушение.</numerusform>
+            <numerusform>%n нарушения.</numerusform>
+            <numerusform>%n нарушений.</numerusform>
+        </translation>
         </message>
         <message>
             <source>Revoked</source>
@@ -9478,6 +9801,114 @@ Not sent to: %1.</source>
         <message>
             <source>Not started yet</source>
             <translation>Ещё не началась</translation>
+        </message>
+        <message>
+            <source>Add access or exception...</source>
+            <translation>Добавить доступ или исключение...</translation>
+        </message>
+        <message>
+            <source>Revoke...</source>
+            <translation>Отозвать...</translation>
+        </message>
+        <message>
+            <source>New administrator (wizard)...</source>
+            <translation>Новый администратор (мастер)...</translation>
+        </message>
+        <message>
+            <source>Administrator:</source>
+            <translation>Администратор:</translation>
+        </message>
+        <message>
+            <source>Permissions</source>
+            <translation>Разрешения</translation>
+        </message>
+        <message>
+            <source>Conditions</source>
+            <translation>Условия</translation>
+        </message>
+        <message>
+            <source>An exception (deny) is stronger than any access above it. Central checks every request; this list only shows what it stores.</source>
+            <translation>Исключение (запрет) сильнее любого доступа выше по иерархии. Central проверяет каждый запрос; здесь только показано, что в нём записано.</translation>
+        </message>
+        <message>
+            <source>from %1</source>
+            <translation>с %1</translation>
+        </message>
+        <message>
+            <source>until %1</source>
+            <translation>до %1</translation>
+        </message>
+        <message>
+            <source>Exception (deny)</source>
+            <translation>Исключение (запрет)</translation>
+        </message>
+        <message>
+            <source>every role</source>
+            <translation>все роли</translation>
+        </message>
+        <message>
+            <source>all of the role</source>
+            <translation>все разрешения роли</translation>
+        </message>
+        <message>
+            <source>always</source>
+            <translation>всегда</translation>
+        </message>
+        <message>
+            <source>Access or exception for %1</source>
+            <translation>Доступ или исключение: %1</translation>
+        </message>
+        <message>
+            <source>Access (allow) to the chosen objects</source>
+            <translation>Доступ (разрешить) к выбранным объектам</translation>
+        </message>
+        <message>
+            <source>Exception (deny) on the chosen objects</source>
+            <translation>Исключение (запретить) на выбранных объектах</translation>
+        </message>
+        <message>
+            <source>Every role of the administrator</source>
+            <translation>Все роли администратора</translation>
+        </message>
+        <message>
+            <source>For</source>
+            <translation>Для</translation>
+        </message>
+        <message>
+            <source>Objects (a checked node includes everything below it):</source>
+            <translation>Объекты (отмеченный узел включает всё, что ниже):</translation>
+        </message>
+        <message>
+            <source>Only these permissions (none checked: all of the role):</source>
+            <translation>Только эти разрешения (ничего не отмечено — все разрешения роли):</translation>
+        </message>
+        <message>
+            <source>Only on working days between</source>
+            <translation>Только в рабочие дни с</translation>
+        </message>
+        <message>
+            <source>and</source>
+            <translation>до</translation>
+        </message>
+        <message>
+            <source>Only from networks</source>
+            <translation>Только из сетей</translation>
+        </message>
+        <message>
+            <source>Choose at least one object and say why.</source>
+            <translation>Выберите хотя бы один объект и укажите причину.</translation>
+        </message>
+        <message>
+            <source>It is already revoked.</source>
+            <translation>Уже отозвано.</translation>
+        </message>
+        <message>
+            <source>Revoke</source>
+            <translation>Отозвать</translation>
+        </message>
+        <message>
+            <source>Why is it revoked?</source>
+            <translation>Почему отзывается?</translation>
         </message>
         <message>
             <source>Not valid (no end)</source>
@@ -9546,10 +9977,10 @@ Not sent to: %1.</source>
         <message numerus="yes">
             <source>%n administrator(s).</source>
             <translation>
-                <numerusform>%n администратор.</numerusform>
-                <numerusform>%n администратора.</numerusform>
-                <numerusform>%n администраторов.</numerusform>
-            </translation>
+            <numerusform>%n администратор.</numerusform>
+            <numerusform>%n администратора.</numerusform>
+            <numerusform>%n администраторов.</numerusform>
+        </translation>
         </message>
         <message>
             <source>State: %1</source>
@@ -9638,6 +10069,50 @@ Not sent to: %1.</source>
         <message>
             <source>The account is unblocked.</source>
             <translation>Учётная запись разблокирована.</translation>
+        </message>
+        <message>
+            <source>Your access to this object has a condition that does not hold now (time, network).</source>
+            <translation>Ваш доступ к этому объекту действует при условии, которое сейчас не выполнено (время, сеть).</translation>
+        </message>
+        <message>
+            <source>This object is outside your access.</source>
+            <translation>Объект вне вашей области доступа.</translation>
+        </message>
+        <message>
+            <source>Not permitted.</source>
+            <translation>Не разрешено.</translation>
+        </message>
+        <message>
+            <source>Central is older than 1.13.0: update Central first.</source>
+            <translation>Central старше 1.13.0: сначала обновите Central.</translation>
+        </message>
+        <message>
+            <source>Central sent no permissions.</source>
+            <translation>Central не прислал список разрешений.</translation>
+        </message>
+        <message>
+            <source>critical</source>
+            <translation>критический</translation>
+        </message>
+        <message>
+            <source>high</source>
+            <translation>высокий</translation>
+        </message>
+        <message>
+            <source>medium</source>
+            <translation>средний</translation>
+        </message>
+        <message>
+            <source>low</source>
+            <translation>низкий</translation>
+        </message>
+        <message>
+            <source>More</source>
+            <translation>Ещё</translation>
+        </message>
+        <message>
+            <source>More: %1</source>
+            <translation>Ещё: %1</translation>
         </message>
     </context>
     <context>

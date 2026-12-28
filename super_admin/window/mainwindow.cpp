@@ -35,6 +35,7 @@
 #include "super_admin/workspace/reportsview.h"
 #include "super_admin/workspace/rolesview.h"
 #include "super_admin/access/administratorwizard.h"
+#include "super_admin/window/navigationmanager.h"
 #include "super_admin/access/bindingsview.h"
 #include "super_admin/access/customrolesview.h"
 #include "super_admin/workspace/workparts.h"
@@ -128,6 +129,8 @@ MainWindow::~MainWindow()
 void MainWindow::setupUi()
 {
     ui->setupUi(this);
+    // Narrower than the design: sections that do not fit go into "More" (NavigationManager).
+    setMinimumSize(880, 600);
 
     infrastructureManager = new InfrastructureManager(this);
     administratorManager = new AdministratorManager(infrastructureManager, this, this);
@@ -502,7 +505,10 @@ void MainWindow::applyWorkspace(const Workspace& workspace)
     }
 
     if (!workspace.known)
+    {
+        setupNavigation(QString());
         return;
+    }
 
     // Only the sections of the role. Central refuses the rest anyway.
     const QHash<QString, QPushButton*> original = {
@@ -520,9 +526,26 @@ void MainWindow::applyWorkspace(const Workspace& workspace)
     ui->brandSubLabel->setToolTip(QObject::tr("Roles: %1").arg(roleNames.join(", "_s)));
     showAccessTime();
 
-    if (QPushButton* home = sectionButtons_.value(workspace.home))
-        if (home->isVisible())
-            home->click();
+    setupNavigation(workspace.home);
+}
+
+void MainWindow::setupNavigation(const QString& home)
+{
+    // At any width: what does not fit goes into "More"; the last section is remembered.
+    if (!navigation_)
+        navigation_ = new NavigationManager(ui->sidebarFrame, this);
+    QHash<QPushButton*, QString> codes;
+    for (auto it = sectionButtons_.cbegin(); it != sectionButtons_.cend(); ++it)
+        if (!codes.contains(it.value()))
+            codes.insert(it.value(), it.key());
+    for (int index = 0; index < ui->sidebarLayout->count(); ++index)
+        if (auto* button = qobject_cast<QPushButton*>(ui->sidebarLayout->itemAt(index)->widget()))
+            if (codes.contains(button))
+                navigation_->add(codes.value(button), button);
+    navigation_->arrange();
+    if (!navigation_->openStart(home))
+        if (QPushButton* first = sectionButtons_.value("overview"_s); first && !first->isHidden())
+            first->click();
 }
 
 void MainWindow::showAccessTime()

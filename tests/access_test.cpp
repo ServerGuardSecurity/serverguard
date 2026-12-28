@@ -7,10 +7,17 @@
 #include "super_admin/access/administratorwizard.h"
 #include "super_admin/access/bindingsview.h"
 #include "super_admin/access/customrolesview.h"
+#include "super_admin/window/navigationmanager.h"
+#include "common/access/accesscontext.h"
 
 #include "common/apiclient.h"
 
 #include <QApplication>
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPushButton>
+#include <QSettings>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QTest>
@@ -171,6 +178,79 @@ private slots:
         QCOMPARE(nodes.first().scope, QString("data_center"));
         tree.clearChecks();
         QVERIFY(tree.checkedNodes().isEmpty());
+    }
+
+    void navigationFitsTheWidth()
+    {
+        QCOMPARE(NavigationManager::fitting({100, 100, 100}, 400, 60, 5), QList<bool>({true, true, true}));
+        QCOMPARE(NavigationManager::fitting({100, 100, 100}, 250, 60, 5), QList<bool>({true, false, false}));
+        QCOMPARE(NavigationManager::fitting({100, 100, 100}, 100, 60, 5), QList<bool>({false, false, false}));
+        QCOMPARE(NavigationManager::fitting({}, 10, 60, 5), QList<bool>());
+    }
+
+    void navigationMovesWhatDoesNotFitIntoMore()
+    {
+        QCoreApplication::setOrganizationName("ServerGuardTest"_L1);
+        QSettings().remove("navigation"_L1);
+        QWidget window;
+        auto* header = new QFrame(&window);
+        auto* layout = new QHBoxLayout(header);
+        layout->addWidget(new QLabel("SERVERGUARD."_L1, header));
+        QList<QPushButton*> buttons;
+        const QStringList codes = {"overview"_L1, "events"_L1, "assets"_L1, "map"_L1, "access"_L1, "audit"_L1};
+        for (const QString& code : codes)
+        {
+            auto* button = new QPushButton(code + " section"_L1, header);
+            button->setCheckable(true);
+            layout->addWidget(button);
+            buttons << button;
+        }
+        buttons.at(3)->hide();  // the workspace has no map
+        NavigationManager navigation(header, &window);
+        for (qsizetype index = 0; index < codes.size(); ++index)
+            navigation.add(codes.at(index), buttons.at(index));
+        QCOMPARE(navigation.allowed(), QStringList({"overview"_L1, "events"_L1, "assets"_L1, "access"_L1, "audit"_L1}));
+
+        header->resize(2000, 50);
+        navigation.arrange();
+        QVERIFY(navigation.overflowing().isEmpty());
+        header->resize(420, 50);
+        navigation.arrange();
+        QVERIFY(!navigation.overflowing().isEmpty());
+        QVERIFY(!navigation.overflowing().contains("map"_L1));  // never allowed, never offered
+        QVERIFY(!buttons.at(0)->isHidden());
+
+        QVERIFY(navigation.open("audit"_L1));  // works from the menu as well
+        QCOMPARE(navigation.current(), QString("audit"));
+        QVERIFY(navigation.open("events"_L1));
+        QVERIFY(!navigation.open("map"_L1));
+        QVERIFY(navigation.back());
+        QCOMPARE(navigation.current(), QString("audit"));
+        QCOMPARE(NavigationManager::rememberedSection(), QString("audit"));
+        QVERIFY(navigation.openStart("overview"_L1));
+        QCOMPARE(navigation.current(), QString("audit"));
+        QSettings().remove("navigation"_L1);
+    }
+
+    void accessContextAnswersWithoutAsking()
+    {
+        AccessContext context;
+        Workspace workspace;
+        workspace.known = true;
+        workspace.permissions = {"agents.view"_L1};
+        context.setWorkspace(workspace);
+        ApiClient api("https://127.0.0.1:9"_L1, QString());
+        AccessContext::Answer answer;
+        context.check(&api, "agents.configure"_L1, "server"_L1, "x"_L1,
+                      [&answer](const AccessContext::Answer& found) { answer = found; });
+        QCOMPARE(answer.code, QString("permission_denied"));  // no role has it: Central is not asked
+        QVERIFY(!answer.text().isEmpty());
+        workspace.superAdmin = true;
+        context.setWorkspace(workspace);
+        context.check(&api, "agents.configure"_L1, "server"_L1, "x"_L1,
+                      [&answer](const AccessContext::Answer& found) { answer = found; });
+        QVERIFY(answer.allowed);
+        QVERIFY(answer.text().isEmpty());
     }
 
     void windowsOpenWithoutCentral()

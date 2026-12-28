@@ -243,6 +243,10 @@ qt_add_executable(Server WIN32
     super_admin/access/bindingsview.h
     super_admin/access/customrolesview.cpp
     super_admin/access/customrolesview.h
+    super_admin/window/navigationmanager.cpp
+    super_admin/window/navigationmanager.h
+    common/access/accesscontext.cpp
+    common/access/accesscontext.h
     common/access/permissionmanager.cpp
     common/access/permissionmanager.h
     common/access/scopetree.cpp
@@ -516,6 +520,8 @@ if(SERVERGUARD_TESTS)
     # Access control of the Desktop (1.13.0): registry, roles, bindings, wizard.
     qt_add_executable(access_test
         tests/access_test.cpp
+        common/access/accesscontext.cpp common/access/accesscontext.h
+        super_admin/window/navigationmanager.cpp super_admin/window/navigationmanager.h
         common/access/permissionmanager.cpp common/access/permissionmanager.h
         common/access/scopetree.cpp common/access/scopetree.h
         super_admin/access/administratorwizard.cpp super_admin/access/administratorwizard.h

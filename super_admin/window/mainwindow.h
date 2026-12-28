@@ -37,6 +37,8 @@ class PoliciesView;
 class ReportsView;
 class RolesView;
 
+class NavigationManager;
+
 namespace Ui
 {
 class MainWindow;
@@ -144,6 +146,8 @@ private:
     QTreeWidget* infrastructureTree = nullptr;
 
     Workspace workspace_;
+    NavigationManager* navigation_ = nullptr;
+    void setupNavigation(const QString& home);
     ApiClient* workspaceApi_ = nullptr;
     QLabel* accessTime_ = nullptr;
     QHash<QString, QPushButton*> sectionButtons_;  // section code -> button
