@@ -373,7 +373,7 @@ infrastructure.</string>
         <widget class="QLabel" name="securityDescription">
          <property name="text">
           <string>• Ubuntu Server 24.04 or 26.04.
-• SSH access as root with a password.
+• SSH access as root with a password or a key.
 • TCP port 8000 open in the provider's firewall.</string>
          </property>
          <property name="wordWrap">

@@ -9644,10 +9644,10 @@ infrastructure.</source>
         </message>
         <message>
             <source>• Ubuntu Server 24.04 or 26.04.
-• SSH access as root with a password.
+• SSH access as root with a password or a key.
 • TCP port 8000 open in the provider's firewall.</source>
             <translation>• Ubuntu Server 24.04 или 26.04.
-• Доступ по SSH под root с паролем.
+• Доступ по SSH под root с паролем или ключом.
 • TCP-порт 8000 открыт в файрволе провайдера.</translation>
         </message>
         <message>

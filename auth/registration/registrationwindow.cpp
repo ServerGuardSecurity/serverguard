@@ -847,7 +847,8 @@ RegistrationWindow::RegistrationWindow(QWidget *parent)
 namespace
 {
 
-// The layout that holds the widget, searched from the window's central layout.
+// The layout that holds the widget: searched in the layout of the widget's own
+// parent (the form sits in a panel with its own layout), nested layouts included.
 QBoxLayout* layoutOf(QLayout* root, QWidget* widget, int& index)
 {
     if (!root)
@@ -866,6 +867,11 @@ QBoxLayout* layoutOf(QLayout* root, QWidget* widget, int& index)
     return nullptr;
 }
 
+QBoxLayout* layoutOf(QWidget* widget, int& index)
+{
+    return widget && widget->parentWidget() ? layoutOf(widget->parentWidget()->layout(), widget, index) : nullptr;
+}
+
 }
 
 // Above the password: sign in with the password or with a private key file.
@@ -873,18 +879,24 @@ void RegistrationWindow::addSignInChoice()
 {
     passwordLabel_ = findChild<QLabel*>(QStringLiteral("label_3"));
     int labelIndex = -1;
-    QBoxLayout* box = passwordLabel_ ? layoutOf(centralWidget()->layout(), passwordLabel_, labelIndex) : nullptr;
+    QBoxLayout* box = layoutOf(passwordLabel_, labelIndex);
     int editIndex = -1;
-    QBoxLayout* editBox = layoutOf(centralWidget()->layout(), ui->password_registration_vps_edit, editIndex);
+    QBoxLayout* editBox = layoutOf(ui->password_registration_vps_edit, editIndex);
     if (!box || !editBox)
-        return;  // the form looks different: the password stays the only way
+    {
+        qWarning() << "The SSH form has another layout: only the password can be used.";
+        return;
+    }
 
     signInMethod_ = new QComboBox(this);
     signInMethod_->addItem(QObject::tr("Password"));
     signInMethod_->addItem(QObject::tr("SSH key file"));
     signInMethod_->setMinimumHeight(ui->password_registration_vps_edit->minimumHeight());
     box->insertWidget(labelIndex, signInMethod_);
-    box->insertWidget(labelIndex, new QLabel(QObject::tr("Sign in with"), this));
+    auto* methodLabel = new QLabel(QObject::tr("Sign in with"), this);
+    // The same look as the other labels of the form (QLabel#label_3 in the .ui stylesheet).
+    methodLabel->setStyleSheet(QStringLiteral("color: #34332F; font-size: 9pt; font-weight: bold;"));
+    box->insertWidget(labelIndex, methodLabel);
 
     keyFileRow_ = new QWidget(this);
     auto* row = new QHBoxLayout(keyFileRow_);
@@ -895,7 +907,7 @@ void RegistrationWindow::addSignInChoice()
     auto* browse = new QPushButton(QObject::tr("Browse..."), keyFileRow_);
     row->addWidget(keyFileEdit_, 1);
     row->addWidget(browse);
-    layoutOf(centralWidget()->layout(), ui->password_registration_vps_edit, editIndex);
+    layoutOf(ui->password_registration_vps_edit, editIndex);  // its place after the two new rows
     editBox->insertWidget(editIndex + 1, keyFileRow_);
     keyFileRow_->hide();
 
