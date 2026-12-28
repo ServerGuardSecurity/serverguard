@@ -49,6 +49,8 @@ MODULE_MARKERS = {
     "test_protected_operations": ("integration", "security"),
     "test_relay": ("unit", "security"),
     "test_relay_api": ("integration", "security"),
+    "test_relay_crypto": ("unit", "security"),
+    "test_relay_v2_api": ("integration", "security"),
     "test_retention": ("integration", "security"),
     "test_security_events_api": ("integration",),
     "test_security_keys": ("integration", "security"),

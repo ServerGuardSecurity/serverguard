@@ -19,7 +19,7 @@ from unittest import mock
 
 from sg_agent.core import cli, outbox, storage
 from sg_agent.core.events import EventQueue, make_event
-from sg_agent.core.outbox import Outbox, is_routine
+from sg_agent.core.outbox import is_routine
 
 INSTALLER = Path(__file__).resolve().parent.parent
 REPOSITORY = INSTALLER.parent
@@ -104,7 +104,9 @@ class OutboxTest(unittest.TestCase):
             "from sg_agent.core.events import EventQueue;"
             "EventQueue().add('user_management', [('user_created', {'username': 'eve'})]); os._exit(9)"
         )
-        result = subprocess.run([sys.executable, "-c", script], cwd=INSTALLER, capture_output=True, text=True)
+        result = subprocess.run(
+            [sys.executable, "-c", script], cwd=INSTALLER, capture_output=True, text=True, check=False
+        )
         self.assertEqual(result.returncode, 9, result.stderr)
         self.assertEqual([e["details"] for e in self.queue().pending], [{"username": "eve"}])
 

@@ -458,6 +458,14 @@ def verify_application_imports():
     print("auth_api.py import check passed (all project modules found).")
 
 
+def ensure_relay_keys():
+    """Keys of Agent Relay v2: made by root, read by the API (relay_keys.py)."""
+    result = run([str(VENV_PYTHON), "-B", str(INSTALL_DIR / "relay_keys.py"), "--init"], check=False)
+    if result.returncode != 0:
+        raise SetupError(f"Relay keys could not be made:\n{result.stdout[-2000:]}")
+    print(result.stdout.strip())
+
+
 def install_service():
     if not API_SCRIPT.is_file():
         raise SetupError(f"auth_api.py is missing: {API_SCRIPT}")
@@ -841,6 +849,7 @@ def main():
     print("Database connection verified.")
 
     verify_application_imports()
+    ensure_relay_keys()
 
     install_service()
     wait_api()

@@ -100,6 +100,20 @@ organizations ─┬─ data_centers ── network_zones ─┬─ server_group
 | `security_key_models`, `security_keys`, `security_challenges`, `security_assertions` | Разрешённые модели FIDO2 (по FIDO MDS), зарегистрированные ключи, одноразовые вызовы, проверенные подписи |
 | `retention_policies` (1.9.0) | Сроки хранения классов данных |
 
+### Agent Relay v2 (1.11.0)
+
+| Таблица | Назначение |
+|---|---|
+| `agent_relay_nodes` | Что агент может как узел relay: включён, транзит, прямой путь, порт, адреса, `state` из `relay_status` |
+| `agent_relay_links` | Разрешённые направленные связи «кто кому отдаёт» и приоритеты |
+| `agent_relay_registrations` | Одноразовые токены регистрации (только SHA-256) |
+| `agent_relay_certificates` | Сертификаты ключей агентов, отзыв, `replaces` при продлении |
+| `relay_central_keys` | Открытые части ключей Central (CA, Signer, Event Key); закрытые — файлы `relay_keys.py` |
+| `agent_relay_sequences` | Последний номер и пропуски номеров событий источника |
+| `agent_relay_stats` | Перенесённые/отправленные/повторные/отклонённые по часам |
+
+API пишет в них только то, что выдано `GRANT` миграции; сертификаты и ключи не удаляются.
+
 ## Сроки хранения (1.9.0)
 
 | Данные | Срок |

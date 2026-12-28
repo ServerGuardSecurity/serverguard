@@ -35,6 +35,7 @@ from audit_logger import audit, configure_console_logging, request_id
 from certificate import certificate_pins
 from network_monitor import collect_network_statistics
 from infrastructure_api import register_infrastructure_routes
+from relay_v2_api import configured_key_directory
 import rbac
 from mail_api import register_mail_routes
 from viewer_api import register_viewer_routes
@@ -2020,6 +2021,7 @@ register_infrastructure_routes(
     verify_token=verify_token,
     require_super_admin=require_super_admin,
     certificate_pins=lambda: certificate_pins(load_database_config()),
+    relay_key_directory=configured_key_directory(load_database_config),
 )
 
 sessions.register_session_routes(

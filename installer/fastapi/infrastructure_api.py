@@ -194,6 +194,10 @@ SECURITY_EVENT_TYPES: dict[str, tuple[str, str]] = {
     "agent_settings_changed": ("info", "Изменены настройки агента"),
     "agent_revoked": ("high", "Доступ агента отозван"),
     "central_outage_log": ("medium", "Журнал потери связи с Central"),
+    "agent_queue_overflow": ("high", "Очередь событий агента переполнена"),
+    "relay_tamper_detected": ("high", "Через сервер пришли неподлинные события"),
+    "relay_events_missing": ("high", "События сервера потерялись в пути"),
+    "relay_certificate_revoked": ("high", "Отозван сертификат резервной доставки"),
 }
 # From this many failures in one report the event looks like a brute force.
 FAILED_LOGIN_WARNING_ATTEMPTS = 10
@@ -208,6 +212,9 @@ CENTRAL_EVENT_PREFIXES = (
     "connection_restored",
     "connection_warning",
     "central_unreachable",
+    "relay_tamper_detected",
+    "relay_events_missing",
+    "relay_certificate_revoked",
 )
 # What a controller says about another server: it reaches Central through an intermediary.
 RELAYED_EVENT_TYPES = ("connection_restored", "connection_warning", "central_unreachable")
@@ -341,6 +348,7 @@ def register_infrastructure_routes(
     verify_token: Callable[[str | None], Any],
     require_super_admin: Callable[[str | None], tuple[Any, Any]] | None = None,
     certificate_pins: Callable[[], dict[str, Any]] | None = None,
+    relay_key_directory: Callable[[], Any] | None = None,
 ):
     """Register infrastructure CRUD and server-agent routes on the main app.
 
@@ -996,6 +1004,22 @@ def register_infrastructure_routes(
         app, get_database_connection=get_database_connection, agent_from_token=agent_from_token, error=_error
     )
 
+    # Agent Relay v2: events through trusted neighbours (relay_v2_api.py).
+    relay2 = None
+    if relay_key_directory is not None:
+        from relay_v2_api import register_relay_v2_routes
+
+        relay2 = register_relay_v2_routes(
+            app,
+            get_database_connection=get_database_connection,
+            verify_token=verify_token,
+            agent_from_token=agent_from_token,
+            key_directory=relay_key_directory,
+            parse_event=AgentSecurityEvent.model_validate,
+            event_row=_event_row,
+            error=_error,
+        )
+
     # Open ports of the servers (ports_api.py).
     register_port_routes(
         app,
@@ -1095,6 +1119,15 @@ def register_infrastructure_routes(
         if connections.relay_lists is not None and data.state is not None:
             with get_database_connection() as conn, conn.cursor() as cur:
                 answer["relay"] = agent_configuration(cur, agent_id, connections.relay_lists.get(server_id))
+        if relay2 is not None and data.state is not None:
+            try:
+                with get_database_connection() as conn, conn.cursor() as cur:
+                    documents = relay2(cur, agent_id)
+            except Exception:  # monitoring goes on without the relay
+                logger.exception("Relay configuration for agent %s could not be made", agent_id)
+                documents = None
+            if documents:
+                answer["relay2"] = documents
         return answer
 
     def exchange_agent_state(cur, agent_id: int, state: AgentState) -> dict[str, Any] | None:

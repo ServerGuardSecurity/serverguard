@@ -11,9 +11,10 @@
 | **1.8.0** | `migration_1.8.0_company_mail.sql` | `organization_mail_settings` |
 | **1.9.0** | `migration_1.9.0_event_retention.sql` | `retention_policies`, `purged_event_ids`, `sg_event_is_routine`, `sg_apply_retention`, удаление накопившихся временных записей старше 7 дней |
 | **1.10.0** | `migration_1.10.0_roles.sql` | Разрешения и матрица ролей, сроки и история назначений, блокировка, инциденты, задачи обслуживания, политики безопасности, расширенный аудит. Подробно: [роли и права](roles.md) |
+| **1.11.0** | `migration_1.11.0_agent_relay.sql` | Agent Relay v2: `agent_relay_nodes`, `agent_relay_links`, `agent_relay_registrations`, `agent_relay_certificates`, `relay_central_keys`, `agent_relay_sequences`, `agent_relay_stats`; в `security_events` — `delivery_path`, `origin_seq`, `signer_serial`. Подробно: [agent-relay.md](../02-architecture/agent-relay.md) |
 | откат | `rollback_1.7.0.sql` | 1.7.0–1.9.0 → 1.6.0. Начиная с 1.10.0 `migrate.py --rollback` отказывается: только из резервной копии |
 
-`schema.sql` для свежей установки содержит всё до 1.10.0 и записывает в `schema_versions` строки `1.6.0` (базовая линия), `1.7.0`, `1.8.0`, `1.9.0`, `1.10.0`.
+`schema.sql` для свежей установки содержит всё до 1.11.0 и записывает в `schema_versions` строки `1.6.0` (базовая линия), `1.7.0`, `1.8.0`, `1.9.0`, `1.10.0`, `1.11.0`.
 
 **Миграций 1.4.1 (notifications) и 1.4.2 (agent security events) в репозитории нет.** Уведомления появились в 1.5.0; таблица `security_events` существует в базовой схеме и отдельной миграцией не создавалась. Если на действующем Central в `schema_versions` есть такие строки, они созданы вне этого репозитория — проверьте:
 

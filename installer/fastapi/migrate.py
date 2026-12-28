@@ -41,6 +41,7 @@ MIGRATIONS = [
     ("1.8.0", "migration_1.8.0_company_mail.sql"),
     ("1.9.0", "migration_1.9.0_event_retention.sql"),
     ("1.10.0", "migration_1.10.0_roles.sql"),
+    ("1.11.0", "migration_1.11.0_agent_relay.sql"),
 ]
 ROLLBACK = ("1.7.0", "rollback_1.7.0.sql")
 
@@ -97,16 +98,16 @@ def backup(config: dict[str, str]) -> Path:
     return target
 
 
+def version_number(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
 def pending(cur) -> list[tuple[str, str]]:
     """Migrations newer than the database. A fresh installation knows only its
     own version, not the earlier ones it already contains."""
-
-    def number(version: str) -> tuple[int, ...]:
-        return tuple(int(part) for part in version.split("."))
-
     cur.execute("SELECT version FROM schema_versions")
-    newest = max(number(row[0]) for row in cur.fetchall())
-    return [item for item in MIGRATIONS if number(item[0]) > newest]
+    newest = max(version_number(row[0]) for row in cur.fetchall())
+    return [item for item in MIGRATIONS if version_number(item[0]) > newest]
 
 
 def apply(cur, up_to: str | None = None) -> list[str]:
@@ -148,8 +149,9 @@ def roll_back(cur, export_to: Path) -> None:
     newest = cur.fetchone()[0]
     # Incidents, maintenance work and the history of roles of 1.10.0 are records
     # that must stay; a rollback would also make revoked roles valid again.
-    if newest == "1.10.0":
-        raise RuntimeError("1.10.0 is not rolled back: restore the backup made before the update instead.")
+    # The certificates of the relay of 1.11.0 are history in the same way.
+    if version_number(newest) >= version_number("1.10.0"):
+        raise RuntimeError(f"{newest} is not rolled back: restore the backup made before the update instead.")
     # The same script also removes what 1.8.0 and 1.9.0 added.
     if newest not in (ROLLBACK[0], "1.8.0", "1.9.0"):
         raise RuntimeError(f"The database does not have version {ROLLBACK[0]} or newer.")

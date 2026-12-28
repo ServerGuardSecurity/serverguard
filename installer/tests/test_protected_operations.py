@@ -1181,6 +1181,8 @@ class MigrationTest(unittest.TestCase):
         self.assertIn(migration[migration.index("DO $$") :], SCHEMA.read_text(encoding="utf-8"))
         roles = (INSTALLER / "fastapi/migration_1.10.0_roles.sql").read_text(encoding="utf-8")
         self.assertIn(roles.rstrip(), SCHEMA.read_text(encoding="utf-8"))
+        relay = (INSTALLER / "fastapi/migration_1.11.0_agent_relay.sql").read_text(encoding="utf-8")
+        self.assertIn(relay.rstrip(), SCHEMA.read_text(encoding="utf-8"))
 
     def test_upgrade_check_and_rollback(self):
         import sys
@@ -1240,7 +1242,7 @@ class MigrationTest(unittest.TestCase):
         before = state()
         connection = connect()  # migrate.py --check
         with connection.cursor() as cur:
-            self.assertEqual(migrate.apply(cur), ["1.7.0", "1.8.0", "1.9.0", "1.10.0"])
+            self.assertEqual(migrate.apply(cur), ["1.7.0", "1.8.0", "1.9.0", "1.10.0", "1.11.0"])
         migrate.self_check(connection)
         connection.rollback()
         connection.close()
@@ -1282,7 +1284,7 @@ class MigrationTest(unittest.TestCase):
             conn.execute("CREATE TABLE later (id int)")
             conn.rollback()
         with connect() as conn, conn.cursor() as cur:
-            self.assertEqual(migrate.apply(cur), ["1.7.0", "1.8.0", "1.9.0", "1.10.0"])
+            self.assertEqual(migrate.apply(cur), ["1.7.0", "1.8.0", "1.9.0", "1.10.0", "1.11.0"])
         with connect() as conn, conn.cursor() as cur, self.assertRaises(RuntimeError):  # 1.10.0 keeps its records
             migrate.roll_back(cur, Path(tempfile.mkdtemp()) / "operations.json")
 

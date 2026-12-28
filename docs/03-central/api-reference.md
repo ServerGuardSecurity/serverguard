@@ -156,7 +156,23 @@ Content-Type: application/json
 | `POST /api/v1/agents/rotate-token` | Новый токен; старый действует, пока новый не использован |
 | `POST /api/v1/agents/ports` | Снимок открытых портов (`security.ports`) |
 | `POST /api/v1/agents/connections` | Результаты пинга подконтрольных серверов |
-| `POST /api/v1/agents/relay` | Подписанный отчёт о потере связи, доставленный соседом |
+| `POST /api/v1/agents/relay` | Подписанный отчёт о потере связи, доставленный соседом (relay v1) |
+| `POST /api/v1/agents/relay/register` | Relay v2: одноразовый токен + CSR → сертификат агента, CA, Signer, подписанная конфигурация |
+| `POST /api/v1/agents/relay/events` | Relay v2: до 100 конвертов от носителя; ответ по каждому (`stored` / `duplicate` / `rejected:<причина>`) и квитанции, подписанные Central |
+
+В ответе heartbeat агента с узлом relay v2 есть поле `relay2`: `{config, trust, ca}` — подписанные Relay Signer конфигурация узла и общий список доверия.
+
+### Agent Relay v2 (администратор)
+
+| Маршрут | Право | Назначение |
+|---|---|---|
+| `GET /api/v1/admin/relay/settings` · `PUT` | `agents.view` · `agents.configure` (вся инфраструктура) | Включение, порт, `max_hops`, сроки |
+| `GET /api/v1/admin/relay/nodes` | `agents.view` | Реестр узлов с сертификатами |
+| `PUT /api/v1/admin/relay/nodes/{server}` | `agents.configure` | Флаги узла, адреса, сети |
+| `POST /api/v1/admin/relay/registrations` | `agents.enroll` | Одноразовый токен регистрации (1 ч) |
+| `GET /api/v1/admin/relay/links` · `PUT` · `DELETE …/links/{from}/{to}` | `agents.view` · `agents.configure` | Разрешённые соседи и приоритеты |
+| `GET /api/v1/admin/relay/status` · `undelivered` · `stats` · `errors` | `agents.view` (`errors` — `security.events.view`) | Граф, очереди и пропуски, счётчики, ошибки |
+| `POST /api/v1/admin/relay/nodes/{server}/revoke` | `agents.revoke` | Отзыв сертификата(ов) relay |
 
 ## Инфраструктура (администратор)
 
