@@ -43,6 +43,7 @@ MIGRATIONS = [
     ("1.10.0", "migration_1.10.0_roles.sql"),
     ("1.11.0", "migration_1.11.0_agent_relay.sql"),
     ("1.12.0", "migration_1.12.0_relay_v1_removed.sql"),
+    ("1.13.0", "migration_1.13.0_access_control.sql"),
 ]
 ROLLBACK = ("1.7.0", "rollback_1.7.0.sql")
 
@@ -254,6 +255,29 @@ def self_check(connection) -> None:
                 continue
             raise RuntimeError(f"The API can still run: {statement}")
     print("  roles: ok")
+
+    import permission_registry
+
+    with connection.cursor() as cur:
+        cur.execute("SELECT code, scoped, is_dangerous, is_read_only FROM permissions")
+        stored = {code: (scoped, dangerous, read_only) for code, scoped, dangerous, read_only in cur.fetchall()}
+        expected = {p.code: (p.scoped, p.dangerous, p.read_only) for p in permission_registry.PERMISSIONS}
+        if stored != expected:
+            raise RuntimeError("The permissions of the database are not those of permission_registry.py.")
+        cur.execute("""SELECT r.code, p.code FROM roles r JOIN role_permissions rp ON rp.role_id = r.id
+                       JOIN permissions p ON p.id = rp.permission_id
+                       WHERE r.is_system AND r.code <> 'super_admin' AND p.is_dangerous""")
+        if cur.fetchall():
+            raise RuntimeError("A system role has a dangerous permission.")
+        for statement in ("DELETE FROM role_permissions", "INSERT INTO role_permissions (role_id, permission_id) SELECT 1, 1",
+                          "UPDATE roles SET name = 'x'"):
+            try:
+                with connection.transaction(), connection.cursor() as inner:
+                    inner.execute(statement)
+            except (psycopg.errors.InsufficientPrivilege, psycopg.errors.RaiseException):
+                continue
+            raise RuntimeError(f"The API can still run: {statement}")
+    print("  access control: ok")
 
     app = FastAPI()
     worker = notifications.register_notification_routes(

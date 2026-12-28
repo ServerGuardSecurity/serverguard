@@ -125,17 +125,26 @@ class Hierarchy:
 
     @classmethod
     def from_tree(cls, tree) -> Hierarchy:
-        """From rbac.Tree (the hierarchy of 1.12.0: data centers, zones, groups, servers)."""
+        """From rbac.Tree: data centers, zones, subnets (1.13.0), groups, servers."""
         hierarchy = cls()
         for dc in tree.dcs:
             hierarchy.add(("data_center", dc))
         for zone, (dc, domain) in tree.zones.items():
             hierarchy.add(("network_zone", zone), ("data_center", dc))
             hierarchy.zone_domains[zone] = domain
+        subnets = getattr(tree, "subnets", {})
+        for subnet, zone in subnets.items():
+            hierarchy.add(("subnet", subnet), ("network_zone", zone))
+        group_subnets = getattr(tree, "group_subnets", {})
         for group, zone in tree.groups.items():
-            hierarchy.add(("server_group", group), ("network_zone", zone))
+            subnet = group_subnets.get(group)
+            hierarchy.add(("server_group", group), ("network_zone", zone),
+                          ("subnet", subnet) if subnet in subnets else None)
+        server_subnets = getattr(tree, "server_subnets", {})
         for server, (group, zone, dc) in tree.servers.items():
-            hierarchy.add(("server", server), ("server_group", group) if group is not None else None,
+            subnet = server_subnets.get(server)
+            hierarchy.add(("server", server), ("server_group", group) if group in tree.groups else None,
+                          ("subnet", subnet) if subnet in subnets else None,
                           ("network_zone", zone), ("data_center", dc))
         return hierarchy
 
@@ -354,7 +363,9 @@ def decide(subject: Subject, permission: str, node: Node, hierarchy: Hierarchy,
     target = node if known.scoped else GLOBAL
     path = hierarchy.ancestors(target)
     # A record tied to no place may be of either domain: only a role of all of them acts on it.
-    domain = "every" if target[0] in ("global", "organization") else hierarchy.domain(target)
+    # An unknown node (not loaded, or gone) is treated the same way: it may be of any domain.
+    unknown = target != GLOBAL and target not in hierarchy.parents
+    domain = "every" if unknown or target[0] in ("global", "organization") else hierarchy.domain(target)
     own_allows = {_assignment_id(a): False for a in holders}
     for binding in subject.bindings:
         if binding.effect == "allow" and binding.assignment in own_allows:

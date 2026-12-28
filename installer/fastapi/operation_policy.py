@@ -30,6 +30,10 @@ ROUTES: list[tuple[re.Pattern[str], str]] = [
         (r"(POST|PUT) /api/v1/admin/administrators/[^/]+/(access|invitation|sessions/.+|roles|block|unblock)",
          "administrator.manage"),
         (r"POST /api/v1/admin/role-assignments/[^/]+/revoke", "administrator.manage"),
+        # Access control of 1.13.0: bindings and custom roles.
+        (r"POST /api/v1/admin/administrators/[^/]+/bindings", "administrator.manage"),
+        (r"POST /api/v1/admin/bindings/[^/]+/revoke", "administrator.manage"),
+        (r"(POST|PUT) /api/v1/admin/roles(/[^/]+(/archive)?)?", "administrator.manage"),
     )
 ]
 

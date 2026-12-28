@@ -31,6 +31,7 @@ from fastapi import FastAPI, Header, Query
 from pydantic import AwareDatetime, BaseModel, Field
 
 import audit_trail
+import permission_registry as registry
 import rbac
 from notifications import record_event
 from protected_operations import answer_refusal, refusal
@@ -235,7 +236,8 @@ def register_role_routes(
                 """SELECT r.code, r.name, r.description, r.infrastructure_domain, r.workspace_rank, r.max_days,
                           ARRAY(SELECT p.code FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id
                                 WHERE rp.role_id=r.id ORDER BY p.code)
-                   FROM roles r WHERE r.organization_id IS NULL AND r.is_system ORDER BY r.workspace_rank"""
+                   FROM roles r WHERE r.organization_id IS NULL AND r.archived_at IS NULL
+                   ORDER BY r.workspace_rank, r.name"""
             )
             roles = [
                 {
@@ -246,6 +248,7 @@ def register_role_routes(
                     "max_days": max_days,
                     "workspace": WORKSPACES.get(code, ("", ""))[0],
                     "permissions": list(permissions),
+                    "system": code in registry.SYSTEM_ROLES,
                 }
                 for code, name, description, domain, _, max_days, permissions in cur.fetchall()
             ]

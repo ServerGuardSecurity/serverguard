@@ -1,4 +1,4 @@
-"""Regression matrix: access_model.decide gives the answers of rbac.Access (1.12.0).
+"""Regression matrix: rbac of today (on access_model.decide) answers like rbac of 1.12.0.
 
 For every system role and every pair of them, every grant set of 1.12.0, every
 permission and every node of a small enterprise, the new decision must equal
@@ -6,8 +6,9 @@ what rbac.build_access answers today. The only difference allowed is the one
 docs/access-control-stage2.md names (see allowed_difference): on a record tied
 to no place, the old code let two roles add up.
 
-The unit part builds rbac.Access from a fake cursor; the integration part reads
-the same people from a real database (schema.sql) with the real queries.
+tests/legacy_rbac_1_12.py is the frozen rbac.py of 1.12.0. The unit part builds
+both from a fake cursor; the integration part reads the same people from a real
+database (schema.sql) with the real queries.
 """
 
 import itertools
@@ -21,7 +22,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "fastapi"))
 
 import permission_registry as registry
 import rbac
-from access_model import GLOBAL, Hierarchy, Subject, decide, legacy_bindings
+from access_model import GLOBAL
+
+from tests import legacy_rbac_1_12 as legacy
 
 from tests.central import CentralTest
 
@@ -59,7 +62,15 @@ class FakeCursor:
         self.roles, self.grants, self.rows = roles, grants, []
 
     def execute(self, sql, params=None):
-        if "FROM user_roles ur JOIN roles r" in sql:
+        self.one = None
+        if "information_schema.columns" in sql:
+            self.one, self.rows = (1,), []
+        elif "FROM admin_access_grants g" in sql:  # the bindings of 1.13.0: plain allows of the person
+            self.rows = [(f"b{n}", scope, target, "allow", None, None, {}, None, None)
+                         for n, (scope, target) in enumerate(self.grants)]
+        elif "FROM network_subnets" in sql or "network_subnet_id" in sql or "FROM maintenance_tasks" in sql:
+            self.rows = []
+        elif "FROM user_roles ur JOIN roles r" in sql:
             codes = list(self.roles)
             if params["super"] and "super_admin" not in codes:
                 codes.append("super_admin")
@@ -83,6 +94,9 @@ class FakeCursor:
 
     def fetchall(self):
         return self.rows
+
+    def fetchone(self):
+        return self.one
 
 
 def old_answer(access: rbac.Access, permission: str, node) -> bool:
@@ -112,19 +126,32 @@ def compare(test, cursor_for, people):
     differences = []
     for label, roles, grants in people:
         is_super = "super_admin" in roles
-        cursor = cursor_for(roles, grants)
-        access = rbac.build_access(cursor, 7, "person", is_super)
-        hierarchy = Hierarchy.from_tree(rbac.load_tree(cursor))
-        subject = Subject(7, is_super, list(access.roles), legacy_bindings(grants))
+        old_access = legacy.build_access(cursor_for(roles, grants), 7, "person", is_super)
+        new_access = rbac.build_access(cursor_for(roles, grants), 7, "person", is_super)
         for permission in PERMISSIONS:
             for node in NODES:
-                old = old_answer(access, permission, node)
-                new = decide(subject, permission, node, hierarchy).allowed
+                old = old_answer(old_access, permission, node)
+                new = old_answer(new_access, permission, node)
                 checked += 1
                 if old != new and not (old and not new and allowed_difference(roles, permission, node)):
                     differences.append((label, permission, node, old, new))
+        for kind, ids in (("dc", DATA_CENTERS), ("zone", ZONES), ("group", GROUPS), ("server", SERVERS)):
+            for ident in ids:
+                for test_name in ("ok", "visible"):
+                    method = f"{kind}_{test_name}"
+                    if not hasattr(old_access, method):
+                        continue
+                    if getattr(old_access, method)(ident) != getattr(new_access, method)(ident) and \
+                            not two_domains(roles):
+                        differences.append((label, method, ident))
     test.assertEqual(differences[:20], [], f"{len(differences)} differences")
     return checked
+
+
+def two_domains(roles) -> bool:
+    """An IT and an OT role and no role of every domain: lists stay the same, only "full" differs."""
+    domains = {registry.SYSTEM_ROLES[code].domain for code in roles}
+    return "all" not in domains and {"it", "ot"} <= domains
 
 
 def everybody():
@@ -144,36 +171,34 @@ class RegressionMatrixTest(unittest.TestCase):
         """An IT and an OT administrator with global access: the old code allowed a
         record tied to no place, decide does not (roles never add up)."""
         roles, grants = ("infrastructure_admin", "ot_admin"), [("global", None)]
-        cursor = FakeCursor(roles, grants)
-        access = rbac.build_access(cursor, 7, "person", False)
-        subject = Subject(7, False, list(access.roles), legacy_bindings(grants))
-        hierarchy = Hierarchy.from_tree(rbac.load_tree(cursor))
-        self.assertTrue(old_answer(access, "infrastructure.update", GLOBAL))
-        self.assertFalse(decide(subject, "infrastructure.update", GLOBAL, hierarchy))
+        self.assertTrue(old_answer(legacy.build_access(FakeCursor(roles, grants), 7, "p", False),
+                                   "infrastructure.update", GLOBAL))
+        self.assertFalse(old_answer(rbac.build_access(FakeCursor(roles, grants), 7, "p", False),
+                                    "infrastructure.update", GLOBAL))
 
     def test_the_difference_needs_two_roles(self):
         """One role alone, of any domain, gets exactly the answers of 1.12.0 everywhere."""
         for code in ROLES:
             for grants in GRANT_SETS.values():
-                cursor = FakeCursor((code,), grants)
-                access = rbac.build_access(cursor, 7, "person", code == "super_admin")
-                subject = Subject(7, code == "super_admin", list(access.roles), legacy_bindings(grants))
-                hierarchy = Hierarchy.from_tree(rbac.load_tree(cursor))
+                old_access = legacy.build_access(FakeCursor((code,), grants), 7, "p", code == "super_admin")
+                new_access = rbac.build_access(FakeCursor((code,), grants), 7, "p", code == "super_admin")
+                self.assertEqual(old_access.full, new_access.full, (code, grants))
+                self.assertEqual(old_access.global_scope, new_access.global_scope, (code, grants))
+                if not old_access.full:
+                    self.assertEqual(old_access.acc_server, new_access.acc_server, (code, grants))
                 for permission in PERMISSIONS:
                     for node in NODES:
-                        self.assertEqual(old_answer(access, permission, node),
-                                         decide(subject, permission, node, hierarchy).allowed,
+                        self.assertEqual(old_answer(old_access, permission, node),
+                                         old_answer(new_access, permission, node),
                                          (code, grants, permission, node))
 
     def test_viewer_does_not_lend_its_domain(self):
         roles, grants = ("infrastructure_admin", "viewer"), [("global", None)]
-        cursor = FakeCursor(roles, grants)
-        access = rbac.build_access(cursor, 7, "person", False)
-        subject = Subject(7, False, list(access.roles), legacy_bindings(grants))
-        hierarchy = Hierarchy.from_tree(rbac.load_tree(cursor))
-        self.assertTrue(old_answer(access, "maintenance.assign", GLOBAL))  # 1.12.0: the roles added up
-        self.assertFalse(decide(subject, "maintenance.assign", GLOBAL, hierarchy))
-        self.assertTrue(decide(subject, "maintenance.assign", ("server", 1000), hierarchy))  # its IT server
+        old_access = legacy.build_access(FakeCursor(roles, grants), 7, "p", False)
+        new_access = rbac.build_access(FakeCursor(roles, grants), 7, "p", False)
+        self.assertTrue(old_answer(old_access, "maintenance.assign", GLOBAL))  # 1.12.0: the roles added up
+        self.assertFalse(old_answer(new_access, "maintenance.assign", GLOBAL))
+        self.assertTrue(new_access.allows("maintenance.assign", "server", 1000))  # its IT server
 
 
 @pytest.mark.integration
@@ -241,15 +266,13 @@ class RegressionDatabaseTest(CentralTest):
                         conn.execute("INSERT INTO admin_access_grants (user_id, scope_type, target_id) VALUES (%s,%s,%s)",
                                      (user, kind, target))
                 with self.connect_app() as conn, conn.cursor() as cur:  # as the API: its role and rights
-                    access = rbac.build_access(cur, user, name, is_super)
-                    hierarchy = Hierarchy.from_tree(rbac.load_tree(cur))
-                    stored = [(kind, target) for kind, target in real_grants]
-                    subject = Subject(user, is_super, list(access.roles), legacy_bindings(stored))
+                    old_access = legacy.build_access(cur, user, name, is_super)
+                    new_access = rbac.build_access(cur, user, name, is_super)
                 for permission in PERMISSIONS:
                     for node in NODES:
                         real = node if node == GLOBAL else (node[0], self.real[node])
-                        old = old_answer(access, permission, real)
-                        new = decide(subject, permission, real, hierarchy).allowed
+                        old = old_answer(old_access, permission, real)
+                        new = old_answer(new_access, permission, real)
                         checked += 1
                         if old != new and not (old and not new and allowed_difference(roles, permission, node)):
                             differences.append((roles, grants_label, permission, back.get(real[1], real), old, new))

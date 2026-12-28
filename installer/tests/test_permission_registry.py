@@ -25,6 +25,7 @@ from tests.central import CentralTest  # noqa: E402
 pytestmark = pytest.mark.security
 
 MIGRATION = INSTALLER / "fastapi/migration_1.10.0_roles.sql"
+MIGRATION_1_13 = INSTALLER / "fastapi/migration_1.13.0_access_control.sql"
 SCHEMA = INSTALLER / "modules/postgresql/schema.sql"
 
 
@@ -36,6 +37,20 @@ def permissions_in(sql: str) -> dict[str, tuple[str, str, bool]]:
         m.group(1): (m.group(2), m.group(3), m.group(4) == "TRUE")
         for m in re.finditer(r"\('([a-z_.]+)', '(?:[^']|'')*', '([a-z_]+)', '([a-z_]+)', (TRUE|FALSE),", block)
     }
+
+
+def permissions_in_1_13(sql: str) -> dict[str, tuple]:
+    """The registry rows of migration 1.13.0."""
+    start = sql.index("INSERT INTO permissions (code, name, resource, action, scoped, category, risk_level")
+    block = sql[start:sql.index("ON CONFLICT (code) DO UPDATE", start)]
+    found = {}
+    pattern = (r"\('([a-z_.]+)', '(?:[^']|'')*', '([a-z_]+)', '([a-z_]+)', (TRUE|FALSE), '[a-z_]+', '([a-z]+)', "
+               r"(TRUE|FALSE), (TRUE|FALSE), ARRAY\[([^\]]*)\], '([0-9.]+)'\)")
+    for m in re.finditer(pattern, block):
+        levels = tuple(item.strip().strip("'") for item in m.group(8).split(","))
+        found[m.group(1)] = (m.group(2), m.group(3), m.group(4) == "TRUE", m.group(5), m.group(6) == "TRUE",
+                             m.group(7) == "TRUE", levels, m.group(9))
+    return found
 
 
 def matrix_in(sql: str) -> dict[str, set[str]]:
@@ -76,9 +91,9 @@ class RegistryTest(unittest.TestCase):
         """The regression matrix: no permission of the eight roles was added or lost."""
         matrix = matrix_in(MIGRATION.read_text(encoding="utf-8"))
         matrix["super_admin"] = set(permissions_in(MIGRATION.read_text(encoding="utf-8")))  # CROSS JOIN
-        self.assertEqual(set(registry.SYSTEM_ROLES), set(matrix))
+        self.assertEqual(set(registry.SYSTEM_ROLES_1_10), set(matrix))
         self.assertEqual(len(registry.SYSTEM_ROLES), 8)
-        for code, role in registry.SYSTEM_ROLES.items():
+        for code, role in registry.SYSTEM_ROLES_1_10.items():
             with self.subTest(code):
                 self.assertEqual(set(role.permissions), matrix[code])
         self.assertEqual(matrix_in(SCHEMA.read_text(encoding="utf-8")),
@@ -107,15 +122,34 @@ class RegistryTest(unittest.TestCase):
                     self.assertEqual(role.permissions & dangerous, frozenset())
 
     def test_system_roles_have_only_permissions_of_the_database(self):
-        current = {p.code for p in registry.available("1.12.0")}
-        for role in registry.SYSTEM_ROLES.values():
-            self.assertTrue(role.permissions <= current, role.code)
-        self.assertEqual(registry.SYSTEM_ROLES["super_admin"].permissions, current)
+        for version, roles in (("1.12.0", registry.SYSTEM_ROLES_1_10), ("1.13.0", registry.SYSTEM_ROLES)):
+            current = {p.code for p in registry.available(version)}
+            for role in roles.values():
+                self.assertTrue(role.permissions <= current, role.code)
+            self.assertEqual(roles["super_admin"].permissions, current)
+
+    def test_migration_1_13_0_adds_what_the_registry_says(self):
+        sql = MIGRATION_1_13.read_text(encoding="utf-8")
+        written = permissions_in_1_13(sql)
+        self.assertEqual(written, {p.code: (p.resource, p.action, p.scoped, p.risk, p.read_only, p.dangerous,
+                                            p.levels, p.introduced) for p in registry.PERMISSIONS})
+        start = sql.index("FROM (VALUES ")
+        pairs = re.findall(r"\('([a-z_]+)', '([a-z_.]+)'\)", sql[start:sql.index(") AS m(role, permission)", start)])
+        added: dict[str, set[str]] = {}
+        for role, permission in pairs:
+            added.setdefault(role, set()).add(permission)
+        self.assertEqual(added, {r: set(p) for r, p in registry.ADDED_1_13.items() if p})
+        for code, role in registry.SYSTEM_ROLES.items():
+            if code != "super_admin":
+                self.assertEqual(role.permissions, registry.SYSTEM_ROLES_1_10[code].permissions | added.get(code, set()))
+        self.assertIn(sql.split("-- Permission Registry", 1)[1], SCHEMA.read_text(encoding="utf-8"))
 
     def test_read_only_list_of_the_api_is_the_registry(self):
         import rbac
 
-        self.assertEqual(rbac.READ_ONLY_PERMISSIONS, registry.read_only_codes("1.12.0"))
+        self.assertEqual(rbac.READ_ONLY_PERMISSIONS, registry.read_only_codes())
+        self.assertEqual(registry.read_only_codes() - registry.read_only_codes("1.12.0"),
+                         {"access.bindings.view", "ssh.sessions.view", "databases.view"})
         self.assertEqual(rbac.LEGACY, registry.LEGACY)
         self.assertTrue(registry.is_read_only(registry.SYSTEM_ROLES["viewer"].permissions))
         self.assertTrue(registry.is_read_only(registry.SYSTEM_ROLES["auditor"].permissions))
@@ -157,26 +191,28 @@ class CustomRoleTest(unittest.TestCase):
             ("night_op", ("agents.view",), "all", 400): "invalid_period",
             ("night_op", (), "all", None): "empty_role",
             ("night_op", ("agents.fly",), "all", None): "unknown_permission",
-            ("night_op", ("ssh.connect",), "all", None): "unknown_permission",  # not before 1.13.0
         }
         for (code, permissions, domain, days), reason in cases.items():
             with self.subTest(code=code, reason=reason):
                 with self.assertRaises(registry.RoleDefinitionError) as caught:
                     registry.validate_custom_role(code, permissions, domain, days)
                 self.assertEqual(caught.exception.code, reason)
-        self.assertEqual(registry.validate_custom_role("ssh_users", ["ssh.connect"], schema_version="1.13.0"),
-                         {"ssh.connect"})
+        self.assertEqual(registry.validate_custom_role("ssh_users", ["ssh.connect"]), {"ssh.connect"})
+        with self.assertRaises(registry.RoleDefinitionError):  # a database of 1.12.0 does not have it yet
+            registry.validate_custom_role("ssh_users", ["ssh.connect"], schema_version="1.12.0")
 
 
 @pytest.mark.integration
 class RegistryDatabaseTest(CentralTest):
-    """A new installation (schema.sql) has exactly the registry and the matrix."""
+    """A new installation (schema.sql, 1.13.0) has exactly the registry and the matrix."""
 
     def test_database_is_the_registry(self):
         with self.connect() as conn:
-            rows = conn.execute("SELECT code, resource, action, scoped FROM permissions").fetchall()
-            self.assertEqual({r[0]: (r[1], r[2], r[3]) for r in rows},
-                             {p.code: (p.resource, p.action, p.scoped) for p in registry.available("1.12.0")})
+            rows = conn.execute("""SELECT code, resource, action, scoped, risk_level, is_read_only, is_dangerous,
+                                          scope_levels, introduced_in FROM permissions""").fetchall()
+            self.assertEqual({r[0]: (r[1], r[2], r[3], r[4], r[5], r[6], tuple(r[7]), r[8]) for r in rows},
+                             {p.code: (p.resource, p.action, p.scoped, p.risk, p.read_only, p.dangerous, p.levels,
+                                       p.introduced) for p in registry.PERMISSIONS})
             rows = conn.execute(
                 """SELECT r.code, r.infrastructure_domain, r.workspace_rank, r.max_days,
                           ARRAY(SELECT p.code FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id

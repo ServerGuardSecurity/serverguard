@@ -23,7 +23,8 @@ the migrations, rbac.READ_ONLY_PERMISSIONS and roles_api.SECTIONS equal
 (installer/tests/test_permission_registry.py).
 
 SYSTEM_ROLES is the permission matrix of the eight system roles as the
-migrations write it: it is the regression matrix of access control.
+migrations write it (SYSTEM_ROLES_1_10 as of 1.10.0, plus ADDED_1_13): it is the
+regression matrix of access control.
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ ALL_LEVELS = SERVER_LEVELS + DATABASE_LEVELS
 PLATFORM = ("global",)
 
 RISKS = ("low", "medium", "high", "critical")
-CURRENT_SCHEMA = "1.12.0"
+CURRENT_SCHEMA = "1.13.0"
 
 
 def _version(value: str) -> tuple[int, ...]:
@@ -203,11 +204,11 @@ _INFRASTRUCTURE = (
     "maintenance.assign", "maintenance.comment",
 )
 
-SYSTEM_ROLES: dict[str, SystemRole] = {
+SYSTEM_ROLES_1_10: dict[str, SystemRole] = {
     role.code: role
     for role in (
         _role("super_admin", "Super Administrator", "all", 10, None,
-              (p.code for p in PERMISSIONS if _version(p.introduced) <= _version(CURRENT_SCHEMA))),
+              (p.code for p in PERMISSIONS if p.introduced == "1.10.0")),
         _role("security_admin", "Security Administrator", "all", 20, None, (
             "infrastructure.view", "agents.view", "security.events.view", "security.ports.view",
             "security.incidents.view", "security.incidents.create", "security.incidents.update",
@@ -232,6 +233,33 @@ SYSTEM_ROLES: dict[str, SystemRole] = {
         _role("viewer", "Viewer", "all", 80, None, (
             "infrastructure.view", "agents.view", "security.events.view", "reports.infrastructure.view")),
     )
+}
+
+# What migration 1.13.0 adds to the system roles: only permissions that are not
+# dangerous (decision В4). The Super Administrator gets every new permission.
+ADDED_1_13: dict[str, tuple[str, ...]] = {
+    "security_admin": ("ssh.sessions.view", "databases.view", "access.bindings.view", "access.requests.create"),
+    "infrastructure_admin": ("ssh.sessions.view", "databases.view", "access.requests.create", "agents.restart"),
+    "ot_admin": ("ssh.sessions.view", "databases.view", "access.requests.create", "agents.restart"),
+    "operator": ("ssh.sessions.view", "databases.view", "access.requests.create", "agents.restart"),
+    "maintenance_support": ("databases.view", "access.requests.create"),
+    # The Auditor and the Viewer stay read-only: they get only what changes nothing.
+    "auditor": ("ssh.sessions.view", "databases.view", "access.bindings.view"),
+    "viewer": (),
+}
+
+SYSTEM_ROLES: dict[str, SystemRole] = {
+    code: SystemRole(
+        role.code,
+        role.name,
+        role.domain,
+        role.rank,
+        role.max_days,
+        frozenset(p.code for p in PERMISSIONS)
+        if code == "super_admin"
+        else role.permissions | frozenset(ADDED_1_13[code]),
+    )
+    for code, role in SYSTEM_ROLES_1_10.items()
 }
 
 # ---------------------------------------------------------------------------

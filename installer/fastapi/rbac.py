@@ -8,15 +8,18 @@ An action is permitted only if all of these hold, checked on every request:
    (roles.max_days: a role with a time limit counts only with an end);
 3. that role has the permission (table role_permissions, written by migrations
    only: the API cannot change it);
-4. the object is inside the access grants (admin_access_grants): a grant on a
-   node covers everything below it, data_center -> network_zone ->
-   server_group -> server; Super Administrators and "global" grants cover all;
+4. the object is inside the scope of that same assignment (admin_access_grants,
+   bindings since 1.13.0): an allow on a node covers everything below it,
+   data_center -> network_zone -> subnet -> server_group -> server; an explicit
+   deny on the node or above it is stronger than any allow; a binding counts
+   only in its period and under its conditions;
 5. the object is in the domain of that role (roles.infrastructure_domain): the
    OT Administrator acts in OT networks only, the Infrastructure Administrator
    in every other network. Data centers belong to no domain.
 
-Several roles never add up to more than each of them allows on its own: a
-permission counts on an object only through a role whose domain contains it.
+The decision itself is access_model.decide (docs/access-control-plan.md, §3.3);
+this module loads its inputs from the database. Several roles never add up to
+more than each of them allows on its own.
 
 Nothing a client sends about its roles or permissions is used: only the user
 id of the session token, and the rest is read from the database.
@@ -31,6 +34,9 @@ from typing import Any
 
 import psycopg
 
+import access_model as model
+import permission_registry as registry
+
 logger = logging.getLogger("serverguard.rbac")
 
 # Fields that tell how to sign in to a server: hidden without
@@ -38,12 +44,7 @@ logger = logging.getLogger("serverguard.rbac")
 MANAGEMENT_FIELDS = ("management_url", "management_username", "management_port")
 
 # The four coarse permissions of 1.9.0, for callers that still use them.
-LEGACY = {
-    "view": "infrastructure.view",
-    "operate": "agents.enroll",
-    "manage": "infrastructure.update",
-    "security": "security.ports.view",
-}
+LEGACY = registry.LEGACY
 
 # The role whose work page an administrator opens first, if not in the database.
 DEFAULT_RANK = 100
@@ -98,12 +99,31 @@ def zone_domain(zone_type: str | None) -> str:
 
 @dataclass
 class Tree:
-    """The (id-only) infrastructure: enough to resolve grants and domains."""
+    """The (id-only) infrastructure: enough to resolve bindings and domains."""
 
     dcs: set[int] = field(default_factory=set)
     zones: dict[int, tuple[int, str]] = field(default_factory=dict)  # zone -> (data center, domain)
     groups: dict[int, int] = field(default_factory=dict)  # group -> zone
     servers: dict[int, tuple[int | None, int, int]] = field(default_factory=dict)  # server -> (group, zone, dc)
+    # Since 1.13.0: subnets of the zones, and the subnet of groups and servers.
+    subnets: dict[int, int] = field(default_factory=dict)  # subnet -> zone
+    group_subnets: dict[int, int] = field(default_factory=dict)
+    server_subnets: dict[int, int] = field(default_factory=dict)
+    organization: int | None = None
+
+
+_schema: dict[str, bool] = {}  # once a database has 1.13.0, it keeps it
+
+
+def has_bindings(cur) -> bool:
+    """The database has the bindings of 1.13.0 (until then grants are plain allows)."""
+    if not _schema.get("1.13.0"):
+        cur.execute(
+            """SELECT 1 FROM information_schema.columns
+               WHERE table_schema = 'public' AND table_name = 'admin_access_grants' AND column_name = 'effect'"""
+        )
+        _schema["1.13.0"] = cur.fetchone() is not None
+    return _schema["1.13.0"]
 
 
 def load_tree(cur) -> Tree:
@@ -116,18 +136,29 @@ def load_tree(cur) -> Tree:
     tree.groups = {row[0]: row[1] for row in cur.fetchall()}
     cur.execute("SELECT id, server_group_id, network_zone_id, data_center_id FROM servers WHERE deleted_at IS NULL")
     tree.servers = {row[0]: (row[1], row[2], row[3]) for row in cur.fetchall()}
+    if has_bindings(cur):
+        cur.execute("SELECT id, network_zone_id FROM network_subnets")
+        tree.subnets = {row[0]: row[1] for row in cur.fetchall()}
+        cur.execute("SELECT id, network_subnet_id FROM server_groups WHERE deleted_at IS NULL AND network_subnet_id IS NOT NULL")
+        tree.group_subnets = {row[0]: row[1] for row in cur.fetchall()}
+        cur.execute("SELECT id, network_subnet_id FROM servers WHERE deleted_at IS NULL AND network_subnet_id IS NOT NULL")
+        tree.server_subnets = {row[0]: row[1] for row in cur.fetchall()}
     return tree
+
+
+def hierarchy_of(tree: Tree) -> model.Hierarchy:
+    return model.Hierarchy.from_tree(tree)
 
 
 class Access:
     """What one administrator may do, and where, for the duration of a request.
 
-    *_ok(id)       - the node is inside the access and the domain of a role
-                     that may see it: the node may be read in detail.
-    *_visible(id)  - the node is shown in lists: access, or the node contains
-                     something accessible (the tree is drawn down to it).
-    allows(p, kind, id) - permission p on that node, through a role whose
-                     domain contains it. Use this for every change.
+    *_ok(id)       - the node may be read in detail: infrastructure.view there.
+    *_visible(id)  - the node is shown in lists: readable, or it contains
+                     something readable (the tree is drawn down to it).
+    allows(p, kind, id) - permission p on that node (access_model.decide).
+                     Use this for every change.
+    decide(p, kind, id) - the same with the reason (Decision).
     """
 
     def __init__(
@@ -147,6 +178,8 @@ class Access:
         roles: list[RoleGrant] | None = None,
         tree: Tree | None = None,
         global_scope: bool | None = None,
+        bindings: list[model.Binding] | None = None,
+        context: model.Context | None = None,
     ):
         expanded = {LEGACY.get(code, code) for code in permissions}
         self.user_id = user_id
@@ -157,6 +190,16 @@ class Access:
         self.global_scope = full if global_scope is None else global_scope
         self.is_super = is_super
         self.tree = tree or Tree()
+        self.hierarchy = hierarchy_of(self.tree)
+        self.context = context or model.Context()
+        # Without bindings (callers that build an Access themselves): what "full" says.
+        if bindings is None:
+            bindings = [model.Binding(model.GLOBAL)] if full else []
+            for kind, ids in (("data_center", acc_dc), ("network_zone", acc_zone), ("server_group", acc_group),
+                              ("server", acc_server)):
+                bindings += [model.Binding((kind, ident)) for ident in ids or ()]
+        self.bindings = bindings
+        self.subject = model.Subject(user_id, is_super, list(self.roles), bindings)
         self.acc_dc = acc_dc or set()
         self.acc_zone = acc_zone or set()
         self.acc_group = acc_group or set()
@@ -168,8 +211,15 @@ class Access:
     # -- permissions ------------------------------------------------------
 
     def can(self, permission: str) -> bool:
-        """The permission somewhere: through any valid role."""
-        return LEGACY.get(permission, permission) in self.permissions
+        """The permission somewhere: through any valid role. A permission of the
+        platform (not scoped) also must not be denied on global."""
+        permission = LEGACY.get(permission, permission)
+        if permission not in self.permissions:
+            return False
+        known = registry.get(permission)
+        if known is not None and not known.scoped and not self.is_super:
+            return self.decide(permission, "global", None).allowed
+        return True
 
     def role_codes(self) -> list[str]:
         return [role.code for role in sorted(self.roles, key=lambda role: role.rank)]
@@ -186,6 +236,8 @@ class Access:
             node_id, kind = tree.servers[node_id][1], "network_zone"
         if kind == "server_group" and node_id in tree.groups:
             node_id, kind = tree.groups[node_id], "network_zone"
+        if kind == "subnet" and node_id in tree.subnets:
+            node_id, kind = tree.subnets[node_id], "network_zone"
         if kind == "network_zone" and node_id in tree.zones:
             return tree.zones[node_id][1]
         return None
@@ -200,24 +252,24 @@ class Access:
             "server": self.acc_server,
         }.get(kind, set()).__contains__(node_id)
 
+    def decide(self, permission: str, kind: str, node_id: Any) -> model.Decision:
+        node = model.GLOBAL if kind == "global" else (kind, node_id)
+        return model.decide(self.subject, LEGACY.get(permission, permission), node, self.hierarchy, self.context)
+
     def allows(self, permission: str, kind: str, node_id: int | None) -> bool:
-        """The permission on this node: in the access, through a role whose domain contains it."""
-        permission = LEGACY.get(permission, permission)
-        if not self.in_scope(kind, node_id):
-            return False
-        domain = self.domain_of(kind, node_id)
-        return any(permission in role.permissions and role.fits(domain) for role in self.roles)
+        """The permission on this node, through one role whose scope and domain contain it."""
+        return self.decide(permission, kind, node_id).allowed
 
     def allows_anchor(self, permission: str, server: int | None, zone: int | None, dc: int | None) -> bool:
         """The permission on a record tied to a server, else a network, else a data
-        center; a record tied to nothing needs access to everything."""
+        center; a record tied to nothing needs a role of every domain with access to everything."""
         if server is not None:
             return self.allows(permission, "server", server)
         if zone is not None:
             return self.allows(permission, "network_zone", zone)
         if dc is not None:
             return self.allows(permission, "data_center", dc)
-        return self.global_scope and self.full and self.can(permission)
+        return self.allows(permission, "global", None)
 
     def allows_domain(self, permission: str, zone_type: str) -> bool:
         """The permission for a new network of this type."""
@@ -226,9 +278,14 @@ class Access:
 
     def shown(self, server: dict[str, Any]) -> dict[str, Any]:
         """A server as this administrator may see it."""
-        zone = server.get("network_zone_id")
-        domain = self.domain_of("network_zone", zone) if zone is not None else None
-        if any("infrastructure.connection.view" in role.permissions and role.fits(domain) for role in self.roles):
+        if server.get("id") is not None and isinstance(server["id"], int):
+            visible = self.allows("infrastructure.connection.view", "server", server["id"])
+        else:
+            zone = server.get("network_zone_id")
+            domain = self.domain_of("network_zone", zone) if zone is not None else None
+            visible = any("infrastructure.connection.view" in role.permissions and role.fits(domain)
+                          for role in self.roles)
+        if visible:
             return server
         return server | {name: None for name in MANAGEMENT_FIELDS if name in server}
 
@@ -264,6 +321,8 @@ class Access:
             "networks": len(self.acc_zone) if not self.full else None,
             "servers": len(self.acc_server) if not self.full else None,
             "domains": sorted({role.domain for role in self.roles}),
+            "denied": sum(1 for b in self.bindings if b.effect == "deny"),
+            "temporary": sum(1 for b in self.bindings if b.expires_at is not None),
         }
 
 
@@ -285,48 +344,73 @@ def load_roles(cur, user_id: int, is_super_admin: bool) -> list[RoleGrant]:
     return roles
 
 
-def build_access(cur, user_id: int, username: str, is_super_admin: bool) -> Access:
+BINDINGS_QUERY = """
+SELECT g.public_id::text, g.scope_type, g.target_id, g.effect, g.permissions, ur.public_id::text, g.conditions,
+       g.starts_at, g.expires_at
+FROM admin_access_grants g LEFT JOIN user_roles ur ON ur.id = g.user_role_id
+WHERE g.user_id = %s AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > NOW())
+"""
+
+
+def load_bindings(cur, user_id: int) -> list[model.Binding]:
+    if not has_bindings(cur):
+        cur.execute("SELECT scope_type, target_id FROM admin_access_grants WHERE user_id=%s", (user_id,))
+        return model.legacy_bindings(cur.fetchall())
+    cur.execute(BINDINGS_QUERY, (user_id,))
+    bindings = []
+    for ident, scope, target, effect, permissions, assignment, conditions, starts_at, expires_at in cur.fetchall():
+        bindings.append(model.Binding(
+            model.GLOBAL if scope == "global" else (scope, target), effect,
+            frozenset(registry.canonical(p) for p in permissions) if permissions else None,
+            assignment, conditions or {}, starts_at, expires_at, None, ident,
+        ))
+    return bindings
+
+
+def request_context(cur, user_id: int, bindings: list[model.Binding], confirmed: bool = False) -> model.Context:
+    """What the conditions of the bindings are checked against."""
+    import audit_trail
+
+    servers: frozenset[int] = frozenset()
+    if any("maintenance_task" in b.conditions for b in bindings):
+        cur.execute(
+            "SELECT DISTINCT server_id FROM maintenance_tasks WHERE assignee_id=%s AND status='in_progress' AND server_id IS NOT NULL",
+            (user_id,),
+        )
+        servers = frozenset(row[0] for row in cur.fetchall())
+    return model.Context(client_ip=audit_trail.current().get("ip"), confirmed=bool(confirmed),
+                         active_task_servers=servers)
+
+
+def build_access(cur, user_id: int, username: str, is_super_admin: bool, confirmed: bool = False) -> Access:
     roles = load_roles(cur, user_id, is_super_admin)
-    cur.execute("SELECT scope_type, target_id FROM admin_access_grants WHERE user_id=%s", (user_id,))
-    grants = cur.fetchall()
-    global_scope = bool(is_super_admin) or any(scope == "global" for scope, _ in grants)
+    bindings = load_bindings(cur, user_id)
+    tree = load_tree(cur)
+    context = request_context(cur, user_id, bindings, confirmed)
+    access = Access(user_id, username, set(), full=False, is_super=bool(is_super_admin), roles=roles, tree=tree,
+                    bindings=bindings, context=context)
+    hierarchy = access.hierarchy
 
-    seeing = [role for role in roles if "infrastructure.view" in role.permissions]
-    unrestricted = any(role.domain == "all" for role in seeing) or {"it", "ot"} <= {role.domain for role in seeing}
-    # The domains of the roles are checked on every node, so the tree is
-    # needed as soon as one role is limited to a domain.
-    limited = any(role.domain != "all" for role in roles)
-    tree = load_tree(cur) if limited or not (global_scope and unrestricted) else Tree()
-    if global_scope and unrestricted:
-        return Access(user_id, username, set(), full=True, is_super=bool(is_super_admin), roles=roles,
-                      global_scope=True, tree=tree)
+    def readable(kind: str, node_id: int) -> bool:
+        return model.decide(access.subject, "infrastructure.view", (kind, node_id), hierarchy, context).allowed
 
-    if global_scope:
-        g_dc, g_zone, g_group, g_server = set(tree.dcs), set(), set(), set()
-    else:
-        g_dc = {t for scope, t in grants if scope == "data_center"}
-        g_zone = {t for scope, t in grants if scope == "network_zone"}
-        g_group = {t for scope, t in grants if scope == "server_group"}
-        g_server = {t for scope, t in grants if scope == "server"}
+    active_allows_global = any(
+        b.effect == "allow" and b.node == model.GLOBAL and model.in_period(b, context.now) for b in bindings
+    )
+    access.global_scope = bool(is_super_admin) or active_allows_global
+    denies = any(b.effect == "deny" for b in bindings)
+    if bool(is_super_admin) or (readable("global", None) and not denies):
+        access.full = True
+        return access
 
-    domains = {role.domain for role in seeing}
-    def seen_domain(zone: int | None) -> bool:
-        return zone in tree.zones and ("all" in domains or tree.zones[zone][1] in domains)
+    access.acc_dc = {d for d in tree.dcs if readable("data_center", d)}
+    access.acc_zone = {z for z in tree.zones if readable("network_zone", z)}
+    access.acc_group = {g for g in tree.groups if readable("server_group", g)}
+    access.acc_server = {s for s in tree.servers if readable("server", s)}
 
-    acc_dc = g_dc & tree.dcs
-    acc_zone = {z for z, (dc, _) in tree.zones.items() if (z in g_zone or dc in g_dc) and seen_domain(z)}
-    acc_group = {g for g, z in tree.groups.items() if (g in g_group or z in acc_zone) and seen_domain(z)}
-    acc_server = {
-        sid
-        for sid, (gid, zid, dcid) in tree.servers.items()
-        if seen_domain(zid)
-        and (sid in g_server or gid in acc_group or zid in acc_zone or dcid in g_dc
-             or tree.zones.get(zid, (None, ""))[0] in g_dc)
-    }
-
-    # Every ancestor of an accessible node is shown as well.
-    vis_dc, vis_zone, vis_group = set(acc_dc), set(acc_zone), set(acc_group)
-    for sid in acc_server:
+    # Every ancestor of a readable node is shown as well.
+    vis_dc, vis_zone, vis_group = set(access.acc_dc), set(access.acc_zone), set(access.acc_group)
+    for sid in access.acc_server:
         gid, zid, dcid = tree.servers[sid]
         if gid in tree.groups:
             vis_group.add(gid)
@@ -340,12 +424,8 @@ def build_access(cur, user_id: int, username: str, is_super_admin: bool) -> Acce
     for zid in list(vis_zone):
         if tree.zones[zid][0] in tree.dcs:
             vis_dc.add(tree.zones[zid][0])
-
-    return Access(
-        user_id, username, set(), full=False, is_super=bool(is_super_admin), roles=roles, tree=tree,
-        global_scope=global_scope, acc_dc=acc_dc, acc_zone=acc_zone, acc_group=acc_group, acc_server=acc_server,
-        vis_dc=vis_dc, vis_zone=vis_zone, vis_group=vis_group,
-    )
+    access.vis_dc, access.vis_zone, access.vis_group = vis_dc, vis_zone, vis_group
+    return access
 
 
 # -- refusals -------------------------------------------------------------
@@ -392,12 +472,7 @@ def is_read_only(access: Access) -> bool:
 
 # Permissions that change nothing: whoever has only these is refused every
 # changing request (request_guard.py), whatever the route says.
-READ_ONLY_PERMISSIONS = frozenset({
-    "infrastructure.view", "agents.view", "security.events.view", "security.ports.view",
-    "security.incidents.view", "security.policies.view", "security.reports.view", "reports.infrastructure.view",
-    "audit.view", "audit.export", "audit.history.view", "users.view", "maintenance.view",
-    "system.status.view", "infrastructure.connection.view",
-})
+READ_ONLY_PERMISSIONS = registry.read_only_codes()
 
 
 # -- the check every route makes ------------------------------------------
@@ -443,7 +518,7 @@ def authorizer(get_database_connection, verify_token):
                 user = load_user(cur, user_id)
                 if user is None:
                     return None, deny(401, "account_inactive")
-                access = build_access(cur, *user)
+                access = build_access(cur, *user, confirmed=bool(payload.get("confirmed")))
                 if not access.can(permission):
                     return None, deny(403, refusal_code(cur, user_id, access))
         except (psycopg.errors.UndefinedFunction, psycopg.errors.UndefinedColumn):
