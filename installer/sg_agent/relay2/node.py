@@ -129,6 +129,7 @@ class RelayNode:
         documents = getattr(self.central, "relay2", None)
         if documents:
             self.config.accept(documents)
+            self.config.accept_downstream(documents.get("downstream") or [])
         if not self.config.enabled:
             self.stop()
             return
@@ -336,9 +337,12 @@ class RelayNode:
         now = self.clock()
         try:
             _, client = self.contexts()
-            with socket.create_connection(
-                (peer["address"], int(peer["port"])), timeout=protocol.HANDSHAKE_SECONDS
-            ) as raw, client.wrap_socket(raw) as connection:
+            with (
+                socket.create_connection(
+                    (peer["address"], int(peer["port"])), timeout=protocol.HANDSHAKE_SECONDS
+                ) as raw,
+                client.wrap_socket(raw) as connection,
+            ):
                 self.check_peer(connection, expected=peer["agent"], direction="send")
                 connection.settimeout(protocol.IDLE_SECONDS)
                 distance, via = self.distance()
@@ -349,6 +353,7 @@ class RelayNode:
                     distance=distance,
                     via=via,
                     trust=self.config.trust.get("version"),
+                    configs=self.config.known_versions(),
                 )
                 hello = protocol.receive(connection, {"HELLO"})
                 self.learn(peer["agent"], hello)
@@ -376,6 +381,13 @@ class RelayNode:
         trust = message.get("trust_document")
         if isinstance(trust, dict):
             self.config.accept({"trust": trust})
+        documents = message.get("config_documents")
+        if isinstance(documents, list):  # each checked: signed by Central, for the agent it names
+            own = [d for d in documents[:60] if isinstance(d, dict) and d.get("agent") == self.me]
+            for document in own:
+                if self.config.accept({"config": document}):
+                    logger.info("Relay: configuration %s taken from neighbour %s", document.get("version"), agent)
+            self.config.accept_downstream(d for d in documents[:60] if d not in own)
 
     def read_receipts(self, connection) -> None:
         message = protocol.receive(connection, {"RECEIPTS"})
@@ -481,6 +493,10 @@ class RelayNode:
         theirs = hello.get("trust")
         if self.config.signed_trust() and (type(theirs) is not int or theirs < self.config.trust.get("version", 0)):
             reply["trust_document"] = self.config.signed_trust()
+        # A neighbour cut off from Central learns here what Central decided for it and for those behind it.
+        documents = self.config.documents_for(agent, hello.get("configs"))
+        if documents:
+            reply["config_documents"] = documents
         protocol.send(connection, "HELLO", **reply)
         message = protocol.receive(connection, {"EVENTS", "PING"})
         if message["type"] == "PING":

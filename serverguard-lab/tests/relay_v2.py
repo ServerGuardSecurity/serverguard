@@ -251,6 +251,25 @@ table inet sgrelay {{
         )
         return int(out.strip())
 
+    def agent_id(self, key: str) -> str:
+        return self.sql(
+            "SELECT a.public_id::text FROM server_agents a JOIN servers s ON s.id=a.server_id WHERE s.name=%s",
+            self.names[key],
+        )[0][0]
+
+    def peer_flag(self, key: str, peer: str, flag: str) -> bool:
+        """What the configuration this server last trusted says about a neighbour."""
+        out = self.run(
+            key,
+            "python3 -c \"import json;c=json.load(open('/etc/serverguard-agent/relay/config.json'))"
+            "['config'];print(json.dumps(c.get('peers',[])))\"",
+            check_code=False,
+        )
+        try:
+            return any(p.get("agent") == peer and p.get(flag) for p in json.loads(out or "[]"))
+        except ValueError:
+            return False
+
     def reaches(self, key: str, ip: str, port: int) -> bool:
         out = self.run(
             key,
@@ -503,14 +522,17 @@ def trials(lab: Lab) -> None:
     check("9. no missing numbers", not gaps, str(gaps))
 
     # 10. Loop: B <-> D, A down. C's event ends at D and goes on to A when A is back.
+    # New links decided in Central while B and D cannot reach it: they learn them from A (docs 3.10).
     lab.link("b", "d")
     lab.link("d", "a")
-    lab.firewall("b", internet=False, to=[*b_cut, central])
-    lab.firewall("d", internet=False, to=[(lab.ip["b"], RELAY_PORT), (lab.ip["a"], RELAY_PORT), central])
-    lab.fetch_configuration(["b", "d"])
-    lab.firewall("b", internet=False, to=b_cut)
-    lab.firewall("d", internet=False, to=[(lab.ip["b"], RELAY_PORT), (lab.ip["a"], RELAY_PORT)])
-    time.sleep(20)  # three failed heartbeats: the direct way counts as lost
+    d_agent = lab.agent_id("d")
+    learnt = wait(
+        "new links through neighbours",
+        lambda: lab.peer_flag("b", d_agent, "send") and lab.peer_flag("d", lab.agent_id("a"), "send"),
+        300,
+        10,
+    )
+    check("new links reach B and D through A, without Central", bool(learnt))
     lab.agent("a", "stop")
     user = lab.add_user("c")
     time.sleep(120)

@@ -65,6 +65,8 @@ MAX_ENVELOPES = 100
 FUTURE_TOLERANCE = 600  # seconds the clock of a source may be ahead
 # Inside the envelope, for Central and not for the journal.
 SERVICE_EVENTS = ("relay_status", "relay_cert_renew")
+# Configurations of nodes behind one node, carried along with its own (docs 3.10).
+MAX_DOWNSTREAM = 40
 
 
 def _sha256(value: str) -> str:
@@ -318,15 +320,11 @@ def register_relay_v2_routes(
             "settings": options,
         }
 
-    def signed_documents(cur, agent_id: int) -> dict[str, Any] | None:
-        config = node_config(cur, agent_id)  # most agents have no node: nothing else is done for them
+    def signed_config(cur, loaded, agent_id: int, now: float) -> tuple[dict, dict, int] | None:
+        """(signed relay_config, trust, organization) of one node; None: it has no node."""
+        config = node_config(cur, agent_id)
         if config is None:
             return None
-        loaded = keys()
-        if loaded is None:
-            return None
-        publish_keys(cur, loaded)
-        now = time.time()
         options, organization = config.pop("settings"), config.pop("organization")
         trust = trust_document(cur, loaded, organization, options, now)
         body = {
@@ -336,9 +334,50 @@ def register_relay_v2_routes(
             "valid_until": trust["valid_until"],
             "trust": trust,
         }
+        return rc.sign_document(loaded.signer_key, "relay_config", body), trust, organization
+
+    def downstream_of(cur, agent_id: int, depth: int) -> list[int]:
+        """Nodes whose way to Central may lead through this one: who hands events to it, and so on.
+
+        Their configurations travel with it, so that a node without Central learns
+        what changed for it from its neighbours (docs 3.10).
+        """
+        found: list[int] = []
+        level = [agent_id]
+        for _ in range(depth):
+            cur.execute(
+                """SELECT DISTINCT l.from_agent FROM agent_relay_links l
+                   JOIN agent_relay_nodes n ON n.agent_id=l.from_agent
+                   WHERE l.to_agent = ANY(%s) AND l.enabled AND l.approved AND n.enabled""",
+                (level,),
+            )
+            level = [row[0] for row in cur.fetchall() if row[0] != agent_id and row[0] not in found]
+            if not level:
+                break
+            found += level
+        return found[:MAX_DOWNSTREAM]
+
+    def signed_documents(cur, agent_id: int) -> dict[str, Any] | None:
+        if node_config(cur, agent_id) is None:  # most agents have no node: nothing else is done for them
+            return None
+        loaded = keys()
+        if loaded is None:
+            return None
+        publish_keys(cur, loaded)
+        now = time.time()
+        own = signed_config(cur, loaded, agent_id, now)
+        if own is None:
+            return None
+        config, trust, organization = own
+        downstream = []
+        for other in downstream_of(cur, agent_id, settings(cur)["max_hops"]):
+            signed = signed_config(cur, loaded, other, now)
+            if signed is not None and signed[2] == organization:
+                downstream.append(signed[0])
         return {
-            "config": rc.sign_document(loaded.signer_key, "relay_config", body),
+            "config": config,
             "trust": rc.sign_document(loaded.signer_key, "relay_trust", {**trust, "organization": organization}),
+            "downstream": downstream,
             "ca": rc.b64(rc.certificate_der(loaded.ca)),
         }
 

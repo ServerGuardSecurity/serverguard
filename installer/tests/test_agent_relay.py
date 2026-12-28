@@ -340,7 +340,37 @@ class AgentRelayTest(CentralTest):
         self.assertLessEqual(len(sent), 4, sent)
         self.assertEqual(self.journal(event_id), [])
 
-    # ------------------------------------------------------------- security
+    def test_isolated_nodes_learn_their_new_configuration_from_neighbours(self):
+        self.cut("b", "c", "d")
+        self.rounds(1)  # the configurations they had before they were cut off
+        before = {name: self.nodes[name].config.config["version"] for name in ("b", "c")}
+        d = self.nodes["d"].me
+        self.link("c", "d")  # decided in Central while b and c cannot reach it
+        self.link("b", "d")
+        self.rounds(3)
+        c, b = self.nodes["c"].config, self.nodes["b"].config
+        self.assertTrue((c.peer(d) or {}).get("send"), c.config.get("peers"))
+        self.assertTrue((b.peer(d) or {}).get("send"), b.config.get("peers"))
+        for name, config in (("b", b), ("c", c)):
+            self.assertGreater(config.config["version"], before[name])
+            self.assertTrue(config.fresh())  # valid_until moves on as well: b keeps taking transit
+        # Kept on disk: after a reboot the newest configuration is still there.
+        self.restart("c")
+        self.assertTrue((self.nodes["c"].config.peer(d) or {}).get("send"))
+
+    def test_configuration_from_a_neighbour_has_to_be_signed_by_central_for_this_node(self):
+        self.cut("b", "c", "d")
+        self.rounds(1)
+        b, c = self.nodes["b"], self.nodes["c"]
+        own = dict(c.config._signed["config"])
+        body = {k: v for k, v in own.items() if k != "sig"}
+        body.update(version=body["version"] + 1, peers=[])  # b would like to cut c off
+        forged = rc.sign_document(b.identity.key, "relay_config", body)
+        for_another = self.nodes["a"].config._signed["config"]
+        self.assertFalse(c.config.accept({"config": forged}))
+        self.assertFalse(c.config.accept({"config": for_another}))
+        self.assertEqual(c.config.accept_downstream([forged]), 0)
+        self.assertTrue(c.config.peers("send"))
 
     def test_unknown_agent_is_refused(self):
         other_key, other_ca = rc.new_ca("Somebody else")

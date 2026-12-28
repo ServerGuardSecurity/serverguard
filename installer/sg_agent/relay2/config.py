@@ -5,6 +5,12 @@ trusted version is kept on disk: it is needed exactly when Central cannot be
 reached. A document with a lower version or a wrong signature is ignored.
 After valid_until the node goes on sending its own events but stops taking
 those of others.
+
+A node without Central learns its configuration from its neighbours: each
+node keeps the signed configurations of the nodes behind it (Central sends
+them with its own) and hands a neighbour what is newer for it and for those
+behind it. Nobody on the way can change them: they are signed by Central and
+name the node they are for.
 """
 
 from __future__ import annotations
@@ -14,10 +20,14 @@ import json
 import os
 import threading
 import time
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
 from sg_agent.core import relay_crypto as rc
+
+MAX_KEPT = 200  # configurations of other nodes kept for passing on
+MAX_HANDED = 40  # handed to one neighbour in one HELLO
 
 
 class TrustedConfig:
@@ -28,9 +38,17 @@ class TrustedConfig:
         self.config: dict[str, Any] = {}
         self.trust: dict[str, Any] = {}
         self._signed: dict[str, Any] = {}
+        # agent -> configuration signed by Central, of the nodes behind this one
+        self.downstream: dict[str, dict] = {}
+        self.downstream_path = path.with_name("downstream.json")
         saved = self._read()
         if saved:
             self.accept(saved, store=False)
+        try:
+            kept = json.loads(self.downstream_path.read_text())
+        except (OSError, ValueError):
+            kept = []
+        self.accept_downstream(kept if isinstance(kept, list) else [], store=False)
 
     # -------------------------------------------------------------- loading
 
@@ -84,6 +102,67 @@ class TrustedConfig:
             if changed and store:
                 self._store()
         return changed
+
+    # ---------------------------------------- configurations of other nodes
+
+    def accept_downstream(self, documents: Iterable[Any], store: bool = True) -> int:
+        """Keep the newer signed configurations of other nodes; returns how many were taken."""
+        taken = 0
+        with self.lock:
+            for document in documents:
+                try:
+                    key = self._signer_key({"config": document})
+                    body = rc.verify_document(document, "relay_config", key)
+                except (rc.RelayCryptoError, KeyError, TypeError, ValueError):
+                    continue
+                agent = body.get("agent")
+                if not isinstance(agent, str) or agent == self.identity.agent:
+                    continue
+                if body.get("version", -1) > self.downstream.get(agent, {}).get("version", -1):
+                    self.downstream[agent] = document
+                    taken += 1
+            if len(self.downstream) > MAX_KEPT:
+                newest = sorted(self.downstream.items(), key=lambda item: item[1].get("version", 0))[-MAX_KEPT:]
+                self.downstream = dict(newest)
+            if taken and store:
+                temporary = self.downstream_path.with_name(self.downstream_path.name + ".tmp")
+                descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                with os.fdopen(descriptor, "w") as stream:
+                    json.dump(list(self.downstream.values()), stream)
+                os.replace(temporary, self.downstream_path)
+        return taken
+
+    def known_versions(self) -> dict[str, int]:
+        """What this node has, for the neighbour that might have newer."""
+        with self.lock:
+            known = {agent: int(doc.get("version", 0)) for agent, doc in self.downstream.items()}
+            known[self.identity.agent] = int(self.config.get("version", -1))
+        return known
+
+    def documents_for(self, neighbour: str, known: Any) -> list[dict]:
+        """Newer configurations for a neighbour and for the nodes behind it.
+
+        "Behind" is read from the signed configurations themselves: a node is behind
+        the neighbour if it may hand events to it, or to a node behind it.
+        """
+        known = known if isinstance(known, dict) else {}
+        with self.lock:
+            behind = {neighbour}
+            growing = True
+            while growing:
+                growing = False
+                for agent, doc in self.downstream.items():
+                    if agent not in behind and any(
+                        p.get("send") and p.get("agent") in behind for p in doc.get("peers", [])
+                    ):
+                        behind.add(agent)
+                        growing = True
+            handed = [
+                doc
+                for agent, doc in self.downstream.items()
+                if agent in behind and doc.get("version", 0) > _number(known.get(agent))
+            ]
+        return sorted(handed, key=lambda doc: doc["agent"] != neighbour)[:MAX_HANDED]
 
     # ------------------------------------------------------------- answers
 
@@ -158,3 +237,7 @@ class TrustedConfig:
         named = self.trust.get("signer_cert")
         signer = rc.load_certificate(rc.unb64(named)) if named else self.identity.signer
         return rc.check_issued(signer, self.identity.ca)
+
+
+def _number(value: Any) -> int:
+    return value if type(value) is int else -1
