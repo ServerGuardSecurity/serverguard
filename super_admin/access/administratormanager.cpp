@@ -183,9 +183,8 @@ QTreeWidgetItem* addNode(
     item->setData(0, PublicIdRole, publicId);
 
     item->setFlags(
-        item->flags()
-        | Qt::ItemIsUserCheckable
-        | Qt::ItemIsAutoTristate);
+        (item->flags() | Qt::ItemIsUserCheckable)
+        & ~Qt::ItemIsAutoTristate);
 
     item->setCheckState(0, Qt::Unchecked);
 
@@ -319,9 +318,9 @@ void collectGrants(
 
     const Qt::CheckState state = item->checkState(0);
 
-    if (state == Qt::Unchecked)
-        return;
-
+    // A checked node is access to it and to everything below it. The tree has no
+    // automatic tristate: checking all servers of a zone does not give the zone
+    // (and with it the servers added later), so unchecked nodes are searched too.
     if (state == Qt::Checked)
     {
         grants.append(QJsonObject{
@@ -351,7 +350,8 @@ bool pruneUnchecked(QTreeWidgetItem* item)
 
     for (int i = 0; i < item->childCount(); ++i)
     {
-        if (pruneUnchecked(item->child(i)) && isContainer)
+        // Without tristate the parents of a checked node stay unchecked: shown as its path.
+        if (pruneUnchecked(item->child(i)))
             keep = true;
     }
 

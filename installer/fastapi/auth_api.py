@@ -16,7 +16,7 @@ import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import quote
 
 import psycopg
@@ -27,7 +27,9 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, Field
 
+import access_model
 import audit_trail
+import permission_registry
 import lifecycle
 import request_guard
 import sessions
@@ -182,6 +184,22 @@ class AccessGrant(BaseModel):
     target_id: str | None = None
 
 
+class InvitationRole(BaseModel):
+    role_code: str = Field(min_length=1, max_length=128)
+    expires_at: AwareDatetime | None = None
+    reason: str | None = Field(default=None, max_length=1000)
+    access_grants: list[AccessGrant] = Field(default_factory=list, max_length=500)
+
+
+class InvitationDeny(BaseModel):
+    """An exception: nothing (or only these permissions) on this node, for one role or all."""
+
+    scope: Literal["data_center", "network_zone", "server_group", "server"]
+    target_id: str
+    role_code: str | None = None  # None: for every role of the new administrator
+    permissions: list[str] | None = Field(default=None, max_length=100)
+
+
 class AdminInvitationCreateRequest(BaseModel):
     first_name: str = Field(min_length=1, max_length=128)
     last_name: str = Field(min_length=1, max_length=128)
@@ -193,6 +211,11 @@ class AdminInvitationCreateRequest(BaseModel):
     role_reason: str | None = Field(default=None, max_length=1000)
     expires_in_minutes: int | None = Field(default=15)
     access_grants: list[AccessGrant] = Field(default_factory=list, max_length=500)
+    # Since 1.13.0 (the wizard of the Desktop): more roles, each with its own
+    # access, and exceptions. With more roles every role gets only its own
+    # access: access_grants then belong to the first role alone.
+    additional_roles: list[InvitationRole] = Field(default_factory=list, max_length=10)
+    denies: list[InvitationDeny] = Field(default_factory=list, max_length=200)
 
 
 class InvitationVerifyRequest(BaseModel):
@@ -786,6 +809,59 @@ def require_super_admin(authorization: str | None):
     return {"id": user[0], "username": user[1]}, None
 
 
+def require_inviter(authorization: str | None):
+    """A Super Administrator, or since 1.13.0 an administrator with users.invite
+    (who then gives nothing beyond their own permissions and access)."""
+    payload = verify_token(authorization)
+    if payload is None:
+        return None, JSONResponse(status_code=401, content={"success": False,
+                                                            "message": "Authentication token is missing or expired."})
+    try:
+        user_id = int(payload["sub"])
+    except (KeyError, TypeError, ValueError):
+        return None, JSONResponse(status_code=401, content={"success": False, "message": "Invalid authentication token."})
+    with get_database_connection() as conn, conn.cursor() as cur:
+        user = rbac.load_user(cur, user_id)
+        if user is None:
+            return None, JSONResponse(status_code=401, content={"success": False, "message": "User is no longer active."})
+        if user[2]:
+            return {"id": user[0], "username": user[1], "super": True}, None
+        access = rbac.build_access(cur, *user, confirmed=bool(payload.get("confirmed")))
+        if access.can("users.invite"):
+            return {"id": user[0], "username": user[1], "super": False}, None
+    return None, JSONResponse(
+        status_code=403,
+        content={"success": False, "code": "permission_denied",
+                 "message": "Only a Super Administrator or an administrator who may invite creates administrators."},
+    )
+
+
+def check_invitation_delegation(cur, creator: dict, given: list[tuple[str, list[tuple[str, Any]]]]) -> list[str]:
+    """Problems with what a creator who is not a Super Administrator gives (decision В3).
+
+    given: (role code, its nodes) for every role of the invitation."""
+    if creator.get("super"):
+        return []
+    user = rbac.load_user(cur, creator["id"])
+    if user is None:
+        return ["the creator is no longer active"]
+    access = rbac.build_access(cur, *user)
+    problems = []
+    for code, nodes in given:
+        cur.execute(
+            """SELECT ARRAY(SELECT p.code FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
+                             WHERE rp.role_id = r.id) FROM roles r WHERE r.code=%s AND r.organization_id IS NULL""",
+            (code,),
+        )
+        row = cur.fetchone()
+        permissions = list(row[0]) if row else []
+        problems += [f"{code}: {item}" for item in access_model.check_delegation(
+            access.subject, permissions, [access_model.GLOBAL if kind == "global" else (kind, ident)
+                                          for kind, ident in nodes],
+            access.hierarchy, access.context, "users.invite")]
+    return problems
+
+
 # ====================================================================
 # Infrastructure access control
 # ====================================================================
@@ -1261,7 +1337,7 @@ def create_admin_invitation(
             },
         )
 
-    creator, error_response = require_super_admin(authorization)
+    creator, error_response = require_inviter(authorization)
     if error_response is not None:
         audit.event(
             "registration",
@@ -1385,7 +1461,7 @@ def create_admin_invitation(
 
             cur.execute(
                 """SELECT id, name, code FROM roles
-                    WHERE LOWER(code)=LOWER(%s) AND organization_id IS NULL
+                    WHERE LOWER(code)=LOWER(%s) AND organization_id IS NULL AND archived_at IS NULL
                     LIMIT 1""",
                 (role_code,),
             )
@@ -1456,6 +1532,60 @@ def create_admin_invitation(
                     username,
                 )
 
+            # More roles, each with its own access, and exceptions (1.13.0).
+            extra_roles = []
+            for extra in data.additional_roles:
+                extra_code = extra.role_code.strip().lower()
+                cur.execute(
+                    """SELECT id, code, max_days FROM roles WHERE code=%s AND organization_id IS NULL
+                       AND archived_at IS NULL""",
+                    (extra_code,),
+                )
+                found = cur.fetchone()
+                if found is None or extra_code in (role[2].lower(), *(r[1] for r in extra_roles)):
+                    return JSONResponse(status_code=400, content={
+                        "success": False, "code": "unknown_role",
+                        "message": f"Role '{extra_code}' does not exist or is given twice."})
+                if found[1] == "super_admin":
+                    return JSONResponse(status_code=409, content={
+                        "success": False, "code": "protected_operation_required",
+                        "message": "A Super Administrator is made by a protected operation."})
+                if found[2] and (extra.expires_at is None or not (
+                        datetime.now(UTC) < extra.expires_at <= datetime.now(UTC) + timedelta(days=found[2]))):
+                    return JSONResponse(status_code=422, content={
+                        "success": False, "code": "expiry_required",
+                        "message": f"Role '{extra_code}' needs an end within {found[2]} days."})
+                rows, error = resolve_access_grants(cur, extra.access_grants, extra_code)
+                if error or ("global", None) in (rows or []):
+                    return JSONResponse(status_code=400, content={
+                        "success": False, "code": "scope_denied" if not error else "invalid_access_grants",
+                        "message": error or "Access to everything is given by a protected operation."})
+                extra_roles.append((found[0], found[1], extra, rows))
+            invited_codes = {role[2].lower(), *(r[1] for r in extra_roles)}
+            deny_rows = []
+            for item in data.denies:
+                rows, error = resolve_access_grants(cur, [AccessGrant(scope=item.scope, target_id=item.target_id)],
+                                                    "deny")
+                code_for = (item.role_code or "").strip().lower() or None
+                if error or (code_for is not None and code_for not in invited_codes):
+                    return JSONResponse(status_code=400, content={
+                        "success": False, "code": "invalid_binding",
+                        "message": error or f"The exception names role '{code_for}', which is not given."})
+                unknown = [p for p in item.permissions or [] if permission_registry.get(p) is None]
+                if unknown:
+                    return JSONResponse(status_code=400, content={
+                        "success": False, "code": "unknown_permission",
+                        "message": "Unknown permissions: " + ", ".join(unknown)})
+                deny_rows.append((rows[0], code_for,
+                                  sorted({permission_registry.canonical(p) for p in item.permissions})
+                                  if item.permissions else None))
+            problems = check_invitation_delegation(
+                cur, creator, [(role[2].lower(), grant_rows), *((r[1], r[3]) for r in extra_roles)])
+            if problems:
+                return JSONResponse(status_code=403, content={
+                    "success": False, "code": "delegation_denied",
+                    "message": "You cannot give more than you have: " + "; ".join(problems[:5])})
+
             password_hash = password_hasher.hash(temporary_password)
 
             cur.execute(
@@ -1478,18 +1608,42 @@ def create_admin_invitation(
             cur.execute(
                 """INSERT INTO user_roles (
                         user_id, role_id, assigned_by, expires_at, reason
-                    ) VALUES (%s, %s, %s, %s, %s)""",
+                    ) VALUES (%s, %s, %s, %s, %s) RETURNING id""",
                 (new_user_id, role[0], creator["id"], data.role_expires_at,
                  (data.role_reason or "").strip() or "Invitation"),
             )
-
+            assignments = {role[2].lower(): cur.fetchone()[0]}
+            # One role: its access belongs to the person, as before 1.13.0.
+            # More roles: every role only its own access.
+            main_assignment = assignments[role[2].lower()] if extra_roles else None
             for scope_type, target_id in grant_rows:
                 cur.execute(
                     """INSERT INTO admin_access_grants
-                        (user_id, scope_type, target_id, created_by)
-                        VALUES (%s, %s, %s, %s)
+                        (user_id, scope_type, target_id, created_by, user_role_id)
+                        VALUES (%s, %s, %s, %s, %s)
                         ON CONFLICT DO NOTHING""",
-                    (new_user_id, scope_type, target_id, creator["id"]),
+                    (new_user_id, scope_type, target_id, creator["id"], main_assignment),
+                )
+            for role_id, extra_code, extra, rows in extra_roles:
+                cur.execute(
+                    """INSERT INTO user_roles (user_id, role_id, assigned_by, expires_at, reason)
+                       VALUES (%s, %s, %s, %s, %s) RETURNING id""",
+                    (new_user_id, role_id, creator["id"], extra.expires_at, (extra.reason or "").strip() or "Invitation"),
+                )
+                assignments[extra_code] = cur.fetchone()[0]
+                for scope_type, target_id in rows:
+                    cur.execute(
+                        """INSERT INTO admin_access_grants (user_id, scope_type, target_id, created_by, user_role_id)
+                           VALUES (%s, %s, %s, %s, %s)""",
+                        (new_user_id, scope_type, target_id, creator["id"], assignments[extra_code]),
+                    )
+            for (scope_type, target_id), code_for, permissions in deny_rows:
+                cur.execute(
+                    """INSERT INTO admin_access_grants (user_id, scope_type, target_id, created_by, user_role_id,
+                                                        effect, permissions, reason)
+                       VALUES (%s, %s, %s, %s, %s, 'deny', %s, 'Invitation')""",
+                    (new_user_id, scope_type, target_id, creator["id"], assignments.get(code_for) if code_for else None,
+                     permissions),
                 )
 
             record_event(
@@ -1553,6 +1707,7 @@ def create_admin_invitation(
                 "username": username,
                 "email": email,
                 "role": role[2],
+                "roles": [role[2], *(r[1] for r in extra_roles)],
             },
             "access": {
                 "global": any(scope == "global" for scope, _ in grant_rows),

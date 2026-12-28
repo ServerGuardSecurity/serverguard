@@ -237,6 +237,16 @@ qt_add_executable(Server WIN32
     super_admin/access/administratormanager.h
     super_admin/access/administratorsview.cpp
     super_admin/access/administratorsview.h
+    super_admin/access/administratorwizard.cpp
+    super_admin/access/administratorwizard.h
+    super_admin/access/bindingsview.cpp
+    super_admin/access/bindingsview.h
+    super_admin/access/customrolesview.cpp
+    super_admin/access/customrolesview.h
+    common/access/permissionmanager.cpp
+    common/access/permissionmanager.h
+    common/access/scopetree.cpp
+    common/access/scopetree.h
 
     # --------------------------------------------------
     # Administrator: Operations page (protected operations, security keys)
@@ -503,7 +513,24 @@ if(SERVERGUARD_TESTS)
 
     enable_testing()
 
-    foreach(QT_TEST IN ITEMS sshidentity secureconfig)
+    # Access control of the Desktop (1.13.0): registry, roles, bindings, wizard.
+    qt_add_executable(access_test
+        tests/access_test.cpp
+        common/access/permissionmanager.cpp common/access/permissionmanager.h
+        common/access/scopetree.cpp common/access/scopetree.h
+        super_admin/access/administratorwizard.cpp super_admin/access/administratorwizard.h
+        super_admin/access/bindingsview.cpp super_admin/access/bindingsview.h
+        super_admin/access/customrolesview.cpp super_admin/access/customrolesview.h
+        super_admin/workspace/workparts.cpp super_admin/workspace/workparts.h
+        common/workspace.cpp common/workspace.h
+        common/apiclient.cpp common/apiclient.h
+        common/authsession.cpp common/authsession.h
+        common/i18n/centraltexts.cpp
+        ${SERVERGUARD_SECURECONFIG_SOURCES})
+    target_link_libraries(access_test PRIVATE Qt6::Widgets)
+    target_compile_definitions(access_test PRIVATE SERVERGUARD_VERSION="${PROJECT_VERSION}")
+
+    foreach(QT_TEST IN ITEMS sshidentity secureconfig access)
         set_target_properties(${QT_TEST}_test PROPERTIES WIN32_EXECUTABLE OFF)
         target_include_directories(${QT_TEST}_test PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}" ${SERVERGUARD_EXTRA_INCLUDE_DIRS})

@@ -34,6 +34,9 @@
 #include "super_admin/workspace/policiesview.h"
 #include "super_admin/workspace/reportsview.h"
 #include "super_admin/workspace/rolesview.h"
+#include "super_admin/access/administratorwizard.h"
+#include "super_admin/access/bindingsview.h"
+#include "super_admin/access/customrolesview.h"
 #include "super_admin/workspace/workparts.h"
 
 
@@ -464,6 +467,31 @@ void MainWindow::applyWorkspace(const Workspace& workspace)
             tabs->addTab(administrators, QObject::tr("Administrators and access areas"));
         }
         tabs->addTab(roles, QObject::tr("Roles and their history"));
+        // Access control of Central 1.13.0: custom roles, access of each role, exceptions.
+        auto* customRoles = new CustomRolesView(api, workspace.can("roles.custom.manage"_s));
+        tabs->addTab(customRoles, QObject::tr("Roles and permissions"));
+        BindingsView* bindings = nullptr;
+        if (workspace.can("access.bindings.view"_s))
+        {
+            BindingsView::Rights rights;
+            rights.manage = workspace.can("access.bindings.manage"_s);
+            rights.invite = workspace.can("users.invite"_s);
+            bindings = new BindingsView(api, rights);
+            bindings->openWizard = [this, api, bindings]()
+            {
+                AdministratorWizard wizard(api, this);
+                if (wizard.exec() == QDialog::Accepted && bindings)
+                    bindings->reload();
+            };
+            tabs->addTab(bindings, QObject::tr("Access and exceptions"));
+        }
+        connect(tabs, &QTabWidget::currentChanged, this, [tabs, customRoles, bindings](int index)
+                {
+                    if (tabs->widget(index) == customRoles)
+                        customRoles->reload();
+                    else if (bindings && tabs->widget(index) == bindings)
+                        bindings->reload();
+                });
         ui->accessPageLayout->addWidget(tabs, 1);
         connect(ui->accessButton, &QPushButton::clicked, roles, &RolesView::reload);
         connect(tabs, &QTabWidget::currentChanged, roles, [roles, tabs](int index)
