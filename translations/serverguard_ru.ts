@@ -3437,24 +3437,50 @@ If this is expected, delete the file: the server keys will be requested again.</
             <translation>SSH-сервер не предъявил ключ. Пароль не отправлен.</translation>
         </message>
         <message>
+            <source>The SSH key of the server has changed</source>
+            <translation>Ключ SSH сервера изменился</translation>
+        </message>
+        <message>
+            <source>The key of the SSH server %1 has changed. The password was not sent.
+
+Was: %2
+Now: %3</source>
+            <translation>Ключ SSH-сервера %1 изменился. Пароль не отправлен.
+
+Был: %2
+Стал: %3</translation>
+        </message>
+        <message>
+            <source>This happens after a server is reinstalled or when an address is given to another server, but a substituted server looks the same. Compare the new fingerprint in the console of the server:
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+
+Replace the key only if it matches. The keys of the other servers stay.</source>
+            <translation>Так бывает после переустановки сервера или когда адрес отдан другому серверу, но так же выглядит подмена сервера. Сверьте новый отпечаток в консоли сервера:
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+
+Заменяйте ключ, только если он совпадает. Ключи остальных серверов не меняются.</translation>
+        </message>
+        <message>
+            <source>I compared the new fingerprint in the console of the server</source>
+            <translation>Я сверил новый отпечаток в консоли сервера</translation>
+        </message>
+        <message>
+            <source>Replace the key of this server</source>
+            <translation>Заменить ключ этого сервера</translation>
+        </message>
+        <message>
             <source>The key of the SSH server %1 has changed. The password was not sent.
 
 Was: %2
 Now: %3
 
-This happens after a server is reinstalled, but a substituted server looks the same. Check the fingerprint in the server console with the command
-ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
-and only if it matches, delete the file
-%4</source>
+The remembered key was not replaced.</source>
             <translation>Ключ SSH-сервера %1 изменился. Пароль не отправлен.
 
 Был: %2
 Стал: %3
 
-Так бывает после переустановки сервера, но так же выглядит подмена сервера. Проверьте отпечаток в консоли сервера командой
-ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
-и только при совпадении удалите файл
-%4</translation>
+Запомненный ключ не заменён.</translation>
         </message>
         <message>
             <source>New SSH server</source>

@@ -3,6 +3,7 @@
 #include "secureconfig.h"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
@@ -182,13 +183,43 @@ bool SshHostKey::connectVerified(ssh_session session, const QString& host, unsig
 
     if (!expected.isEmpty())
     {
-        error = QObject::tr("The key of the SSH server %1 has changed. The password was not sent.\n\nWas: %2\nNow: %3\n\n"
-                            "This happens after a server is reinstalled, but a substituted server looks the same. Check "
-                            "the fingerprint in the server console with the command\nssh-keygen -lf "
-                            "/etc/ssh/ssh_host_ed25519_key.pub\nand only if it matches, delete the file\n%4")
-                    .arg(name, expected, actual, QDir::toNativeSeparators(path));
-        ssh_disconnect(session);
-        return false;
+        // A server reinstalled, or a lab address given to a new server - or a substituted one.
+        // Only the person can tell, by the console of the server: the old key is replaced only
+        // after they say they compared the new fingerprint there, and only for this server.
+        QMessageBox box(QMessageBox::Critical, QObject::tr("The SSH key of the server has changed"),
+                        QObject::tr("The key of the SSH server %1 has changed. The password was not sent.\n\nWas: %2\nNow: "
+                                    "%3")
+                            .arg(name, expected, actual),
+                        QMessageBox::NoButton, QApplication::activeWindow());
+        box.setInformativeText(
+            QObject::tr("This happens after a server is reinstalled or when an address is given to another server, but a "
+                        "substituted server looks the same. Compare the new fingerprint in the console of the server:\n"
+                        "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub\n\nReplace the key only if it matches. The keys "
+                        "of the other servers stay."));
+        box.setTextInteractionFlags(Qt::TextSelectableByMouse);
+        auto *checked = new QCheckBox(QObject::tr("I compared the new fingerprint in the console of the server"), &box);
+        box.setCheckBox(checked);
+        QPushButton *replace = box.addButton(QObject::tr("Replace the key of this server"), QMessageBox::DestructiveRole);
+        replace->setEnabled(false);
+        QObject::connect(checked, &QCheckBox::toggled, replace, &QPushButton::setEnabled);
+        box.setDefaultButton(box.addButton(QObject::tr("Cancel"), QMessageBox::RejectRole));
+        box.exec();
+
+        if (box.clickedButton() != replace || !checked->isChecked())
+        {
+            error = QObject::tr("The key of the SSH server %1 has changed. The password was not sent.\n\nWas: %2\nNow: "
+                                "%3\n\nThe remembered key was not replaced.")
+                        .arg(name, expected, actual);
+            ssh_disconnect(session);
+            return false;
+        }
+        known.insert(name, actual);
+        if (!SecureConfig::saveEncrypted(path, QJsonDocument(known).toJson(QJsonDocument::Compact), error))
+        {
+            ssh_disconnect(session);
+            return false;
+        }
+        return true;
     }
 
     QMessageBox box(QMessageBox::Warning, QObject::tr("New SSH server"),
