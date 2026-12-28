@@ -101,6 +101,14 @@ ServerDetailDialog::ServerDetailDialog(
 
 ServerDetailDialog::~ServerDetailDialog() = default;
 
+void ServerDetailDialog::setOperationsAction(const std::function<void()>& open)
+{
+    m_operationsButton->setVisible(static_cast<bool>(open));
+    disconnect(m_operationsButton, nullptr, this, nullptr);
+    if (open)
+        connect(m_operationsButton, &QPushButton::clicked, this, [open]() { open(); });
+}
+
 void ServerDetailDialog::setCertificatesAction(const std::function<void()>& prepare)
 {
     m_certificatesButton->setVisible(static_cast<bool>(prepare));
@@ -210,6 +218,11 @@ void ServerDetailDialog::setupUi()
                                                  "Central: the server itself then refuses whoever has no access."));
     m_certificatesButton->hide();
     headerLayout->addWidget(m_certificatesButton);
+
+    m_operationsButton = new QPushButton(QObject::tr("Operations..."), this);
+    m_operationsButton->setMinimumHeight(40);
+    m_operationsButton->hide();
+    headerLayout->addWidget(m_operationsButton);
 
     auto *closeButton = new QPushButton(QObject::tr("Close"), this);
     closeButton->setMinimumHeight(40);

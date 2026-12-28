@@ -131,6 +131,7 @@ def parse_user_key(line: str):
 
 def sign(directory: Path, user_key, serial: int, key_id: str, principals: list[str],
          valid_before: _dt.datetime, *, port_forwarding: bool = False, pty: bool = True,
+         force_command: str | None = None,
          now: _dt.datetime | None = None) -> tuple[str, _dt.datetime, _dt.datetime]:
     """An OpenSSH user certificate: (the line, valid after, valid before)."""
     if not principals:
@@ -153,6 +154,10 @@ def sign(directory: Path, user_key, serial: int, key_id: str, principals: list[s
         builder = builder.add_extension(b"permit-pty", b"")
     if port_forwarding:
         builder = builder.add_extension(b"permit-port-forwarding", b"")
+    if force_command is not None:
+        # sshd runs this command and nothing else, whatever the client asks for
+        # (stage 9: one administrative operation per certificate).
+        builder = builder.add_critical_option(b"force-command", force_command.encode("utf-8"))
     certificate = builder.sign(load_key(directory))
     line = certificate.public_bytes().decode("ascii")
     return line, after, before

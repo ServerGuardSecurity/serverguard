@@ -33,7 +33,9 @@ def free_port() -> int:
         return probe.getsockname()[1]
 
 
-class SshBastionTest(AccessTestBase):
+class SshCaTestBase(AccessTestBase):
+    """A CA of Central for the tests and the helpers, without tests (shared with test_server_operations.py)."""
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -75,6 +77,8 @@ class SshBastionTest(AccessTestBase):
         self.assertEqual(answer.status_code, 200, answer.text)
         return answer.json()["bastion"]
 
+
+class SshBastionTest(SshCaTestBase):
     # ------------------------------------------------------------------ certificates
 
     def test_a_certificate_for_minutes_for_one_server_and_login(self):

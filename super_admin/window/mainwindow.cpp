@@ -38,6 +38,8 @@
 #include "super_admin/window/navigationmanager.h"
 #include "super_admin/access/sshsessionsview.h"
 #include "super_admin/access/bastionsview.h"
+#include "super_admin/access/operationsjournalview.h"
+#include "super_admin/assets/serveroperationsdialog.h"
 #include "common/ssh/sshsessionmanager.h"
 #include "super_admin/access/bindingsview.h"
 #include "super_admin/access/customrolesview.h"
@@ -497,14 +499,23 @@ void MainWindow::applyWorkspace(const Workspace& workspace)
             sshJournal = new SshSessionsView(api);
             tabs->addTab(sshJournal, QObject::tr("SSH sessions"));
         }
+        OperationsJournalView* operationsJournal = nullptr;
+        if (workspace.can("servers.operations.view"_s))
+        {
+            operationsJournal = new OperationsJournalView(api);
+            tabs->addTab(operationsJournal, QObject::tr("Server operations"));
+        }
         BastionsView* bastions = nullptr;
         if (workspace.can("ssh.bastions.manage"_s) || workspace.can("ssh.connect"_s))
         {
             bastions = new BastionsView(api, workspace.can("ssh.bastions.manage"_s));
             tabs->addTab(bastions, QObject::tr("Bastions"));
         }
-        connect(tabs, &QTabWidget::currentChanged, this, [tabs, customRoles, bindings, sshJournal, bastions](int index)
+        connect(tabs, &QTabWidget::currentChanged, this,
+                [tabs, customRoles, bindings, sshJournal, bastions, operationsJournal](int index)
                 {
+                    if (operationsJournal && tabs->widget(index) == operationsJournal)
+                        operationsJournal->reload();
                     if (bastions && tabs->widget(index) == bastions)
                         bastions->reload();
                     if (tabs->widget(index) == customRoles)
@@ -684,6 +695,25 @@ void MainWindow::openManagedServerDetails(const ManagedServer& server)
 
     connect(dialog, &ServerDetailDialog::installAgentRequested,
             this, &MainWindow::onInstallAgentRequested);
+
+    // Operations on the server (stage 9) and its databases (stage 10): Central lists what is allowed there.
+    const bool operations = workspace_.known
+                            && (workspace_.can("servers.diagnostics.run"_s) || workspace_.can("servers.services.manage"_s)
+                                || workspace_.can("servers.reboot"_s) || workspace_.can("servers.packages.update"_s)
+                                || workspace_.can("databases.view"_s));
+    if (workspaceApi_ && operations)
+    {
+        if (!sshSessions_)
+            sshSessions_ = new SshSessionManager(workspaceApi_, this);
+        dialog->setOperationsAction([this, server]()
+                                    {
+                                        auto* operationsDialog = new ServerOperationsDialog(
+                                            workspaceApi_, sshSessions_, server.publicId, server.name,
+                                            server.managementUsername, this);
+                                        operationsDialog->setAttribute(Qt::WA_DeleteOnClose);
+                                        operationsDialog->show();
+                                    });
+    }
 
     // SSH terminal (stage 6): shown if a role may connect anywhere; Central decides for this server.
     if (workspaceApi_ && workspace_.can("ssh.connect"_s) && workspace_.known)

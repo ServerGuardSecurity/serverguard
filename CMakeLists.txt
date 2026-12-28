@@ -272,6 +272,10 @@ qt_add_executable(Server WIN32
     super_admin/window/navigationmanager.h
     super_admin/access/bastionsview.cpp
     super_admin/access/bastionsview.h
+    super_admin/access/operationsjournalview.cpp
+    super_admin/access/operationsjournalview.h
+    super_admin/assets/serveroperationsdialog.cpp
+    super_admin/assets/serveroperationsdialog.h
     super_admin/access/sshsessionsview.cpp
     super_admin/access/sshsessionsview.h
     common/ssh/rootshell.h

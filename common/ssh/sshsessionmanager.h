@@ -46,6 +46,11 @@ public:
     // Stage 7: makes sshd of the server trust certificates of Central for these
     // login users (needs root there, through sudo). Asks before it changes anything.
     void prepareServer(const Target& target);
+    // Stage 9: runs an operation Central allowed (POST /servers/{id}/operations
+    // answered with this run): connects like a terminal, with a certificate whose
+    // force-command is the command of the run if Central has a CA, runs it and
+    // reports the result. done gets the exit code and the output.
+    void runOperation(const QJsonObject& run, const std::function<void(int exitCode, const QString& output)>& done);
     int openSessions() const;
     QWidget* terminalWindow() const;
 

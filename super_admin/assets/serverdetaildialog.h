@@ -37,6 +37,8 @@ public:
     void setTerminalAction(const std::function<void()>& open);
     // Shows "Trust ServerGuard certificates..." (stage 7, ssh.connect.privileged).
     void setCertificatesAction(const std::function<void()>& prepare);
+    // Shows "Operations..." (stage 9: the workspace has a servers.* or databases.* permission).
+    void setOperationsAction(const std::function<void()>& open);
 
 signals:
     void logMessage(const QString& message);
@@ -61,6 +63,7 @@ private:
 
     QPushButton* m_terminalButton = nullptr;
     QPushButton* m_certificatesButton = nullptr;
+    QPushButton* m_operationsButton = nullptr;
     QString m_serverName;
     QString m_serverHostname;
     QString m_publicId;

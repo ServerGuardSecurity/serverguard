@@ -40,7 +40,7 @@ ALL_LEVELS = SERVER_LEVELS + DATABASE_LEVELS
 PLATFORM = ("global",)
 
 RISKS = ("low", "medium", "high", "critical")
-CURRENT_SCHEMA = "1.13.0"
+CURRENT_SCHEMA = "1.16.0"
 
 
 def _version(value: str) -> tuple[int, ...]:
@@ -161,6 +161,14 @@ PERMISSIONS: tuple[Permission, ...] = (
        levels=ALL_LEVELS, introduced="1.13.0"),
     _p("databases.schema.manage", "Change database structure", "databases", "update", S, "critical",
        dangerous=True, levels=ALL_LEVELS, introduced="1.13.0"),
+    # Stage 9 (1.16.0): administrative operations on servers (server_operations.py).
+    _p("servers.operations.view", "View server operations", "servers", "view", S, read_only=True,
+       introduced="1.16.0"),
+    _p("servers.diagnostics.run", "Run diagnostics", "servers", "run", S, introduced="1.16.0"),
+    _p("servers.services.manage", "Restart services", "servers", "update", S, "high", introduced="1.16.0"),
+    _p("servers.packages.update", "Install package updates", "servers", "update", S, "critical", dangerous=True,
+       introduced="1.16.0"),
+    _p("servers.reboot", "Reboot servers", "servers", "reboot", S, "critical", dangerous=True, introduced="1.16.0"),
     _p("databases.restore", "Restore databases", "databases", "restore", S, "critical", dangerous=True,
        levels=("global", "organization", "data_center", "network_zone", "subnet", "server_group", "server",
                "database_instance", "database"), introduced="1.13.0"),
@@ -248,6 +256,19 @@ ADDED_1_13: dict[str, tuple[str, ...]] = {
     "viewer": (),
 }
 
+# What migration 1.16.0 adds (stage 9): diagnostics and the journal; restarting
+# services for the administrators of the infrastructure. Reboot and package
+# updates are dangerous: custom roles only.
+ADDED_1_16: dict[str, tuple[str, ...]] = {
+    "security_admin": ("servers.operations.view",),
+    "infrastructure_admin": ("servers.operations.view", "servers.diagnostics.run", "servers.services.manage"),
+    "ot_admin": ("servers.operations.view", "servers.diagnostics.run", "servers.services.manage"),
+    "operator": ("servers.operations.view", "servers.diagnostics.run"),
+    "maintenance_support": ("servers.operations.view", "servers.diagnostics.run"),
+    "auditor": ("servers.operations.view",),
+    "viewer": (),
+}
+
 SYSTEM_ROLES: dict[str, SystemRole] = {
     code: SystemRole(
         role.code,
@@ -257,7 +278,7 @@ SYSTEM_ROLES: dict[str, SystemRole] = {
         role.max_days,
         frozenset(p.code for p in PERMISSIONS)
         if code == "super_admin"
-        else role.permissions | frozenset(ADDED_1_13[code]),
+        else role.permissions | frozenset(ADDED_1_13[code]) | frozenset(ADDED_1_16[code]),
     )
     for code, role in SYSTEM_ROLES_1_10.items()
 }

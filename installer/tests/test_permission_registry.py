@@ -122,7 +122,7 @@ class RegistryTest(unittest.TestCase):
                     self.assertEqual(role.permissions & dangerous, frozenset())
 
     def test_system_roles_have_only_permissions_of_the_database(self):
-        for version, roles in (("1.12.0", registry.SYSTEM_ROLES_1_10), ("1.13.0", registry.SYSTEM_ROLES)):
+        for version, roles in (("1.12.0", registry.SYSTEM_ROLES_1_10), ("1.16.0", registry.SYSTEM_ROLES)):
             current = {p.code for p in registry.available(version)}
             for role in roles.values():
                 self.assertTrue(role.permissions <= current, role.code)
@@ -132,7 +132,7 @@ class RegistryTest(unittest.TestCase):
         sql = MIGRATION_1_13.read_text(encoding="utf-8")
         written = permissions_in_1_13(sql)
         self.assertEqual(written, {p.code: (p.resource, p.action, p.scoped, p.risk, p.read_only, p.dangerous,
-                                            p.levels, p.introduced) for p in registry.PERMISSIONS})
+                                            p.levels, p.introduced) for p in registry.available("1.13.0")})
         start = sql.index("FROM (VALUES ")
         pairs = re.findall(r"\('([a-z_]+)', '([a-z_.]+)'\)", sql[start:sql.index(") AS m(role, permission)", start)])
         added: dict[str, set[str]] = {}
@@ -141,7 +141,8 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(added, {r: set(p) for r, p in registry.ADDED_1_13.items() if p})
         for code, role in registry.SYSTEM_ROLES.items():
             if code != "super_admin":
-                self.assertEqual(role.permissions, registry.SYSTEM_ROLES_1_10[code].permissions | added.get(code, set()))
+                self.assertEqual(role.permissions, registry.SYSTEM_ROLES_1_10[code].permissions | added.get(code, set())
+                                 | set(registry.ADDED_1_16[code]))
         self.assertIn(sql.split("-- Permission Registry", 1)[1], SCHEMA.read_text(encoding="utf-8"))
 
     def test_read_only_list_of_the_api_is_the_registry(self):
@@ -149,7 +150,7 @@ class RegistryTest(unittest.TestCase):
 
         self.assertEqual(rbac.READ_ONLY_PERMISSIONS, registry.read_only_codes())
         self.assertEqual(registry.read_only_codes() - registry.read_only_codes("1.12.0"),
-                         {"access.bindings.view", "ssh.sessions.view", "databases.view"})
+                         {"access.bindings.view", "ssh.sessions.view", "databases.view", "servers.operations.view"})
         self.assertEqual(rbac.LEGACY, registry.LEGACY)
         self.assertTrue(registry.is_read_only(registry.SYSTEM_ROLES["viewer"].permissions))
         self.assertTrue(registry.is_read_only(registry.SYSTEM_ROLES["auditor"].permissions))
@@ -171,8 +172,8 @@ class RegistryTest(unittest.TestCase):
     def test_planned_permissions_wait_for_their_migration(self):
         planned = {p.code for p in registry.PERMISSIONS} - {p.code for p in registry.available("1.12.0")}
         self.assertIn("ssh.connect", planned)
-        self.assertEqual(planned, {p.code for p in registry.PERMISSIONS if p.introduced == "1.13.0"})
-        self.assertEqual(len(registry.available("1.13.0")), len(registry.PERMISSIONS))
+        self.assertEqual(planned, {p.code for p in registry.PERMISSIONS if p.introduced in ("1.13.0", "1.16.0")})
+        self.assertEqual(len(registry.available("1.16.0")), len(registry.PERMISSIONS))
 
 
 @pytest.mark.unit
@@ -221,3 +222,20 @@ class RegistryDatabaseTest(CentralTest):
         roles = {code: (domain, rank, days, set(perms)) for code, domain, rank, days, perms in rows}
         self.assertEqual(roles, {r.code: (r.domain, r.rank, r.max_days, set(r.permissions))
                                  for r in registry.SYSTEM_ROLES.values()})
+
+
+@pytest.mark.unit
+class Migration116Test(unittest.TestCase):
+    def test_migration_1_16_0_adds_what_the_registry_says(self):
+        sql = (INSTALLER / "fastapi/migration_1.16.0_server_operations.sql").read_text(encoding="utf-8")
+        start = sql.index("FROM (VALUES ")
+        pairs = re.findall(r"\('([a-z_]+)', '([a-z_.]+)'\)", sql[start:sql.index(") AS m(role, permission)", start)])
+        added: dict[str, set[str]] = {}
+        for role, permission in pairs:
+            added.setdefault(role, set()).add(permission)
+        self.assertEqual(added, {r: set(p) for r, p in registry.ADDED_1_16.items() if p})
+        codes = set(re.findall(r"^\s+\('([a-z_]+\.[a-z_.]+)', '", sql, re.MULTILINE))
+        self.assertEqual(codes, {p.code for p in registry.PERMISSIONS if p.introduced == "1.16.0"})
+        dangerous = {p.code for p in registry.PERMISSIONS if p.dangerous}
+        for role, permissions in added.items():
+            self.assertFalse(permissions & dangerous, role)

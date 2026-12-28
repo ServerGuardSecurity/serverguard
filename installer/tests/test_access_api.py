@@ -10,6 +10,7 @@ import uuid
 import psycopg
 import pytest
 
+import permission_registry as registry
 from tests.central import CentralTest, switch_role
 
 pytestmark = [pytest.mark.integration, pytest.mark.security]
@@ -99,7 +100,7 @@ class AccessApiTest(AccessTestBase):
         answer = self.get("/api/v1/access/permissions", token)
         self.assertEqual(answer.status_code, 200, answer.text)
         codes = {p["code"]: p for p in answer.json()["permissions"]}
-        self.assertEqual(len(codes), 62)
+        self.assertEqual(len(codes), len(registry.PERMISSIONS))
         self.assertTrue(codes["ssh.connect"]["dangerous"])
         self.assertIn("subnet", answer.json()["levels"])
         self.assertEqual(self.client.get("/api/v1/access/permissions").status_code, 401)

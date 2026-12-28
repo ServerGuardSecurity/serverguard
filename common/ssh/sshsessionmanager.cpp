@@ -547,3 +547,64 @@ void SshSessionManager::prepareServer(const Target& target)
                 });
         });
 }
+
+void SshSessionManager::runOperation(const QJsonObject& run,
+                                     const std::function<void(int exitCode, const QString& output)>& done)
+{
+    const QString runId = run.value("id"_s).toString();
+    auto report = [this, runId, done](int exitCode, const QString& output)
+    {
+        api_->request("POST", "/api/v1/operation-runs/"_s + runId + "/result"_s, [](const ApiClient::Response&) {},
+                      QJsonObject{{"exit_code"_s, exitCode}, {"output"_s, output.right(16000)}});
+        done(exitCode, output);
+    };
+    auto execute = [this, run, report](const QJsonObject& certificates, const std::shared_ptr<SessionKeys>& keys)
+    {
+        // The run looks like a session to connect(): the same route, the same checks of the host keys.
+        Connection connection;
+        QString error, output;
+        if (!connect(run, certificates, keys.get(), connection, error))
+        {
+            report(-1, error);
+            return;
+        }
+        int exitCode = -1;
+        const QByteArray input = run.value("stdin"_s).toString().toUtf8();
+        // With a certificate the server runs the forced command whatever is sent here; without one the
+        // command of the run is sent as it is.
+        if (!connection.client->exec(run.value("command"_s).toString().toUtf8(), output, 600000, &exitCode, error,
+                                     input))
+            output += "\n"_s + error;
+        report(exitCode, output);
+    };
+    if (!run.value("certificates"_s).toBool())
+    {
+        execute(QJsonObject(), nullptr);
+        return;
+    }
+    auto keys = std::make_shared<SessionKeys>();
+    const bool bastion = !run.value("bastion"_s).toObject().isEmpty();
+    if (!SshCertificate::generate(keys->server, keys->serverPublic)
+        || (bastion && !SshCertificate::generate(keys->bastion, keys->bastionPublic)))
+    {
+        execute(QJsonObject(), nullptr);
+        return;
+    }
+    QJsonObject body{{"public_key"_s, QString::fromLatin1(keys->serverPublic)}};
+    if (bastion)
+        body.insert("bastion_public_key"_s, QString::fromLatin1(keys->bastionPublic));
+    QPointer<SshSessionManager> self(this);
+    api_->request("POST", "/api/v1/operation-runs/"_s + runId + "/certificate"_s,
+                  [self, execute, keys, done](const ApiClient::Response& response)
+                  {
+                      if (!self)
+                          return;
+                      if (!response.ok && response.code != "ca_not_configured"_s)
+                      {
+                          done(-1, response.error);
+                          return;
+                      }
+                      execute(response.object.value("certificates"_s).toObject(), keys);
+                  },
+                  body);
+}
