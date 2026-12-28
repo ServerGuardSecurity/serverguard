@@ -20,6 +20,7 @@ ROUTES: list[tuple[re.Pattern[str], str]] = [
     for pattern, action in (
         # At once, without a waiting period: this is the answer to a break-in.
         (r"POST /api/v1/infrastructure/servers/[^/]+/agent/revoke", "agent.revoke"),
+        (r"POST /api/v1/infrastructure/servers/[^/]+/agent/update", "agent.enroll"),
         (r"POST /api/v1/infrastructure/servers/[^/]+/agent", "agent.configure"),
         (r"POST /api/v1/infrastructure/servers/[^/]+/enrollment", "agent.enroll"),
         (r"PUT /api/v1/infrastructure/map/settings", "map.configure"),

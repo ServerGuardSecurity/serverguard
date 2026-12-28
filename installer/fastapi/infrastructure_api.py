@@ -879,6 +879,9 @@ def register_infrastructure_routes(
             "last_heartbeat_at": agent["last_heartbeat_at"],
             "controllable": state is not None,
             "can_manage": access.allows("agents.configure", "server", agent["server_id"]),
+            "can_restart": access.allows("agents.restart", "server", agent["server_id"])
+            or access.allows("agents.configure", "server", agent["server_id"]),
+            "can_update": access.allows("agents.update", "server", agent["server_id"]),
             "can_revoke": access.is_super and access.allows("agents.revoke", "server", agent["server_id"]),
             "pending": False,
             "modules": [],
@@ -899,6 +902,66 @@ def register_infrastructure_routes(
         for key in AGENT_SETTINGS:
             view[key] = changes.get(key, state[key])
         return view
+
+    # Stage 8 (docs/access-control-stage8.md): a restart is its own permission
+    # (agents.restart, given to the Infrastructure/OT Administrator and the
+    # Operator); agents.configure keeps allowing it as before.
+    @app.post("/api/v1/infrastructure/servers/{server_public_id}/agent/restart")
+    def restart_agent(server_public_id: UUID, authorization: str | None = Header(default=None)):
+        access, denied = authorize(authorization, "agents.restart")
+        if denied:
+            access, again = authorize(authorization, "agents.configure")
+            if again:
+                return denied
+        with get_database_connection() as conn, conn.cursor() as cur:
+            agent, failed = load_agent(cur, access, str(server_public_id), lock=True)
+            if failed:
+                return failed
+            if not (access.allows("agents.restart", "server", agent["server_id"])
+                    or access.allows("agents.configure", "server", agent["server_id"])):
+                return outside("server")
+            state = agent["metadata"].get("state")
+            if state is None:
+                return _error(409, "The agent does not support remote control. Reinstall the agent.")
+            changes = {}
+            if state["configuration_version"] != agent["configuration_version"]:
+                changes = agent["metadata"].get("changes") or {}
+            changes = {**changes, "restart": True}
+            cur.execute(
+                """UPDATE server_agents SET configuration_version=configuration_version + 1,
+                          metadata=metadata || %s, updated_at=NOW() WHERE id=%s""",
+                (Jsonb({"changes": changes}), agent["id"]),
+            )
+            write_audit(cur, access, "agent.restart", server_public_id, {"username": access.username})
+        return {"success": True, "message": "The agent restarts with its next heartbeat."}
+
+    # Updating or reinstalling an agent runs over SSH from the Desktop; Central
+    # checks agents.update first and gives the one-time token of the new agent.
+    @app.post("/api/v1/infrastructure/servers/{server_public_id}/agent/update")
+    def update_agent(server_public_id: UUID, authorization: str | None = Header(default=None)):
+        access, denied = authorize(authorization, "agents.update")
+        if denied:
+            return denied
+        raw_token = secrets.token_urlsafe(32)
+        with get_database_connection() as conn, conn.cursor() as cur:
+            cur.execute("SELECT id FROM servers WHERE public_id=%s AND deleted_at IS NULL", (str(server_public_id),))
+            server = cur.fetchone()
+            if server is None:
+                return _error(404, "Server was not found.")
+            if not access.allows("agents.update", "server", server[0]):
+                return outside("server")
+            cur.execute(
+                "UPDATE server_agent_enrollment_tokens SET revoked_at=NOW() WHERE server_id=%s AND used_at IS NULL "
+                "AND revoked_at IS NULL",
+                (server[0],),
+            )
+            cur.execute(
+                """INSERT INTO server_agent_enrollment_tokens (server_id, token_hash, created_by, expires_at)
+                   VALUES (%s,%s,%s,NOW() + INTERVAL '30 minutes')""",
+                (server[0], _sha256(raw_token), access.user_id),
+            )
+            write_audit(cur, access, "agent.update", server_public_id, {"username": access.username})
+        return {"success": True, "enrollment_token": raw_token, "expires_in_minutes": 30}
 
     @app.get("/api/v1/infrastructure/servers/{server_public_id}/agent")
     def get_agent(server_public_id: UUID, authorization: str | None = Header(default=None)):

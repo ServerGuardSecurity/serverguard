@@ -63,6 +63,7 @@ private:
     bool m_loading = false;
     bool m_sending = false;
     bool m_canChange = false;
+    bool m_canRestart = false;
     bool m_canRevoke = false;
     bool m_intervalsEdited = false;
 

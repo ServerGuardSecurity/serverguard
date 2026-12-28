@@ -102,7 +102,24 @@ void AgentControlPanel::setupUi()
     m_restart = new QPushButton(QObject::tr("Restart agent"), this);
     m_restart->setObjectName(QStringLiteral("restartAgent"));
     connect(m_restart, &QPushButton::clicked, this, [this]() {
-        sendChange({{QStringLiteral("restart"), true}});
+        // Its own route since 1.13.0: agents.restart is enough (agents.configure as well).
+        if (m_sending)
+            return;
+        m_sending = true;
+        ++m_change;
+        updateControls();
+        showMessage(QObject::tr("Sending…"), false);
+        m_api->request("POST", m_path + QStringLiteral("/restart"), [this](const ApiClient::Response& response) {
+            m_sending = false;
+            updateControls();
+            if (!response.ok)
+            {
+                showMessage(response.error, true);
+                return;
+            }
+            showMessage(QObject::tr("The agent restarts with its next heartbeat."), false);
+            load();
+        });
     });
     header->addWidget(m_restart);
 
@@ -277,6 +294,8 @@ void AgentControlPanel::applyAgent(const QJsonObject& agent)
     const bool online = agent.value(QStringLiteral("online")).toBool();
     const bool controllable = agent.value(QStringLiteral("controllable")).toBool();
     const bool canManage = agent.value(QStringLiteral("can_manage")).toBool();
+    // Central before 1.13.0 does not send can_restart: restarting was part of managing.
+    m_canRestart = agent.value(QStringLiteral("can_restart")).toBool(canManage);
     const bool pending = agent.value(QStringLiteral("pending")).toBool();
     const QDateTime seen = QDateTime::fromString(
         agent.value(QStringLiteral("last_heartbeat_at")).toString(), Qt::ISODateWithMs);
@@ -347,6 +366,7 @@ void AgentControlPanel::applyAgent(const QJsonObject& agent)
     }
 
     m_canChange = controllable && canManage;
+    m_canRestart = controllable && m_canRestart;
     m_canRevoke = agent.value(QStringLiteral("can_revoke")).toBool(canManage);  // not known before 1.7.0
     updateControls();
 
@@ -447,7 +467,7 @@ void AgentControlPanel::updateControls()
     m_telemetryInterval->setEnabled(enabled);
     m_securityInterval->setEnabled(enabled);
     m_saveIntervals->setEnabled(enabled && m_intervalsEdited);
-    m_restart->setEnabled(enabled);
+    m_restart->setEnabled(m_canRestart && !m_sending);
     m_revoke->setEnabled(m_canRevoke && !m_sending);
 }
 
