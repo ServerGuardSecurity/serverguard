@@ -270,8 +270,15 @@ qt_add_executable(Server WIN32
     super_admin/access/customrolesview.h
     super_admin/window/navigationmanager.cpp
     super_admin/window/navigationmanager.h
+    super_admin/access/bastionsview.cpp
+    super_admin/access/bastionsview.h
     super_admin/access/sshsessionsview.cpp
     super_admin/access/sshsessionsview.h
+    common/ssh/rootshell.h
+    common/ssh/sshcertificate.cpp
+    common/ssh/sshcertificate.h
+    common/ssh/sshjump.cpp
+    common/ssh/sshjump.h
     common/ssh/sshptychannel.cpp
     common/ssh/sshptychannel.h
     common/ssh/sshsessionmanager.cpp
@@ -562,6 +569,7 @@ if(SERVERGUARD_TESTS)
         super_admin/access/administratorwizard.cpp super_admin/access/administratorwizard.h
         super_admin/access/bindingsview.cpp super_admin/access/bindingsview.h
         super_admin/access/customrolesview.cpp super_admin/access/customrolesview.h
+        super_admin/access/bastionsview.cpp super_admin/access/bastionsview.h
         super_admin/workspace/workparts.cpp super_admin/workspace/workparts.h
         common/workspace.cpp common/workspace.h
         common/apiclient.cpp common/apiclient.h
@@ -575,7 +583,9 @@ if(SERVERGUARD_TESTS)
     qt_add_executable(terminal_test
         tests/terminal_test.cpp
         common/terminal/terminalwidget.cpp common/terminal/terminalwidget.h
-        common/ssh/sshptychannel.cpp common/ssh/sshptychannel.h)
+        common/ssh/sshptychannel.cpp common/ssh/sshptychannel.h
+        common/ssh/sshjump.cpp common/ssh/sshjump.h
+        common/ssh/sshcertificate.cpp common/ssh/sshcertificate.h)
     target_link_libraries(terminal_test PRIVATE Qt6::Widgets vterm_static)
 
     foreach(QT_TEST IN ITEMS sshidentity secureconfig access terminal)

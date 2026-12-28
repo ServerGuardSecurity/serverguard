@@ -37,6 +37,7 @@
 #include "super_admin/access/administratorwizard.h"
 #include "super_admin/window/navigationmanager.h"
 #include "super_admin/access/sshsessionsview.h"
+#include "super_admin/access/bastionsview.h"
 #include "common/ssh/sshsessionmanager.h"
 #include "super_admin/access/bindingsview.h"
 #include "super_admin/access/customrolesview.h"
@@ -496,8 +497,16 @@ void MainWindow::applyWorkspace(const Workspace& workspace)
             sshJournal = new SshSessionsView(api);
             tabs->addTab(sshJournal, QObject::tr("SSH sessions"));
         }
-        connect(tabs, &QTabWidget::currentChanged, this, [tabs, customRoles, bindings, sshJournal](int index)
+        BastionsView* bastions = nullptr;
+        if (workspace.can("ssh.bastions.manage"_s) || workspace.can("ssh.connect"_s))
+        {
+            bastions = new BastionsView(api, workspace.can("ssh.bastions.manage"_s));
+            tabs->addTab(bastions, QObject::tr("Bastions"));
+        }
+        connect(tabs, &QTabWidget::currentChanged, this, [tabs, customRoles, bindings, sshJournal, bastions](int index)
                 {
+                    if (bastions && tabs->widget(index) == bastions)
+                        bastions->reload();
                     if (tabs->widget(index) == customRoles)
                         customRoles->reload();
                     else if (bindings && tabs->widget(index) == bindings)
@@ -683,6 +692,8 @@ void MainWindow::openManagedServerDetails(const ManagedServer& server)
             sshSessions_ = new SshSessionManager(workspaceApi_, this);
         const SshSessionManager::Target target{server.publicId, server.name, server.managementUsername};
         dialog->setTerminalAction([this, target]() { sshSessions_->open(target); });
+        if (workspace_.can("ssh.connect.privileged"_s))
+            dialog->setCertificatesAction([this, target]() { sshSessions_->prepareServer(target); });
     }
 
     dialog->setAttribute(Qt::WA_DeleteOnClose);

@@ -7,6 +7,7 @@
 #include "super_admin/access/administratorwizard.h"
 #include "super_admin/access/bindingsview.h"
 #include "super_admin/access/customrolesview.h"
+#include "super_admin/access/bastionsview.h"
 #include "super_admin/window/navigationmanager.h"
 #include "common/access/accesscontext.h"
 
@@ -251,6 +252,23 @@ private slots:
                       [&answer](const AccessContext::Answer& found) { answer = found; });
         QVERIFY(answer.allowed);
         QVERIFY(answer.text().isEmpty());
+    }
+
+    void bastionIsChecked()
+    {
+        BastionsView::Bastion bastion;
+        bastion.name = "jump"_L1;
+        bastion.host = "10.0.0.5"_L1;
+        bastion.username = "jump"_L1;
+        bastion.placeScope = "network_zone"_L1;
+        bastion.placeId = "z-1"_L1;
+        QVERIFY(bastion.problems().isEmpty());
+        QCOMPARE(bastion.toJson().value("network_zone"_L1).toString(), QString("z-1"));
+        QVERIFY(!bastion.toJson().contains("host_key_fingerprint"_L1));
+        bastion.host = "10.0.0.5; reboot"_L1;
+        bastion.username = "root user"_L1;
+        bastion.fingerprint = "MD5:aa"_L1;
+        QCOMPARE(bastion.problems().size(), 3);
     }
 
     void windowsOpenWithoutCentral()

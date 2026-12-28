@@ -4333,8 +4333,96 @@ Revoke access?</source>
             <translation>Код</translation>
         </message>
         <message>
+            <source>The bastion needs a name.</source>
+            <translation>Укажите название bastion.</translation>
+        </message>
+        <message>
+            <source>The address is a host name or an IP address.</source>
+            <translation>Адрес — имя хоста или IP-адрес.</translation>
+        </message>
+        <message>
+            <source>The user is a Linux user name.</source>
+            <translation>Пользователь — имя пользователя Linux.</translation>
+        </message>
+        <message>
+            <source>The fingerprint looks like SHA256:… (ssh-keygen -lf on the bastion).</source>
+            <translation>Отпечаток выглядит как SHA256:… (ssh-keygen -lf на bastion).</translation>
+        </message>
+        <message>
+            <source>The port is 1 to 65535.</source>
+            <translation>Порт — от 1 до 65535.</translation>
+        </message>
+        <message>
+            <source>New bastion...</source>
+            <translation>Новый bastion...</translation>
+        </message>
+        <message>
+            <source>SSH route...</source>
+            <translation>Маршрут SSH...</translation>
+        </message>
+        <message>
+            <source>Bastion</source>
+            <translation>Bastion</translation>
+        </message>
+        <message>
+            <source>Where</source>
+            <translation>Где</translation>
+        </message>
+        <message>
+            <source>A server is reached through its own bastion, else through the bastion of its network zone, else directly. The bastion only carries the encrypted connection; the program checks the keys of both.</source>
+            <translation>К серверу подключаются через его bastion, иначе через bastion его сетевой зоны, иначе напрямую. Bastion только передаёт зашифрованное соединение; программа проверяет ключи обоих.</translation>
+        </message>
+        <message>
+            <source>whole company</source>
+            <translation>вся компания</translation>
+        </message>
+        <message>
+            <source>not given</source>
+            <translation>не указан</translation>
+        </message>
+        <message>
+            <source>New bastion</source>
+            <translation>Новый bastion</translation>
+        </message>
+        <message>
+            <source>Change bastion</source>
+            <translation>Изменить bastion</translation>
+        </message>
+        <message>
+            <source>The whole company</source>
+            <translation>Вся компания</translation>
+        </message>
+        <message>
+            <source>Network zone %1</source>
+            <translation>Сетевая зона %1</translation>
+        </message>
+        <message>
             <source>Name</source>
             <translation>Название</translation>
+        </message>
+        <message>
+            <source>Archive bastion</source>
+            <translation>Архивировать bastion</translation>
+        </message>
+        <message>
+            <source>Why?</source>
+            <translation>Почему?</translation>
+        </message>
+        <message>
+            <source>SSH route</source>
+            <translation>Маршрут SSH</translation>
+        </message>
+        <message>
+            <source>Check network zones or servers:</source>
+            <translation>Отметьте сетевые зоны или серверы:</translation>
+        </message>
+        <message>
+            <source>Directly (no bastion)</source>
+            <translation>Напрямую (без bastion)</translation>
+        </message>
+        <message>
+            <source>The route was saved.</source>
+            <translation>Маршрут сохранён.</translation>
         </message>
         <message>
             <source>Every assignment ends within</source>
@@ -5468,6 +5556,14 @@ Remote: %2
         <message>
             <source>A shell on the server, directly from this computer. Central only checks that you may and keeps the journal; it never sees the session.</source>
             <translation>Командная строка сервера прямо с этого компьютера. Central только проверяет права и ведёт журнал; саму сессию он не видит.</translation>
+        </message>
+        <message>
+            <source>Trust ServerGuard certificates...</source>
+            <translation>Доверять сертификатам ServerGuard...</translation>
+        </message>
+        <message>
+            <source>sshd of the server will accept short SSH certificates signed by Central: the server itself then refuses whoever has no access.</source>
+            <translation>sshd сервера будет принимать короткие SSH-сертификаты, подписанные Central: сервер сам откажет тем, у кого нет доступа.</translation>
         </message>
         <message>
             <source>Agent control</source>
@@ -7255,6 +7351,10 @@ Choose another key file for this server?</source>
         <message>
             <source>SSH sessions</source>
             <translation>SSH-сессии</translation>
+        </message>
+        <message>
+            <source>Bastions</source>
+            <translation>Bastion-хосты</translation>
         </message>
         <message>
             <source>=== ServerGuard Agent Installation ===
@@ -10203,8 +10303,16 @@ Not sent to: %1.</source>
             <translation>Закрыто.</translation>
         </message>
         <message>
+            <source>through bastion %1</source>
+            <translation>через bastion %1</translation>
+        </message>
+        <message>
             <source>direct connection</source>
             <translation>прямое подключение</translation>
+        </message>
+        <message>
+            <source>certificate of ServerGuard</source>
+            <translation>сертификат ServerGuard</translation>
         </message>
         <message>
             <source>access ends in %1</source>
@@ -10259,10 +10367,40 @@ Not sent to: %1.</source>
             <translation>Это не имя пользователя.</translation>
         </message>
         <message>
+            <source>Could not sign in to the bastion %1:
+%2</source>
+            <translation>Не удалось войти на bastion %1:
+%2</translation>
+        </message>
+        <message>
+            <source>The key of the bastion %1 is not the one Central knows (%2). Nothing was sent through it.</source>
+            <translation>Ключ bastion %1 не совпадает с известным Central (%2). Через него ничего не отправлено.</translation>
+        </message>
+        <message>
             <source>Could not sign in to %1 (%2:%3):
 %4</source>
             <translation>Не удалось войти на %1 (%2:%3):
 %4</translation>
+        </message>
+        <message>
+            <source>SSH certificates</source>
+            <translation>SSH-сертификаты</translation>
+        </message>
+        <message>
+            <source>The server %1 will accept certificates of ServerGuard for these login users (comma-separated). sshd is checked (sshd -t) before it is reloaded.</source>
+            <translation>Сервер %1 будет принимать сертификаты ServerGuard для этих пользователей (через запятую). Перед перезагрузкой sshd конфигурация проверяется (sshd -t).</translation>
+        </message>
+        <message>
+            <source>The server now accepts certificates of ServerGuard. Keys in authorized_keys still work until you remove them.</source>
+            <translation>Теперь сервер принимает сертификаты ServerGuard. Ключи в authorized_keys работают, пока вы их не удалите.</translation>
+        </message>
+        <message>
+            <source>No local socket for the connection through the bastion.</source>
+            <translation>Не удалось создать локальный сокет для подключения через bastion.</translation>
+        </message>
+        <message>
+            <source>The bastion did not open a connection to %1:%2 (%3). Its SSH server must allow forwarding for this user (a certificate of ServerGuard allows it; a key in authorized_keys with no-port-forwarding does not).</source>
+            <translation>Bastion не открыл соединение с %1:%2 (%3). Его SSH-сервер должен разрешать переадресацию этому пользователю (сертификат ServerGuard её разрешает, ключ в authorized_keys с no-port-forwarding — нет).</translation>
         </message>
     </context>
     <context>

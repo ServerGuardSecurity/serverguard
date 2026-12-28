@@ -101,6 +101,14 @@ ServerDetailDialog::ServerDetailDialog(
 
 ServerDetailDialog::~ServerDetailDialog() = default;
 
+void ServerDetailDialog::setCertificatesAction(const std::function<void()>& prepare)
+{
+    m_certificatesButton->setVisible(static_cast<bool>(prepare));
+    disconnect(m_certificatesButton, nullptr, this, nullptr);
+    if (prepare)
+        connect(m_certificatesButton, &QPushButton::clicked, this, [prepare]() { prepare(); });
+}
+
 void ServerDetailDialog::setTerminalAction(const std::function<void()>& open)
 {
     m_terminalButton->setVisible(static_cast<bool>(open));
@@ -195,6 +203,13 @@ void ServerDetailDialog::setupUi()
                                              "that you may and keeps the journal; it never sees the session."));
     m_terminalButton->hide();
     headerLayout->addWidget(m_terminalButton);
+
+    m_certificatesButton = new QPushButton(QObject::tr("Trust ServerGuard certificates..."), this);
+    m_certificatesButton->setMinimumHeight(40);
+    m_certificatesButton->setToolTip(QObject::tr("sshd of the server will accept short SSH certificates signed by "
+                                                 "Central: the server itself then refuses whoever has no access."));
+    m_certificatesButton->hide();
+    headerLayout->addWidget(m_certificatesButton);
 
     auto *closeButton = new QPushButton(QObject::tr("Close"), this);
     closeButton->setMinimumHeight(40);

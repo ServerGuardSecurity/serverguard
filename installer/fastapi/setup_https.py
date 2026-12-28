@@ -466,6 +466,14 @@ def ensure_relay_keys():
     print(result.stdout.strip())
 
 
+def ensure_ssh_ca():
+    """The SSH user certificate authority (stage 7): made by root, read by the API (ssh_ca.py)."""
+    result = run([str(VENV_PYTHON), "-B", str(INSTALL_DIR / "ssh_ca.py"), "--init"], check=False)
+    if result.returncode != 0:
+        raise SetupError(f"The SSH certificate authority could not be made:\n{result.stdout[-2000:]}")
+    print(result.stdout.strip())
+
+
 def install_service():
     if not API_SCRIPT.is_file():
         raise SetupError(f"auth_api.py is missing: {API_SCRIPT}")
@@ -850,6 +858,7 @@ def main():
 
     verify_application_imports()
     ensure_relay_keys()
+    ensure_ssh_ca()
 
     install_service()
     wait_api()

@@ -1,3 +1,4 @@
+#include "common/ssh/sshcertificate.h"
 #include "sshclient.h"
 #include "sshchannel.h"
 #include "sshhostkey.h"
@@ -118,6 +119,8 @@ bool SshClient::open(const QString& host, unsigned int port, const QString& user
     ssh_options_set(session_, SSH_OPTIONS_HOST, hostBytes.constData());
     ssh_options_set(session_, SSH_OPTIONS_USER, userBytes.constData());
     ssh_options_set(session_, SSH_OPTIONS_PORT, &port);
+    if (socket_ != SSH_INVALID_SOCKET)
+        ssh_options_set(session_, SSH_OPTIONS_FD, &socket_);  // through a bastion: the key of the target is checked all the same
 
     // Before any key or password is offered.
     if (!SshHostKey::connectVerified(session_, host, port, error))
@@ -143,13 +146,25 @@ bool SshClient::open(const QString& host, unsigned int port, const QString& user
         break;
     }
 
-    if (signInWithKey())
+    if (signInWithCertificate() || signInWithKey())
         return true;
     if (!signInWithPassword(error))
         return false;
     if (!signedInWithKey_)
         offerKey();
     return true;
+}
+
+bool SshClient::signInWithCertificate()
+{
+    if (certificate_.isEmpty() || !certificateKey_)
+        return false;
+    if (!SshCertificate::attach(certificateKey_.get(), certificate_))
+        return false;
+    signedInWithCertificate_ = ssh_userauth_publickey(session_, nullptr, certificateKey_.get()) == SSH_AUTH_SUCCESS;
+    signedInWithKey_ = signedInWithCertificate_;
+    certificateKey_.reset();  // used once
+    return signedInWithCertificate_;
 }
 
 bool SshClient::signInWithKey()

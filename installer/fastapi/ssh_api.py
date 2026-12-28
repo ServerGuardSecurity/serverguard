@@ -12,8 +12,18 @@ the relay. Central decides and keeps the journal:
 * GET  /api/v1/ssh/sessions                  the journal (ssh.sessions.view, servers in the access)
 * POST /api/v1/ssh/sessions/{id}/terminate   ask the session to close (ssh.sessions.terminate)
 
-A Desktop that does not obey the heartbeat is not stopped by this alone: the
-server-side check is the SSH user certificate of stage 7.
+Stage 7 (1.15.0):
+* the answer to POST /ssh/sessions names the bastion when the server or its
+  network zone has one (route "bastion"): the Desktop jumps through it;
+* POST /api/v1/ssh/certificates               certificates for the key of the Desktop, for minutes,
+                                              for this session's server and login (and the bastion);
+* GET  /api/v1/ssh/ca, /api/v1/ssh/ca/setup   the public key of the CA and the commands that make a
+                                              server trust it (ssh.connect.privileged on the server);
+* GET/POST/PATCH /api/v1/ssh/bastions, POST /api/v1/ssh/bastions/{id}/archive, PUT /api/v1/ssh/routes
+                                              bastions and routes (ssh.bastions.manage).
+
+With certificates the server itself refuses whoever Central did not sign for:
+the heartbeat is then no longer the only control.
 """
 
 from __future__ import annotations
@@ -21,6 +31,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, Literal
 from uuid import UUID
 
@@ -30,6 +41,7 @@ from pydantic import BaseModel, Field
 
 import audit_trail
 import rbac
+import ssh_ca
 from protected_operations import answer_refusal, refusal
 
 logger = logging.getLogger("serverguard.ssh")
@@ -60,6 +72,30 @@ class EndRequest(BaseModel):
 
 class ReasonRequest(BaseModel):
     reason: str = Field(min_length=1, max_length=1000)
+
+
+class CertificateRequest(BaseModel):
+    session: UUID
+    public_key: str = Field(min_length=20, max_length=2000)
+    # A key of its own for the bastion (the Desktop makes one per hop); else the same key.
+    bastion_public_key: str | None = Field(default=None, min_length=20, max_length=2000)
+
+
+class BastionRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    host: str = Field(min_length=1, max_length=255, pattern=r"^[A-Za-z0-9.:_-]{1,255}$")
+    port: int = Field(default=22, ge=1, le=65535)
+    username: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z_][A-Za-z0-9._-]{0,127}$")
+    host_key_fingerprint: str | None = Field(default=None, pattern=r"^SHA256:[A-Za-z0-9+/]{43}$")
+    description: str | None = Field(default=None, max_length=2000)
+    data_center: UUID | None = None
+    network_zone: UUID | None = None
+
+
+class RouteRequest(BaseModel):
+    scope_type: Literal["server", "network_zone"]
+    target_id: UUID
+    bastion: UUID | None = None  # None: direct (or the bastion of the zone, for a server)
 
 
 def _moment(value: datetime | None) -> str | None:
@@ -106,6 +142,14 @@ def register_ssh_routes(
             logger.exception("SSH session request failed")
             return answer_refusal("unavailable", "SSH sessions are temporarily unavailable.")
 
+    def ca_directory() -> Path:
+        from auth_api import load_database_config  # at call time: auth_api imports this module
+
+        return ssh_ca.configured_directory(load_database_config)
+
+    def ca_ready() -> bool:
+        return (ca_directory() / "ca.key").is_file()
+
     def fresh_access(cur, payload) -> rbac.Access:
         user = rbac.load_user(cur, int(payload["sub"]))
         if user is None:
@@ -122,15 +166,28 @@ def register_ssh_routes(
         def work():
             with get_database_connection() as conn, conn.cursor() as cur:
                 cur.execute(
-                    """SELECT id, name, COALESCE(host(management_ip), hostname), COALESCE(management_port, 22),
-                              management_username
-                       FROM servers WHERE public_id=%s AND deleted_at IS NULL""",
+                    """SELECT s.id, s.name, COALESCE(host(s.management_ip), s.hostname), COALESCE(s.management_port, 22),
+                              s.management_username, COALESCE(s.ssh_bastion_id, z.ssh_bastion_id)
+                       FROM servers s JOIN network_zones z ON z.id = s.network_zone_id
+                       WHERE s.public_id=%s AND s.deleted_at IS NULL""",
                     (str(data.server),),
                 )
                 row = cur.fetchone()
                 if row is None:
                     raise Refused(404, "not_found", "Server was not found.")
-                server_id, name, host, port, default_user = row
+                server_id, name, host, port, default_user, bastion_id = row
+                bastion = None
+                if bastion_id is not None:
+                    cur.execute(
+                        """SELECT id, public_id, name, host, port, username, host_key_fingerprint
+                           FROM ssh_bastions WHERE id=%s AND archived_at IS NULL""",
+                        (bastion_id,),
+                    )
+                    found = cur.fetchone()
+                    if found is None:
+                        raise Refused(409, "bastion_archived", "The bastion of this server is archived.")
+                    bastion = {"id": str(found[1]), "name": found[2], "host": found[3], "port": found[4],
+                               "username": found[5], "host_key_fingerprint": found[6]}
                 decision = decide_session(access, server_id, data.login_user)
                 if not host:
                     raise Refused(409, "no_address", "The server has no management address.")
@@ -139,11 +196,11 @@ def register_ssh_routes(
                 session_row = cur.fetchone()
                 cur.execute(
                     """INSERT INTO ssh_sessions (user_id, session_id, server_id, route, login_user, privileged,
-                                                 client_ip, reason, valid_until)
-                       VALUES (%s,%s,%s,'direct',%s,%s,%s,%s,%s) RETURNING public_id""",
-                    (access.user_id, session_row[0] if session_row else None, server_id, data.login_user,
-                     data.login_user in PRIVILEGED_USERS, audit_trail.current().get("ip"),
-                     (data.reason or "").strip() or None, until),
+                                                 client_ip, reason, valid_until, bastion_id)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING public_id""",
+                    (access.user_id, session_row[0] if session_row else None, server_id,
+                     "bastion" if bastion else "direct", data.login_user, data.login_user in PRIVILEGED_USERS,
+                     audit_trail.current().get("ip"), (data.reason or "").strip() or None, until, bastion_id),
                 )
                 ident = cur.fetchone()[0]
                 audit_trail.record(cur, access.user_id, "ssh.session.start", "server", str(data.server),
@@ -151,8 +208,10 @@ def register_ssh_routes(
                                    details={"session": str(ident), "login_user": data.login_user, "server": name,
                                             "role": decision.role, "valid_until": _moment(until)})
             return {"session": {"id": str(ident), "host": host, "port": port, "login_user": data.login_user,
-                                "server_name": name, "default_user": default_user, "route": "direct",
-                                "valid_until": _moment(until), "heartbeat_seconds": HEARTBEAT_SECONDS}}
+                                "server_name": name, "server_id": str(data.server), "default_user": default_user,
+                                "route": "bastion" if bastion else "direct", "bastion": bastion,
+                                "valid_until": _moment(until), "heartbeat_seconds": HEARTBEAT_SECONDS,
+                                "certificates": ca_ready()}}
 
         return answer(work)
 
@@ -299,6 +358,282 @@ def register_ssh_routes(
                 )
                 audit_trail.record(cur, access.user_id, "ssh.session.terminate", "ssh_session", str(session_id),
                                    access=access, details={"reason": data.reason.strip(), "owner": owner})
+            return {}
+
+        return answer(work)
+
+    # ------------------------------------------------------------------ certificates (stage 7)
+
+    @app.post("/api/v1/ssh/certificates")
+    def certificates(data: CertificateRequest, authorization: str | None = Header(default=None)):
+        payload = verify_token(authorization)
+        if payload is None:
+            return rbac.deny(401, "authentication_required")
+
+        def work():
+            directory = ca_directory()
+            try:
+                user_key = ssh_ca.parse_user_key(data.public_key)
+                bastion_key = ssh_ca.parse_user_key(data.bastion_public_key) if data.bastion_public_key else user_key
+            except ssh_ca.CertificateError as error:
+                raise Refused(422, "invalid_key", str(error)) from error
+            with get_database_connection() as conn, conn.cursor() as cur:
+                access = fresh_access(cur, payload)
+                ident, server_id, login_user, ended_at, terminate_at, until = own_session(cur, access, data.session)
+                if ended_at is not None or terminate_at is not None:
+                    raise Refused(409, "session_ended", "The session has ended.")
+                decision = decide_session(access, server_id, login_user)  # the access, decided again now
+                now = datetime.now(UTC)
+                ends = valid_until(access, decision) or now + ssh_ca.LIFETIME
+                if until is not None:
+                    ends = min(ends, until)
+                cur.execute(
+                    """SELECT v.public_id, b.id, b.public_id, b.username FROM ssh_sessions s
+                       JOIN servers v ON v.id = s.server_id LEFT JOIN ssh_bastions b ON b.id = s.bastion_id
+                       WHERE s.id=%s""",
+                    (ident,),
+                )
+                server_public, bastion_id, bastion_public, bastion_user = cur.fetchone()
+                fingerprint = ssh_ca.fingerprint(user_key)
+                hops = [("server", server_id, [ssh_ca.principal_for_server(str(server_public), login_user)], True,
+                         False, user_key)]
+                if bastion_id is not None:
+                    hops.append(("bastion", bastion_id,
+                                 [ssh_ca.principal_for_bastion(str(bastion_public), bastion_user)], False, True,
+                                 bastion_key))
+                result = {}
+                for kind, target, principals, pty, forwarding, hop_key in hops:
+                    after, before = now - ssh_ca.CLOCK_SKEW, min(ends, now + ssh_ca.LIFETIME)
+                    if before <= now:
+                        raise Refused(403, "access_ended", "Your access to this server has ended.")
+                    cur.execute(
+                        """INSERT INTO ssh_certificates (user_id, ssh_session_id, server_id, bastion_id, principals,
+                                                         key_fingerprint, valid_after, valid_before)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING serial""",
+                        (access.user_id, ident, target if kind == "server" else None,
+                         target if kind == "bastion" else None, principals, ssh_ca.fingerprint(hop_key), after, before),
+                    )
+                    serial = cur.fetchone()[0]
+                    try:
+                        line, _, _ = ssh_ca.sign(directory, hop_key, serial, f"{access.username}:{data.session}",
+                                                 principals, before, pty=pty, port_forwarding=forwarding, now=now)
+                    except ssh_ca.CertificateError as error:
+                        raise Refused(503, "ca_not_configured", str(error)) from error
+                    result[kind] = {"certificate": line, "serial": serial, "principals": principals,
+                                    "valid_before": _moment(before)}
+                    if kind == "server":
+                        cur.execute("UPDATE ssh_sessions SET certificate_serial=%s WHERE id=%s", (serial, ident))
+                audit_trail.record(cur, access.user_id, "ssh.certificate.issue", "ssh_session", str(data.session),
+                                   access=access, permission="ssh.connect",
+                                   details={"key": fingerprint,
+                                            "serials": [item["serial"] for item in result.values()],
+                                            "principals": [p for item in result.values() for p in item["principals"]]})
+            return {"certificates": result}
+
+        return answer(work)
+
+    @app.get("/api/v1/ssh/ca")
+    def certificate_authority(authorization: str | None = Header(default=None)):
+        if verify_token(authorization) is None:
+            return rbac.deny(401, "authentication_required")
+
+        def work():
+            try:
+                key = ssh_ca.load_key(ca_directory())
+            except ssh_ca.CertificateError as error:
+                raise Refused(503, "ca_not_configured", str(error)) from error
+            return {"public_key": ssh_ca.public_line(key), "fingerprint": ssh_ca.fingerprint(key.public_key()),
+                    "lifetime_seconds": int(ssh_ca.LIFETIME.total_seconds())}
+
+        return answer(work)
+
+    @app.get("/api/v1/ssh/ca/setup")
+    def certificate_setup(server: UUID, users: str = Query(min_length=1, max_length=500),
+                          authorization: str | None = Header(default=None)):
+        """The commands that make one server trust the CA, for these login users."""
+        access, denied = authorize(authorization, "ssh.connect.privileged")
+        if denied:
+            return denied
+
+        def work():
+            logins = sorted({item.strip() for item in users.split(",") if item.strip()})
+            with get_database_connection() as conn, conn.cursor() as cur:
+                cur.execute("SELECT id FROM servers WHERE public_id=%s AND deleted_at IS NULL", (str(server),))
+                row = cur.fetchone()
+                if row is None or not access.allows("infrastructure.view", "server", row[0]):
+                    raise Refused(404, "not_found", "Server was not found.")
+                if not access.allows("ssh.connect.privileged", "server", row[0]):
+                    raise Refused(403, "scope_denied", "You may not configure SSH of this server.")
+            try:
+                line = ssh_ca.public_line(ssh_ca.load_key(ca_directory()))
+                script = ssh_ca.server_setup_script(
+                    line, {login: [ssh_ca.principal_for_server(str(server), login)] for login in logins})
+            except ssh_ca.CertificateError as error:
+                raise Refused(422 if "user name" in str(error) else 503, "ca_not_configured", str(error)) from error
+            return {"script": script, "principals": {login: ssh_ca.principal_for_server(str(server), login)
+                                                     for login in logins}}
+
+        return answer(work)
+
+    # ------------------------------------------------------------------ bastions (stage 7)
+
+    def place_of(cur, data_center: UUID | None, zone: UUID | None) -> tuple[int | None, int | None, str, int | None]:
+        """(data center id, zone id, scope kind, scope id) of a bastion."""
+        if zone is not None:
+            cur.execute("SELECT id, data_center_id FROM network_zones WHERE public_id=%s AND deleted_at IS NULL",
+                        (str(zone),))
+            row = cur.fetchone()
+            if row is None:
+                raise Refused(404, "not_found", "Network zone was not found.")
+            return row[1], row[0], "network_zone", row[0]
+        if data_center is not None:
+            cur.execute("SELECT id FROM data_centers WHERE public_id=%s AND deleted_at IS NULL", (str(data_center),))
+            row = cur.fetchone()
+            if row is None:
+                raise Refused(404, "not_found", "Data center was not found.")
+            return row[0], None, "data_center", row[0]
+        return None, None, "global", None
+
+    @app.get("/api/v1/ssh/bastions")
+    def bastions(authorization: str | None = Header(default=None)):
+        access, denied = authorize(authorization, "infrastructure.view")
+        if denied:
+            return denied
+        with get_database_connection() as conn, conn.cursor() as cur:
+            cur.execute(
+                """SELECT b.public_id, b.name, b.host, b.port, b.username, b.host_key_fingerprint, b.description,
+                          b.data_center_id, b.network_zone_id, d.public_id, z.public_id
+                   FROM ssh_bastions b LEFT JOIN data_centers d ON d.id = b.data_center_id
+                   LEFT JOIN network_zones z ON z.id = b.network_zone_id
+                   WHERE b.archived_at IS NULL ORDER BY b.name"""
+            )
+            rows = cur.fetchall()
+        items = []
+        for public_id, name, host, port, user, fingerprint, description, dc, zone, dc_public, zone_public in rows:
+            kind, target = ("network_zone", zone) if zone else ("data_center", dc) if dc else ("global", None)
+            if kind != "global" and not access.allows("infrastructure.view", kind, target):
+                continue
+            items.append({"id": str(public_id), "name": name, "host": host, "port": port, "username": user,
+                          "host_key_fingerprint": fingerprint, "description": description or "",
+                          "data_center": str(dc_public) if dc_public else None,
+                          "network_zone": str(zone_public) if zone_public else None,
+                          "can_manage": access.allows("ssh.bastions.manage", kind, target)})
+        return {"success": True, "bastions": items}
+
+    @app.post("/api/v1/ssh/bastions")
+    def create_bastion(data: BastionRequest, authorization: str | None = Header(default=None)):
+        access, denied = authorize(authorization, "ssh.bastions.manage")
+        if denied:
+            return denied
+
+        def work():
+            with get_database_connection() as conn, conn.cursor() as cur:
+                dc, zone, kind, target = place_of(cur, data.data_center, data.network_zone)
+                if not access.allows("ssh.bastions.manage", kind, target):
+                    raise Refused(403, "scope_denied", "You may not add bastions here.")
+                organization = None
+                cur.execute("SELECT id FROM organizations WHERE deleted_at IS NULL ORDER BY id LIMIT 1")
+                organization = cur.fetchone()[0]
+                cur.execute(
+                    """INSERT INTO ssh_bastions (organization_id, data_center_id, network_zone_id, name, host, port,
+                                                 username, host_key_fingerprint, description, created_by)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING public_id""",
+                    (organization, dc, zone, data.name.strip(), data.host, data.port, data.username,
+                     data.host_key_fingerprint, (data.description or "").strip() or None, access.user_id),
+                )
+                ident = cur.fetchone()[0]
+                audit_trail.record(cur, access.user_id, "ssh.bastion.create", "ssh_bastion", str(ident),
+                                   access=access, details=data.model_dump(mode="json"))
+            return {"bastion": str(ident)}
+
+        return answer(work)
+
+    def bastion_of(cur, access: rbac.Access, public_id: UUID):
+        cur.execute(
+            """SELECT id, data_center_id, network_zone_id FROM ssh_bastions WHERE public_id=%s AND archived_at IS NULL
+               FOR UPDATE""",
+            (str(public_id),),
+        )
+        row = cur.fetchone()
+        if row is None:
+            raise Refused(404, "not_found", "The bastion was not found.")
+        kind, target = ("network_zone", row[2]) if row[2] else ("data_center", row[1]) if row[1] else ("global", None)
+        if not access.allows("ssh.bastions.manage", kind, target):
+            raise Refused(403, "scope_denied", "You may not change this bastion.")
+        return row[0]
+
+    @app.patch("/api/v1/ssh/bastions/{bastion_id}")
+    def update_bastion(bastion_id: UUID, data: BastionRequest, authorization: str | None = Header(default=None)):
+        access, denied = authorize(authorization, "ssh.bastions.manage")
+        if denied:
+            return denied
+
+        def work():
+            with get_database_connection() as conn, conn.cursor() as cur:
+                ident = bastion_of(cur, access, bastion_id)
+                dc, zone, kind, target = place_of(cur, data.data_center, data.network_zone)
+                if not access.allows("ssh.bastions.manage", kind, target):
+                    raise Refused(403, "scope_denied", "You may not move the bastion there.")
+                cur.execute(
+                    """UPDATE ssh_bastions SET name=%s, host=%s, port=%s, username=%s, host_key_fingerprint=%s,
+                              description=%s, data_center_id=%s, network_zone_id=%s, updated_at=NOW() WHERE id=%s""",
+                    (data.name.strip(), data.host, data.port, data.username, data.host_key_fingerprint,
+                     (data.description or "").strip() or None, dc, zone, ident),
+                )
+                audit_trail.record(cur, access.user_id, "ssh.bastion.update", "ssh_bastion", str(bastion_id),
+                                   access=access, details=data.model_dump(mode="json"))
+            return {}
+
+        return answer(work)
+
+    @app.post("/api/v1/ssh/bastions/{bastion_id}/archive")
+    def archive_bastion(bastion_id: UUID, data: ReasonRequest, authorization: str | None = Header(default=None)):
+        access, denied = authorize(authorization, "ssh.bastions.manage")
+        if denied:
+            return denied
+
+        def work():
+            with get_database_connection() as conn, conn.cursor() as cur:
+                ident = bastion_of(cur, access, bastion_id)
+                cur.execute("SELECT COUNT(*) FROM servers WHERE ssh_bastion_id=%s AND deleted_at IS NULL", (ident,))
+                servers = cur.fetchone()[0]
+                cur.execute("SELECT COUNT(*) FROM network_zones WHERE ssh_bastion_id=%s AND deleted_at IS NULL",
+                            (ident,))
+                if servers or cur.fetchone()[0]:
+                    raise Refused(409, "bastion_in_use", "Servers or networks still go through this bastion.")
+                cur.execute("UPDATE ssh_bastions SET archived_at=NOW(), updated_at=NOW() WHERE id=%s", (ident,))
+                audit_trail.record(cur, access.user_id, "ssh.bastion.archive", "ssh_bastion", str(bastion_id),
+                                   access=access, details={"reason": data.reason.strip()})
+            return {}
+
+        return answer(work)
+
+    @app.put("/api/v1/ssh/routes")
+    def set_route(data: RouteRequest, authorization: str | None = Header(default=None)):
+        access, denied = authorize(authorization, "ssh.bastions.manage")
+        if denied:
+            return denied
+
+        def work():
+            table = "servers" if data.scope_type == "server" else "network_zones"
+            with get_database_connection() as conn, conn.cursor() as cur:
+                cur.execute(f"SELECT id FROM {table} WHERE public_id=%s AND deleted_at IS NULL", (str(data.target_id),))
+                row = cur.fetchone()
+                if row is None or not access.allows("infrastructure.view", data.scope_type, row[0]):
+                    raise Refused(404, "not_found", "The object was not found.")
+                if not access.allows("ssh.bastions.manage", data.scope_type, row[0]):
+                    raise Refused(403, "scope_denied", "You may not change the SSH route here.")
+                bastion = None
+                if data.bastion is not None:
+                    cur.execute("SELECT id FROM ssh_bastions WHERE public_id=%s AND archived_at IS NULL",
+                                (str(data.bastion),))
+                    found = cur.fetchone()
+                    if found is None:
+                        raise Refused(404, "not_found", "The bastion was not found.")
+                    bastion = found[0]
+                cur.execute(f"UPDATE {table} SET ssh_bastion_id=%s WHERE id=%s", (bastion, row[0]))
+                audit_trail.record(cur, access.user_id, "ssh.route.set", data.scope_type, str(data.target_id),
+                                   access=access, details={"bastion": str(data.bastion) if data.bastion else None})
             return {}
 
         return answer(work)

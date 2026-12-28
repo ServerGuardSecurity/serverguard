@@ -2,6 +2,7 @@
 #define SSHCLIENT_H
 
 #include "sshaccess.h"
+#include "common/ssh/sshcertificate.h"
 
 #include <libssh/libssh.h>
 
@@ -63,6 +64,18 @@ public:
     bool open(const QString& host, unsigned int port, const QString& user, const SshPrompts& prompts, QString& error,
               const SshAccess::Choice& access = {});
 
+    // Stage 7. Before open(): a certificate of Central for a key made for this
+    // connection ("ecdsa-sha2-nistp256-cert-v01@openssh.com AAAA..."), tried first; and a
+    // socket that already leads to the server (the channel through a bastion,
+    // see SshJump) instead of a TCP connection of its own.
+    void setCertificate(const QByteArray& certificate, SshCertificate::Key key)
+    {
+        certificate_ = certificate;
+        certificateKey_ = std::move(key);
+    }
+    void setSocket(socket_t socket) { socket_ = socket; }
+    bool signedInWithCertificate() const { return signedInWithCertificate_; }
+
     // Runs a command. input is sent to its standard input, live gets the output at once.
     bool exec(const QByteArray& command, QString& output, int timeoutMs, int* exitCode, QString& error,
               const QByteArray& input = QByteArray(), const std::function<void(const QString&)>& live = nullptr);
@@ -81,6 +94,7 @@ public:
     QString lastError() const;
 
 private:
+    bool signInWithCertificate();
     bool signInWithKey();
     bool signInWithKeyFile(QString keyFile, QString& error);
     bool tryKeyFile(const QString& keyFile, QString& error, bool& cancelled);
@@ -91,6 +105,10 @@ private:
     ssh_session session_ = nullptr;
     bool connected_ = false;
     bool signedInWithKey_ = false;
+    bool signedInWithCertificate_ = false;
+    QByteArray certificate_;
+    SshCertificate::Key certificateKey_;  // made for this connection only (SshCertificate::generate)
+    socket_t socket_ = SSH_INVALID_SOCKET;
     QString host_;
     unsigned int port_ = 22;
     QString user_;

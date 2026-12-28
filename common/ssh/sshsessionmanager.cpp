@@ -1,5 +1,7 @@
 #include "sshsessionmanager.h"
 
+#include "common/ssh/rootshell.h"
+#include "common/ssh/sshjump.h"
 #include "common/ssh/sshptychannel.h"
 #include "common/sshaccess.h"
 #include "common/sshclient.h"
@@ -18,16 +20,32 @@
 #include <QRegularExpression>
 #include <QTabWidget>
 #include <QTimer>
+#include <QUrl>
 #include <QVBoxLayout>
 
 #include <memory>
+
+struct SshSessionManager::SessionKeys
+{
+    SshCertificate::Key server, bastion;
+    QByteArray serverPublic, bastionPublic;
+};
+
+struct SshSessionManager::Connection
+{
+    std::unique_ptr<SshJump> jump;      // through a bastion; destroyed after the client
+    std::unique_ptr<SshClient> client;  // signed in on the server
+    bool viaBastion = false;
+    bool certificate = false;
+};
 
 // One open session: the SSH connection, its shell, the screen and the talk with Central.
 class SshSessionManager::Tab : public QWidget
 {
 public:
-    Tab(ApiClient* api, const QJsonObject& session, std::unique_ptr<SshClient> client, QWidget* parent)
-        : QWidget(parent), api_(api), session_(session), client_(std::move(client))
+    Tab(ApiClient* api, const QJsonObject& session, Connection connection, QWidget* parent)
+        : QWidget(parent), api_(api), session_(session), jump_(std::move(connection.jump)),
+          client_(std::move(connection.client)), certificate_(connection.certificate)
     {
         auto* layout = new QVBoxLayout(this);
         layout->setContentsMargins(0, 0, 0, 0);
@@ -142,7 +160,12 @@ private:
 
     void showStatus()
     {
-        QString text = title() + "  ·  "_s + QObject::tr("direct connection");
+        QString text = title() + "  ·  "_s
+                       + (jump_ ? QObject::tr("through bastion %1")
+                                      .arg(session_.value("bastion"_s).toObject().value("name"_s).toString())
+                                : QObject::tr("direct connection"));
+        if (certificate_)
+            text += "  ·  "_s + QObject::tr("certificate of ServerGuard");
         if (validUntil_.isValid())
         {
             const qint64 left = QDateTime::currentDateTimeUtc().secsTo(validUntil_);
@@ -162,7 +185,9 @@ private:
 
     ApiClient* api_;
     QJsonObject session_;
+    std::unique_ptr<SshJump> jump_;  // declared first: destroyed after the client that uses its socket
     std::unique_ptr<SshClient> client_;
+    bool certificate_ = false;
     QLabel* status_ = nullptr;
     TerminalWidget* terminal_ = nullptr;
     SshPtyChannel* channel_ = nullptr;
@@ -266,6 +291,79 @@ int SshSessionManager::openSessions() const
     return count;
 }
 
+QString SshSessionManager::fingerprintOf(ssh_session session)
+{
+    ssh_key key = nullptr;
+    if (ssh_get_server_publickey(session, &key) != SSH_OK)
+        return QString();
+    unsigned char* hash = nullptr;
+    size_t length = 0;
+    QString result;
+    if (ssh_get_publickey_hash(key, SSH_PUBLICKEY_HASH_SHA256, &hash, &length) == SSH_OK)
+    {
+        result = "SHA256:"_s + QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(hash),
+                                                              static_cast<qsizetype>(length))
+                                                       .toBase64(QByteArray::OmitTrailingEquals));
+        ssh_clean_pubkey_hash(&hash);
+    }
+    ssh_key_free(key);
+    return result;
+}
+
+void SshSessionManager::requestSession(const Target& target, const QString& login, const Ready& ready)
+{
+    QPointer<SshSessionManager> self(this);
+    api_->request("POST", "/api/v1/ssh/sessions"_s,
+                  [self, ready](const ApiClient::Response& response)
+                  {
+                      if (!self)
+                          return;
+                      if (!response.ok)
+                      {
+                          const QString known = refusalText(response.code);
+                          QMessageBox::warning(self->parentWindow_, QObject::tr("SSH terminal"),
+                                               known.isEmpty() ? response.error : known);
+                          return;
+                      }
+                      const QJsonObject session = response.object.value("session"_s).toObject();
+                      if (!session.value("certificates"_s).toBool())
+                      {
+                          ready(session, QJsonObject(), nullptr);  // Central has no certificate authority: keys as before
+                          return;
+                      }
+                      // A key per hop, made now and only in memory: Central signs the public parts.
+                      auto keys = std::make_shared<SessionKeys>();
+                      const bool bastion = !session.value("bastion"_s).toObject().isEmpty();
+                      if (!SshCertificate::generate(keys->server, keys->serverPublic)
+                          || (bastion && !SshCertificate::generate(keys->bastion, keys->bastionPublic)))
+                      {
+                          ready(session, QJsonObject(), nullptr);
+                          return;
+                      }
+                      QJsonObject body{{"session"_s, session.value("id"_s).toString()},
+                                       {"public_key"_s, QString::fromLatin1(keys->serverPublic)}};
+                      if (bastion)
+                          body.insert("bastion_public_key"_s, QString::fromLatin1(keys->bastionPublic));
+                      self->api_->request(
+                          "POST", "/api/v1/ssh/certificates"_s,
+                          [self, ready, session, keys](const ApiClient::Response& answer)
+                          {
+                              if (!self)
+                                  return;
+                              if (!answer.ok && answer.code != "ca_not_configured"_s)
+                              {
+                                  const QString known = refusalText(answer.code);
+                                  QMessageBox::warning(self->parentWindow_, QObject::tr("SSH terminal"),
+                                                       known.isEmpty() ? answer.error : known);
+                                  return;
+                              }
+                              ready(session, answer.object.value("certificates"_s).toObject(), keys);
+                          },
+                          body);
+                  },
+                  QJsonObject{{"server"_s, target.serverId}, {"login_user"_s, login}});
+}
+
 void SshSessionManager::open(const Target& target)
 {
     bool accepted = false;
@@ -283,49 +381,97 @@ void SshSessionManager::open(const Target& target)
         return;
     }
     QPointer<SshSessionManager> self(this);
-    api_->request("POST", "/api/v1/ssh/sessions"_s,
-                  [self, target, login](const ApiClient::Response& response)
-                  {
-                      if (!self)
-                          return;
-                      if (!response.ok)
-                      {
-                          const QString known = refusalText(response.code);
-                          QMessageBox::warning(self->parentWindow_, QObject::tr("SSH terminal"),
-                                               known.isEmpty() ? response.error : known);
-                          return;
-                      }
-                      self->start(target, login, response.object.value("session"_s).toObject());
-                  },
-                  QJsonObject{{"server"_s, target.serverId}, {"login_user"_s, login}});
+    requestSession(target, login,
+                   [self](const QJsonObject& session, const QJsonObject& certificates,
+                          const std::shared_ptr<SessionKeys>& keys)
+                   {
+                       if (self)
+                           self->start(session, certificates, keys);
+                   });
 }
 
-void SshSessionManager::start(const Target& target, const QString& login, const QJsonObject& session)
+bool SshSessionManager::connect(const QJsonObject& session, const QJsonObject& certificates, SessionKeys* keys,
+                                Connection& connection, QString& error)
 {
     const QString host = session.value("host"_s).toString();
     const auto port = static_cast<unsigned int>(session.value("port"_s).toInt(22));
+    const QString login = session.value("login_user"_s).toString();
+    const QJsonObject bastion = session.value("bastion"_s).toObject();
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    struct Restore
+    {
+        ~Restore() { QApplication::restoreOverrideCursor(); }
+    } restore;
+
+    auto client = std::make_unique<SshClient>();
+    if (keys)
+        client->setCertificate(certificates.value("server"_s).toObject().value("certificate"_s).toString().toLatin1(),
+                               std::move(keys->server));
+    if (!bastion.isEmpty())
+    {
+        // 1. The bastion: its key (SshHostKey, and the fingerprint Central knows), then sign in.
+        const QString bastionHost = bastion.value("host"_s).toString();
+        const auto bastionPort = static_cast<unsigned int>(bastion.value("port"_s).toInt(22));
+        const QString bastionUser = bastion.value("username"_s).toString();
+        auto jumpClient = std::make_shared<SshClient>();
+        if (keys)
+            jumpClient->setCertificate(
+                certificates.value("bastion"_s).toObject().value("certificate"_s).toString().toLatin1(),
+                std::move(keys->bastion));
+        SshAccess::Choice choice;
+        SshAccess::load(bastionHost, bastionPort, bastionUser, choice, error);
+        if (!jumpClient->open(bastionHost, bastionPort, bastionUser, SshPrompts::dialogs(parentWindow_), error, choice))
+        {
+            error = QObject::tr("Could not sign in to the bastion %1:\n%2").arg(bastion.value("name"_s).toString(), error);
+            return false;
+        }
+        const QString expected = bastion.value("host_key_fingerprint"_s).toString();
+        if (!expected.isEmpty() && fingerprintOf(jumpClient->get()) != expected)
+        {
+            error = QObject::tr("The key of the bastion %1 is not the one Central knows (%2). Nothing was sent "
+                                "through it.")
+                        .arg(bastion.value("name"_s).toString(), expected);
+            return false;
+        }
+        // 2. A channel from the bastion to the server, 3. the server through it.
+        connection.jump = std::make_unique<SshJump>();
+        connection.jump->keep(jumpClient);
+        if (!connection.jump->open(jumpClient->get(), host, port, error))
+            return false;
+        client->setSocket(connection.jump->targetSocket());
+        connection.viaBastion = true;
+    }
+    SshAccess::Choice choice;
+    QString ignored;
+    SshAccess::load(host, port, login, choice, ignored);  // Automatic when nothing was chosen
+    if (!client->open(host, port, login, SshPrompts::dialogs(parentWindow_), error, choice))
+    {
+        error = QObject::tr("Could not sign in to %1 (%2:%3):\n%4")
+                    .arg(session.value("server_name"_s).toString(), host)
+                    .arg(port)
+                    .arg(error);
+        return false;
+    }
+    connection.certificate = client->signedInWithCertificate();
+    connection.client = std::move(client);
+    return true;
+}
+
+void SshSessionManager::start(const QJsonObject& session, const QJsonObject& certificates,
+                              const std::shared_ptr<SessionKeys>& keys)
+{
     const QString sessionId = session.value("id"_s).toString();
-    auto failed = [this, sessionId](const QString& message)
+    Connection connection;
+    QString error;
+    if (!connect(session, certificates, keys.get(), connection, error))
     {
         api_->request("POST", "/api/v1/ssh/sessions/"_s + sessionId + "/end"_s, [](const ApiClient::Response&) {},
                       QJsonObject{{"reason"_s, "failed"_s}});
-        QMessageBox::warning(parentWindow_, QObject::tr("SSH terminal"), message);
-    };
-
-    SshAccess::Choice choice;
-    QString error;
-    SshAccess::load(host, port, login, choice, error);  // Automatic when nothing was chosen
-    auto client = std::make_unique<SshClient>();
-    QApplication::setOverrideCursor(Qt::WaitCursor);
-    const bool connected = client->open(host, port, login, SshPrompts::dialogs(parentWindow_), error, choice);
-    QApplication::restoreOverrideCursor();
-    if (!connected)
-    {
-        failed(QObject::tr("Could not sign in to %1 (%2:%3):\n%4").arg(target.name, host).arg(port).arg(error));
+        QMessageBox::warning(parentWindow_, QObject::tr("SSH terminal"), error);
         return;
     }
     ensureWindow();
-    auto* tab = new Tab(api_, session, std::move(client), tabs_);
+    auto* tab = new Tab(api_, session, std::move(connection), tabs_);
     const int index = tabs_->addTab(tab, tab->title());
     tabs_->setCurrentIndex(index);
     window_->show();
@@ -336,4 +482,68 @@ void SshSessionManager::start(const Target& target, const QString& login, const 
         tab->finish("failed"_s, error);  // reports the end to Central
         QMessageBox::warning(parentWindow_, QObject::tr("SSH terminal"), error);
     }
+}
+
+void SshSessionManager::prepareServer(const Target& target)
+{
+    bool accepted = false;
+    const QString users = QInputDialog::getText(
+                              parentWindow_, QObject::tr("SSH certificates"),
+                              QObject::tr("The server %1 will accept certificates of ServerGuard for these login users "
+                                          "(comma-separated). sshd is checked (sshd -t) before it is reloaded.")
+                                  .arg(target.name),
+                              QLineEdit::Normal, target.defaultUser.isEmpty() ? "root"_s : target.defaultUser, &accepted)
+                              .trimmed();
+    if (!accepted || users.isEmpty())
+        return;
+    QPointer<SshSessionManager> self(this);
+    const QString login = target.defaultUser.isEmpty() ? "root"_s : target.defaultUser;
+    api_->request(
+        "GET", "/api/v1/ssh/ca/setup?server="_s + target.serverId + "&users="_s + QString::fromLatin1(QUrl::toPercentEncoding(users)),
+        [self, target, login](const ApiClient::Response& setup)
+        {
+            if (!self)
+                return;
+            if (!setup.ok)
+            {
+                const QString known = refusalText(setup.code);
+                QMessageBox::warning(self->parentWindow_, QObject::tr("SSH certificates"),
+                                     known.isEmpty() ? setup.error : known);
+                return;
+            }
+            const QByteArray script = setup.object.value("script"_s).toString().toUtf8();
+            self->requestSession(
+                target, login,
+                [self, script](const QJsonObject& session, const QJsonObject& certificates,
+                               const std::shared_ptr<SessionKeys>& keys)
+                {
+                    if (!self)
+                        return;
+                    Connection connection;
+                    QString error, output;
+                    int exitCode = -1;
+                    bool done = self->connect(session, certificates, keys.get(), connection, error);
+                    if (done)
+                    {
+                        RootShell root(*connection.client);
+                        // No single quotes may reach "sh -c '...'": the script travels as base64.
+                        done = root.init(error)
+                               && root.exec("echo " + script.toBase64() + " | base64 -d | sh", output, 120000,
+                                            &exitCode, error)
+                               && exitCode == 0 && output.contains(QLatin1String("SERVERGUARD_CA_INSTALLED"));
+                        if (!done && error.isEmpty())
+                            error = output.trimmed().right(2000);
+                    }
+                    self->api_->request("POST", "/api/v1/ssh/sessions/"_s + session.value("id"_s).toString() + "/end"_s,
+                                        [](const ApiClient::Response&) {},
+                                        QJsonObject{{"reason"_s, done ? "closed"_s : "failed"_s}});
+                    if (done)
+                        QMessageBox::information(self->parentWindow_, QObject::tr("SSH certificates"),
+                                                 QObject::tr("The server now accepts certificates of ServerGuard. "
+                                                             "Keys in authorized_keys still work until you remove "
+                                                             "them."));
+                    else
+                        QMessageBox::warning(self->parentWindow_, QObject::tr("SSH certificates"), error);
+                });
+        });
 }

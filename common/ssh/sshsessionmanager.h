@@ -9,7 +9,10 @@
 #include <QPointer>
 #include <QString>
 
+#include <libssh/libssh.h>
+
 #include <functional>
+#include <memory>
 
 class QTabWidget;
 class QWidget;
@@ -40,6 +43,9 @@ public:
 
     // Asks for the login, asks Central, connects and opens a tab of the terminal window.
     void open(const Target& target);
+    // Stage 7: makes sshd of the server trust certificates of Central for these
+    // login users (needs root there, through sudo). Asks before it changes anything.
+    void prepareServer(const Target& target);
     int openSessions() const;
     QWidget* terminalWindow() const;
 
@@ -47,9 +53,20 @@ public:
     static QString endText(const QString& reason);
     static constexpr int WarnBeforeEndSeconds = 300;
 
+    // Two connections through a bastion, or one direct: what a tab or a setup needs.
+    struct Connection;
+    // The keys made for one session (one per hop), only in memory.
+    struct SessionKeys;
+    static QString fingerprintOf(ssh_session session);
+
 private:
     class Tab;
-    void start(const Target& target, const QString& login, const QJsonObject& session);
+    using Ready = std::function<void(const QJsonObject& session, const QJsonObject& certificates,
+                                     const std::shared_ptr<SessionKeys>& keys)>;
+    void requestSession(const Target& target, const QString& login, const Ready& ready);
+    void start(const QJsonObject& session, const QJsonObject& certificates, const std::shared_ptr<SessionKeys>& keys);
+    bool connect(const QJsonObject& session, const QJsonObject& certificates, SessionKeys* keys, Connection& connection,
+                 QString& error);
     void ensureWindow();
 
     ApiClient* api_;

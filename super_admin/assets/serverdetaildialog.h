@@ -35,6 +35,8 @@ public:
 
     // Shows "Terminal (SSH)..." (the workspace has ssh.connect; Central decides per server).
     void setTerminalAction(const std::function<void()>& open);
+    // Shows "Trust ServerGuard certificates..." (stage 7, ssh.connect.privileged).
+    void setCertificatesAction(const std::function<void()>& prepare);
 
 signals:
     void logMessage(const QString& message);
@@ -58,6 +60,7 @@ private:
     QString formatBytes(qint64 bytes) const;
 
     QPushButton* m_terminalButton = nullptr;
+    QPushButton* m_certificatesButton = nullptr;
     QString m_serverName;
     QString m_serverHostname;
     QString m_publicId;
