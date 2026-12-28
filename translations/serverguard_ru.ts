@@ -1965,6 +1965,18 @@ Expected directory:
 </translation>
         </message>
         <message>
+            <source>Private key, for example ~/.ssh/id_ed25519</source>
+            <translation>Закрытый ключ, например ~/.ssh/id_ed25519</translation>
+        </message>
+        <message>
+            <source>Private SSH key</source>
+            <translation>Закрытый ключ SSH</translation>
+        </message>
+        <message>
+            <source>SSH Password</source>
+            <translation>Пароль SSH</translation>
+        </message>
+        <message>
             <source>Local file was not found:
 </source>
             <translation>Локальный файл не найден:
@@ -2019,6 +2031,14 @@ Expected directory:
 The connection may have been interrupted.</source>
             <translation>
 Возможно, соединение прервалось.</translation>
+        </message>
+        <message>
+            <source>Choose the private key file.</source>
+            <translation>Выберите файл закрытого ключа.</translation>
+        </message>
+        <message>
+            <source>Please enter a valid IP address, username and port.</source>
+            <translation>Введите правильные IP-адрес, имя пользователя и порт.</translation>
         </message>
         <message>
             <source>Please enter a valid IP address, username, port and password.</source>
@@ -7180,6 +7200,20 @@ The program signs in with a password instead.</source>
         <message>
             <source>Passphrase of the SSH key %1:</source>
             <translation>Парольная фраза SSH-ключа %1:</translation>
+        </message>
+        <message>
+            <source>The server did not accept the SSH key:
+%1
+
+Check that the public part of this key is in ~/.ssh/authorized_keys of root on the server.</source>
+            <translation>Сервер не принял ключ SSH:
+%1
+
+Проверьте, что открытая часть этого ключа есть в ~/.ssh/authorized_keys пользователя root на сервере.</translation>
+        </message>
+        <message>
+            <source>The server accepted the SSH key but also asks for another confirmation. The program cannot sign in to such servers.</source>
+            <translation>Сервер принял ключ SSH, но требует ещё одно подтверждение. К таким серверам программа подключиться не может.</translation>
         </message>
         <message>
             <source>%1 accepted the SSH key but also asks for another confirmation. The program cannot sign in to such servers.</source>

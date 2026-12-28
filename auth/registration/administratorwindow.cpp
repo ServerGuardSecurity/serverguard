@@ -162,7 +162,7 @@ AdministratorWindow::AdministratorWindow(
     const QString& host,
     unsigned int port,
     const QString& username,
-    const QString& sshPassword,
+    const SshLogin& sshLogin,
     QWidget *parent
     )
     : QMainWindow(parent),
@@ -176,7 +176,7 @@ AdministratorWindow::AdministratorWindow(
     serverHost(host),
     serverPort(port),
     serverUsername(username),
-    serverPassword(sshPassword)
+    serverLogin(sshLogin)
 {
     setupUi();
     applyStyle();
@@ -568,20 +568,8 @@ bool AdministratorWindow::executeRemoteCommand(
     if (!SshHostKey::connectVerified(session.get(), serverHost, serverPort, errorMessage))
         return false;
 
-    const QByteArray passwordBytes = serverPassword.toUtf8();
-
-    if (ssh_userauth_password(
-            session.get(),
-            nullptr,
-            passwordBytes.constData()
-            ) != SSH_AUTH_SUCCESS)
-    {
-        errorMessage = QString::fromUtf8(
-            ssh_get_error(session.get())
-            );
-
+    if (!sshSignIn(session.get(), serverLogin, this, errorMessage))
         return false;
-    }
 
     SshChannelPtr channel(ssh_channel_new(session.get()));
 

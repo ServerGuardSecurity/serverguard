@@ -14,6 +14,9 @@ class RegistrationWindow;
 QT_END_NAMESPACE
 
 class ConsoleWindow;
+class QComboBox;
+class QLabel;
+class QLineEdit;
 
 class RegistrationWindow : public QMainWindow
 {
@@ -30,7 +33,15 @@ private slots:
     void connectToServer();
 
 private:
+    void addSignInChoice();
+
+private:
     Ui::RegistrationWindow *ui;
+    // Password or key file (sshlogin.h): chosen above the password field.
+    QComboBox *signInMethod_ = nullptr;
+    QLineEdit *keyFileEdit_ = nullptr;
+    QWidget *keyFileRow_ = nullptr;
+    QLabel *passwordLabel_ = nullptr;
 
     bool uploadPythonScript(
         ssh_session session,

@@ -6,6 +6,8 @@
 #include "common/sshchannel.h"
 #include "common/sshhostkey.h"
 #include "administratorwindow.h"
+#include "sshlogin.h"
+#include "common/sshaccess.h"
 
 #include <libssh/libssh.h>
 #include <libssh/sftp.h>
@@ -22,7 +24,14 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QBoxLayout>
+#include <QComboBox>
+#include <QFileDialog>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
 #include <QMessageBox>
+#include <QStandardPaths>
 #include <QObject>
 #include <QPushButton>
 #include <QThread>
@@ -824,6 +833,7 @@ RegistrationWindow::RegistrationWindow(QWidget *parent)
     addBackButton(this, ui->registrationLayout);
 
     ui->registration_vps_Button->setEnabled(true);
+    addSignInChoice();
 
     connect(
         ui->registration_vps_Button,
@@ -833,6 +843,79 @@ RegistrationWindow::RegistrationWindow(QWidget *parent)
         );
 }
 
+
+namespace
+{
+
+// The layout that holds the widget, searched from the window's central layout.
+QBoxLayout* layoutOf(QLayout* root, QWidget* widget, int& index)
+{
+    if (!root)
+        return nullptr;
+    for (int i = 0; i < root->count(); ++i)
+    {
+        QLayoutItem* item = root->itemAt(i);
+        if (item->widget() == widget)
+        {
+            index = i;
+            return qobject_cast<QBoxLayout*>(root);
+        }
+        if (QBoxLayout* found = layoutOf(item->layout(), widget, index))
+            return found;
+    }
+    return nullptr;
+}
+
+}
+
+// Above the password: sign in with the password or with a private key file.
+void RegistrationWindow::addSignInChoice()
+{
+    passwordLabel_ = findChild<QLabel*>(QStringLiteral("label_3"));
+    int labelIndex = -1;
+    QBoxLayout* box = passwordLabel_ ? layoutOf(centralWidget()->layout(), passwordLabel_, labelIndex) : nullptr;
+    int editIndex = -1;
+    QBoxLayout* editBox = layoutOf(centralWidget()->layout(), ui->password_registration_vps_edit, editIndex);
+    if (!box || !editBox)
+        return;  // the form looks different: the password stays the only way
+
+    signInMethod_ = new QComboBox(this);
+    signInMethod_->addItem(QObject::tr("Password"));
+    signInMethod_->addItem(QObject::tr("SSH key file"));
+    signInMethod_->setMinimumHeight(ui->password_registration_vps_edit->minimumHeight());
+    box->insertWidget(labelIndex, signInMethod_);
+    box->insertWidget(labelIndex, new QLabel(QObject::tr("Sign in with"), this));
+
+    keyFileRow_ = new QWidget(this);
+    auto* row = new QHBoxLayout(keyFileRow_);
+    row->setContentsMargins(0, 0, 0, 0);
+    keyFileEdit_ = new QLineEdit(keyFileRow_);
+    keyFileEdit_->setPlaceholderText(QObject::tr("Private key, for example ~/.ssh/id_ed25519"));
+    keyFileEdit_->setMinimumHeight(ui->password_registration_vps_edit->minimumHeight());
+    auto* browse = new QPushButton(QObject::tr("Browse..."), keyFileRow_);
+    row->addWidget(keyFileEdit_, 1);
+    row->addWidget(browse);
+    layoutOf(centralWidget()->layout(), ui->password_registration_vps_edit, editIndex);
+    editBox->insertWidget(editIndex + 1, keyFileRow_);
+    keyFileRow_->hide();
+
+    connect(browse, &QPushButton::clicked, this, [this]()
+            {
+                const QString start = keyFileEdit_->text().isEmpty()
+                                          ? QDir::homePath() + QStringLiteral("/.ssh")
+                                          : QFileInfo(keyFileEdit_->text()).absolutePath();
+                const QString file = QFileDialog::getOpenFileName(this, QObject::tr("Private SSH key"), start);
+                if (!file.isEmpty())
+                    keyFileEdit_->setText(file);
+            });
+    connect(signInMethod_, &QComboBox::currentIndexChanged, this, [this](int index)
+            {
+                const bool key = index == 1;
+                ui->password_registration_vps_edit->setVisible(!key);
+                keyFileRow_->setVisible(key);
+                passwordLabel_->setText(key ? QObject::tr("SSH key file") : QObject::tr("SSH Password"));
+            });
+}
 
 // ============================================================
 // DESTRUCTOR
@@ -1120,8 +1203,25 @@ void RegistrationWindow::connectToServer()
     const QString portText =
         ui->port_registration_vps_edit->text().trimmed();
 
-    const QString password =
-        ui->password_registration_vps_edit->text();
+    SshLogin login;
+    const bool withKey = signInMethod_ && signInMethod_->currentIndex() == 1;
+    if (withKey)
+    {
+        QString keyFile = keyFileEdit_->text().trimmed();
+        if (keyFile.startsWith(QStringLiteral("~/")))
+            keyFile = QDir::homePath() + keyFile.mid(1);
+        QString keyError;
+        if (keyFile.isEmpty() || !SshAccess::checkKeyFile(keyFile, keyError))
+        {
+            QMessageBox::warning(this, QObject::tr("SSH key"),
+                                 keyFile.isEmpty() ? QObject::tr("Choose the private key file.") : keyError);
+            return;
+        }
+        login.keyFile = keyFile;
+    }
+    else
+        login.password = ui->password_registration_vps_edit->text();
+    const QString password = withKey ? QStringLiteral("-") : login.password;
 
     bool portOk = false;
 
@@ -1138,7 +1238,8 @@ void RegistrationWindow::connectToServer()
         QMessageBox::warning(
             this,
             QObject::tr("Invalid Input"),
-            QObject::tr("Please enter a valid IP address, username, port and password.")
+            withKey ? QObject::tr("Please enter a valid IP address, username and port.")
+                    : QObject::tr("Please enter a valid IP address, username, port and password.")
             );
 
         return;
@@ -1272,17 +1373,8 @@ void RegistrationWindow::connectToServer()
         return;
     }
 
-    const QByteArray encodedPassword =
-        password.toUtf8();
-
-    if (ssh_userauth_password(
-            session.get(),
-            nullptr,
-            encodedPassword.constData()) != SSH_AUTH_SUCCESS)
+    if (!sshSignIn(session.get(), login, this, error))
     {
-        const QString error =
-            QString::fromUtf8(ssh_get_error(session.get()));
-
         ui->registration_vps_Button->setEnabled(true);
 
         QMessageBox::critical(
@@ -2008,6 +2100,18 @@ void RegistrationWindow::connectToServer()
                     "deployed and verified.\n\nThe administrator registration window will now open.")
         );
 
+    if (login.usesKey())
+    {
+        // Updates of this Central from Desktop sign in with the same key (SshAccess).
+        SshAccess::Choice choice;
+        choice.method = SshAccess::Method::KeyFile;
+        choice.keyFile = login.keyFile;
+        QString saveError;
+        if (!SshAccess::save(host, sshPort, username, choice, saveError)
+            || !SshAccess::saveAccount(host, {username, sshPort}, saveError))
+            qWarning() << "SSH access of Central not remembered:" << saveError;
+    }
+
     // No parent: the window must be a real top-level window.
     // (A QMainWindow created with a parent but without Qt::Window
     // is embedded into the parent instead of opening separately.)
@@ -2016,7 +2120,7 @@ void RegistrationWindow::connectToServer()
             host,
             sshPort,
             username,
-            password,
+            login,
             nullptr
             );
 

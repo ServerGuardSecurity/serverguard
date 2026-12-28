@@ -324,6 +324,8 @@ qt_add_executable(Server WIN32
     auth/registration/administratorwindow.h
     auth/registration/administratorwindow.ui
     auth/registration/registrationwindow.cpp
+    auth/registration/sshlogin.cpp
+    auth/registration/sshlogin.h
     auth/registration/registrationwindow.h
     auth/registration/registrationwindow.ui
 

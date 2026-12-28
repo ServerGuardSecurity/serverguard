@@ -1,6 +1,8 @@
 
 #pragma once
 
+#include "sshlogin.h"
+
 #include <QMainWindow>
 #include <QString>
 #include <QByteArray>
@@ -17,7 +19,7 @@ public:
         const QString& host,
         unsigned int port,
         const QString& username,
-        const QString& sshPassword,
+        const SshLogin& sshLogin,
         QWidget *parent = nullptr
         );
 
@@ -64,7 +66,7 @@ private:
     QString serverHost;
     unsigned int serverPort;
     QString serverUsername;
-    QString serverPassword;
+    SshLogin serverLogin;
 
     // The account exists on the server; only the configuration is missing.
     bool administratorRegistered = false;
