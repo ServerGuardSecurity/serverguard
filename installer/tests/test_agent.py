@@ -133,6 +133,7 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(
             [line.split()[0] for line in output.getvalue().splitlines()],
             [
+                "agent_relay",
                 "connections",
                 "relay",
                 "security",

@@ -296,6 +296,7 @@ def seal(
     event_key: X25519PublicKey,
     max_hops: int = 4,
     now: float,
+    resealed: bool = False,
 ) -> dict:
     """The envelope of one event. ``event`` is exactly what the queue holds."""
     event_id = str(event["event_id"])
@@ -308,6 +309,8 @@ def seal(
         "kid": kid,
         "max_hops": max(1, min(int(max_hops), MAX_HOPS_LIMIT)),
     }
+    if resealed:  # queued before the server was registered again after a compromise
+        header["resealed"] = True
     ephemeral = X25519PrivateKey.generate()
     key = _event_key(ephemeral.exchange(event_key), event_id)
     nonce = os.urandom(12)

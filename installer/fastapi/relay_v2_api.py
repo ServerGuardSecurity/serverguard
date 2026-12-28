@@ -32,6 +32,7 @@ import os
 import secrets
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -120,6 +121,12 @@ class Revocation(BaseModel):
     serial: str | None = Field(default=None, max_length=64)
 
 
+@dataclass
+class RelayHooks:
+    documents: Callable[[Any, int], dict[str, Any] | None]  # (cur, agent_id), for the heartbeat
+    note_direct: Callable[[Any, int, list[int]], None]  # (cur, agent_id, seq numbers), for security-events
+
+
 class EnvelopeBatch(BaseModel):
     # Plain dictionaries: the signatures cover exactly what was sent.
     envelopes: list[dict[str, Any]] = Field(min_length=1, max_length=MAX_ENVELOPES)
@@ -136,7 +143,7 @@ def register_relay_v2_routes(
     event_row: Callable[[Any], dict[str, Any]],
     error: Callable[[int, str], Any],
 ):
-    """Register the routes; returns the heartbeat extension (cur, agent_id) -> dict | None."""
+    """Register the routes; returns RelayHooks for the heartbeat and the direct way of events."""
     import relay_crypto as rc
     from relay_keys import KeyStore
 
@@ -240,7 +247,7 @@ def register_relay_v2_routes(
         cur.execute(
             """SELECT n.enabled, n.accept_transit, n.forward_transit, n.direct_allowed, n.port, n.listen_addresses,
                       n.allowed_networks, n.max_hops, a.public_id::text, s.public_id::text, s.organization_id,
-                      a.agent_status
+                      a.agent_status, host(s.management_ip)
                FROM agent_relay_nodes n JOIN server_agents a ON a.id=n.agent_id JOIN servers s ON s.id=a.server_id
                WHERE n.agent_id=%s AND s.deleted_at IS NULL""",
             (agent_id,),
@@ -248,7 +255,21 @@ def register_relay_v2_routes(
         row = cur.fetchone()
         if not row:
             return None
-        enabled, accept, forward, direct, port, listen, networks, max_hops, agent, server, organization, status = row
+        (
+            enabled,
+            accept,
+            forward,
+            direct,
+            port,
+            listen,
+            networks,
+            max_hops,
+            agent,
+            server,
+            organization,
+            status,
+            management,
+        ) = row
         options = settings(cur)
         active = bool(options["enabled"] and enabled and status not in ("revoked", "disabled"))
         cur.execute(
@@ -265,13 +286,13 @@ def register_relay_v2_routes(
             {"me": agent_id, "organization": organization},
         )
         peers: dict[str, dict[str, Any]] = {}
-        for send, peer, peer_server, peer_listen, management, peer_port, priority in cur.fetchall():
+        for send, peer, peer_server, peer_listen, peer_management, peer_port, priority in cur.fetchall():
             entry = peers.setdefault(
                 peer,
                 {
                     "agent": peer,
                     "server": peer_server,
-                    "address": peer_address((peer_listen, management)),
+                    "address": peer_address((peer_listen, peer_management)),
                     "port": peer_port,
                     "priority": priority,
                     "send": False,
@@ -286,7 +307,8 @@ def register_relay_v2_routes(
             "organization": organization,
             "enabled": active,
             "port": port,
-            "listen_addresses": [str(item) for item in listen],
+            # Without addresses of its own the node listens on its management address only.
+            "listen_addresses": [str(item) for item in listen] or ([management] if management else []),
             "accept_transit": bool(accept and active),
             "forward_transit": bool(forward and active),
             "direct_allowed": bool(direct),
@@ -659,6 +681,7 @@ def register_relay_v2_routes(
             if not options["enabled"]:
                 return error(403, "Agent Relay is switched off in Central.")
             rejected = []
+            resealed: dict[tuple, list[str]] = {}
             carried = duplicates = 0
             for envelope in data.envelopes:
                 event_id = (
@@ -681,6 +704,8 @@ def register_relay_v2_routes(
                         receipt["event_ids"].append(header["event_id"])
                         if extra.get("certificate"):
                             receipt["renewed"][header["event_id"]] = extra["certificate"]
+                        if header.get("resealed") is True:
+                            resealed.setdefault(source, []).append(header["event_id"])
                         if path:
                             carried += 1
                         duplicates += status == "duplicate"
@@ -689,6 +714,20 @@ def register_relay_v2_routes(
                     reason = str(problem) if isinstance(problem, rc.RelayCryptoError) else "damaged"
                     results.append({"event_id": event_id, "result": f"rejected:{reason}"})
                     rejected.append({"event_id": event_id, "reason": reason})
+            for source, identifiers in resealed.items():
+                # Signed again with the new key after the server was registered again (docs 5): people decide.
+                cur.execute(
+                    """INSERT INTO security_events (organization_id, server_id, agent_id, event_type, severity,
+                                                    source, title, details)
+                       VALUES (%s,%s,%s,'relay_events_resealed','medium','central',%s,%s)""",
+                    (
+                        source[4],
+                        source[2],
+                        source[0],
+                        "События запечатаны заново после повторной регистрации",
+                        Jsonb({"event_ids": identifiers[:50], "count": len(identifiers)}),
+                    ),
+                )
             if carried:
                 bump_stats(cur, carrier[0], "carried", carried)
             if duplicates:
@@ -1130,7 +1169,17 @@ def register_relay_v2_routes(
                 "node": node_view(cur, row[0]),
             }
 
-    return signed_documents
+    def note_direct(cur, agent_id: int, numbers: list[int]) -> None:
+        """Numbers of events that came the direct way: they are no gaps."""
+        cur.execute("SELECT enabled FROM agent_relay_nodes WHERE agent_id=%s", (agent_id,))
+        row = cur.fetchone()
+        if not row or not row[0] or not numbers:
+            return
+        options = settings(cur)
+        for number in sorted(set(numbers)):
+            note_sequence(cur, agent_id, number, options)
+
+    return RelayHooks(documents=signed_documents, note_direct=note_direct)
 
 
 # ------------------------------------------------------------- range helpers

@@ -81,6 +81,8 @@ class Central:
         self.failures = 0
         self.last_error: BaseException | None = None
         self.relay: dict | None = None  # from the heartbeat
+        self.relay2: dict | None = None  # Agent Relay v2: signed configuration and trust list
+        self.last_success: float | None = None  # time of the last answer of Central
 
     def connect(self) -> urllib.request.OpenerDirector:
         address = urlsplit(self.config["central_api_url"])
@@ -125,6 +127,7 @@ class Central:
             self.last_error = error
             raise
         self.failures = 0
+        self.last_success = time.time()
         if not result.get("success", False):
             raise RuntimeError(result.get("message", "Central rejected the request."))
         return result
@@ -163,6 +166,8 @@ class Central:
         )
         if isinstance(answer.get("relay"), dict):
             self.relay = answer["relay"]
+        if isinstance(answer.get("relay2"), dict):
+            self.relay2 = answer["relay2"]
         if isinstance(answer.get("watch"), dict):
             self.watch = answer["watch"]
         if isinstance(answer.get("certificate"), dict):

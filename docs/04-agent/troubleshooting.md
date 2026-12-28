@@ -26,3 +26,15 @@ sudo python3 /usr/local/lib/serverguard_agent.py queue   # события, жд�
 ```
 
 Не выводите `config.json` целиком: в нём `agent_token`.
+
+## Agent Relay v2
+
+```bash
+sudo python3 /usr/local/lib/serverguard_agent.py queue          # in_custody — переданы соседу, ждут квитанцию Central; transit — чужие события у этого сервера
+sudo journalctl -u serverguard-agent | grep sg_agent.relay2      # соединения с соседями, отказы, продление сертификата
+sudo ls -l /etc/serverguard-agent/relay/                         # identity.key 0600; без identity.json сервер не зарегистрирован
+```
+
+- «Agent Relay v2 needs the package cryptography» в ошибке модуля `agent_relay` — пакет не установлен; остальные модули работают.
+- `in_custody` не уменьшается — квитанции нет: сосед не дошёл до Central. Через 30 минут события уйдут другим путём; ошибки соседа видны в `GET /api/v1/admin/relay/errors` и в состоянии узла.
+- После компрометации: отзыв в Desktop, очистка сервера, новая регистрация (`relay-init --new-key`, затем `relay-install`). Неотправленные события уйдут запечатанными заново, Central запишет `relay_events_resealed`.

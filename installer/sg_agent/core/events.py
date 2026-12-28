@@ -32,6 +32,8 @@ def make_event(category: str, event_type: str, details: dict) -> dict:
 class EventQueue:
     def __init__(self) -> None:
         self.outbox = Outbox()
+        # Agent Relay v2 turns this off where the policy of Central forbids the direct way.
+        self.direct_allowed = True
 
     @property
     def pending(self) -> list[dict]:
@@ -47,8 +49,11 @@ class EventQueue:
         """Send one batch. Events leave the queue only after Central confirms.
 
         A batch can arrive twice if the connection breaks after delivery, so
-        Central treats event_id as unique.
+        Central treats event_id as unique. Every event carries its "seq", so
+        Central can tell missing numbers from those that went this way.
         """
+        if not self.direct_allowed:
+            return
         batch = self.outbox.take(MAX_PER_REQUEST, lambda event_type, details: make_event("agent", event_type, details))
         if not batch:
             return

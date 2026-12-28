@@ -39,6 +39,7 @@ PRODUCTION_CONFIG = Path("/etc/serverguard/database.env")
 MODULE_MARKERS = {
     "test_agent": ("unit",),
     "test_agent_ports": ("unit", "security"),
+    "test_agent_relay": ("integration", "security"),
     "test_agent_tls": ("integration", "security"),
     "test_connection_map": ("unit",),
     "test_invitations": ("unit", "security"),

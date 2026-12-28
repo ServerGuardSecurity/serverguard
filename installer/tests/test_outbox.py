@@ -81,9 +81,53 @@ class OutboxTest(unittest.TestCase):
         self.assertEqual(set(payload), {"agent_version", "hostname", "events"})
         (event,) = payload["events"]
         self.assertEqual(
-            set(event), {"event_id", "event_type", "category", "hostname", "agent_version", "detected_at", "details"}
+            set(event),
+            {"event_id", "event_type", "category", "hostname", "agent_version", "detected_at", "details", "seq"},
         )
+        self.assertEqual(event["seq"], 1)
         self.assertEqual((event["event_type"], event["category"]), ("user_created", "user_management"))
+
+    def test_service_events_of_the_relay_never_go_the_direct_way(self):
+        queue = self.queue()
+        queue.outbox.add_service(make_event("agent", "relay_status", {"distance": 1}))
+        queue.add("user_management", [important(1)])
+        central = self.central()
+        queue.send(central)
+        self.assertEqual([e["event_type"] for e in self.sent(central)], ["user_created"])
+        self.assertEqual([e["event_type"] for e in queue.pending], ["relay_status"])
+
+    def test_direct_way_can_be_forbidden(self):
+        queue = self.queue()
+        queue.add("user_management", [important(1)])
+        queue.direct_allowed = False
+        central = self.central()
+        queue.send(central)
+        central.call.assert_not_called()
+
+    def test_transit_is_limited_per_source_and_held_once(self):
+        queue = self.queue()
+        outbox_ = queue.outbox
+        with mock.patch.object(outbox, "TRANSIT_EVENTS", 8):
+            results = [outbox_.accept_transit(f"e{i}", "noisy", {"n": i}, "b") for i in range(3)]
+            self.assertEqual(results, ["stored", "stored", "busy"])  # 25 % of 8
+            self.assertEqual(outbox_.accept_transit("e0", "noisy", {"n": 0}, "b"), "duplicate")
+            self.assertEqual(outbox_.accept_transit("x", "quiet", {"n": 9}, "d"), "stored")
+        self.assertEqual(outbox_.came_from(["e1", "x"]), {"b", "d"})
+        newer = {"header": {"sealed_at": 5}}
+        self.assertEqual(outbox_.accept_transit("x", "quiet", newer, "b"), "stored")  # sealed again: replaces
+        self.assertEqual(outbox_.transit_take(10)[-1], newer)
+        outbox_.transit_done(["e0"])  # passed on; its source sends it again later: taken again
+        self.assertEqual(outbox_.accept_transit("e0", "noisy", {"n": 0}, "b"), "stored")
+        self.assertEqual(outbox_.came_from(["e0"]), {"b"})
+
+    def test_events_handed_over_wait_for_the_receipt(self):
+        queue = self.queue()
+        queue.add("user_management", [important(1)])
+        (event,) = queue.pending
+        queue.outbox.hand_over([event["event_id"]], "b", until=0)
+        self.assertEqual(queue.outbox.take(10, make_event), [])
+        self.assertEqual(queue.outbox.back_to_pending(), 1)  # no receipt in time: out again
+        self.assertEqual(len(queue.outbox.take(10, make_event)), 1)
 
     def test_batches_of_one_hundred_in_order(self):
         queue = self.queue()

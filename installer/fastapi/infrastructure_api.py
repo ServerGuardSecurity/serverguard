@@ -164,6 +164,8 @@ class AgentPayload(BaseModel):
 
 class AgentSecurityEvent(BaseModel):
     event_id: UUID
+    # Agent Relay v2: the number in the agent's queue; absent in older agents.
+    seq: int | None = Field(default=None, ge=1, le=2**62)
     event_type: str = Field(min_length=1, max_length=128)
     # Upper bound: 9999-12-31, the last date Python and the client can show.
     detected_at: float = Field(ge=0, le=253402300799)
@@ -198,6 +200,7 @@ SECURITY_EVENT_TYPES: dict[str, tuple[str, str]] = {
     "relay_tamper_detected": ("high", "Через сервер пришли неподлинные события"),
     "relay_events_missing": ("high", "События сервера потерялись в пути"),
     "relay_certificate_revoked": ("high", "Отозван сертификат резервной доставки"),
+    "relay_events_resealed": ("medium", "События запечатаны заново после повторной регистрации"),
 }
 # From this many failures in one report the event looks like a brute force.
 FAILED_LOGIN_WARNING_ATTEMPTS = 10
@@ -215,6 +218,7 @@ CENTRAL_EVENT_PREFIXES = (
     "relay_tamper_detected",
     "relay_events_missing",
     "relay_certificate_revoked",
+    "relay_events_resealed",
 )
 # What a controller says about another server: it reaches Central through an intermediary.
 RELAYED_EVENT_TYPES = ("connection_restored", "connection_warning", "central_unreachable")
@@ -1122,7 +1126,7 @@ def register_infrastructure_routes(
         if relay2 is not None and data.state is not None:
             try:
                 with get_database_connection() as conn, conn.cursor() as cur:
-                    documents = relay2(cur, agent_id)
+                    documents = relay2.documents(cur, agent_id)
             except Exception:  # monitoring goes on without the relay
                 logger.exception("Relay configuration for agent %s could not be made", agent_id)
                 documents = None
@@ -1232,6 +1236,8 @@ def register_infrastructure_routes(
                 [{**owner, **_event_row(event)} for event in data.events],
             )
             stored = cur.rowcount
+            if relay2 is not None:
+                relay2.note_direct(cur, agent_id, [e.seq for e in data.events if e.seq])
             outages = [e for e in data.events if e.event_type == "central_outage_log"]
             if stored and outages:
                 cur.execute("SELECT name FROM servers WHERE id=%s", (server_id,))

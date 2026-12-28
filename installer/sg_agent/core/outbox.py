@@ -40,7 +40,14 @@ from sg_agent.core import storage
 logger = logging.getLogger("sg_agent.outbox")
 
 FILE_NAME = "outbox.sqlite3"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+# Relay v2 (stage 3): someone else's envelopes held here, at most so much.
+TRANSIT_EVENTS = 20_000
+TRANSIT_BYTES = 32 * 1024 * 1024
+TRANSIT_SHARE = 0.25  # of TRANSIT_EVENTS for one source
+SEEN_SECONDS = 24 * 3600
+# For the relay only: never sent to /api/v1/agents/security-events.
+SERVICE_TYPES = ("relay_status", "relay_cert_renew")
 SOFT_EVENTS = 50_000
 SOFT_BYTES = 64 * 1024 * 1024
 HARD_BYTES = 256 * 1024 * 1024
@@ -74,6 +81,30 @@ CREATE TABLE IF NOT EXISTS own (
 );
 CREATE INDEX IF NOT EXISTS own_routine ON own (routine, seq);
 CREATE INDEX IF NOT EXISTS own_sending ON own (state, priority, seq);
+-- Schema 2, Agent Relay v2: envelopes of other servers on their way to Central.
+CREATE TABLE IF NOT EXISTS transit (
+    event_id     TEXT PRIMARY KEY,
+    source       TEXT NOT NULL,                       -- public id of the agent that sealed it
+    envelope     TEXT NOT NULL,                       -- with this agent's own hop entry already added
+    size         INTEGER NOT NULL,
+    from_agent   TEXT NOT NULL,                       -- the neighbour that handed it over
+    received_at  REAL NOT NULL,
+    next_attempt REAL NOT NULL DEFAULT 0,
+    attempts     INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS transit_sending ON transit (next_attempt, received_at);
+CREATE TABLE IF NOT EXISTS seen (                     -- what passed here, and from whom: loops, receipts
+    event_id   TEXT PRIMARY KEY,
+    from_agent TEXT NOT NULL,
+    at         REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS receipts (                 -- receipts of Central for neighbours downstream
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    route_to  TEXT NOT NULL,
+    body      TEXT NOT NULL,
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS receipts_route ON receipts (route_to, id);
 """
 
 
@@ -92,6 +123,13 @@ def is_routine(event_type: str, details: Any) -> bool:
 
 def path() -> Path:
     return storage.STATE_DIRECTORY / FILE_NAME
+
+
+def _sealed_at(envelope: Any) -> float:
+    try:
+        return float(envelope["header"]["sealed_at"])
+    except (KeyError, TypeError, ValueError):
+        return 0.0
 
 
 def _encode(value: Any) -> str:
@@ -113,7 +151,9 @@ class Outbox:
             return self._connect()
         except sqlite3.DatabaseError as error:  # not a database, damaged beyond use
             damaged = self.location.with_name(f"{self.location.name}.damaged-{int(time.time())}")
-            logger.error("Event queue %s is damaged (%s); kept as %s, starting a new one", self.location, error, damaged)
+            logger.error(
+                "Event queue %s is damaged (%s); kept as %s, starting a new one", self.location, error, damaged
+            )
             for suffix in ("", "-wal", "-shm"):
                 source = Path(str(self.location) + suffix)
                 if source.exists():
@@ -132,7 +172,7 @@ class Outbox:
                 raise sqlite3.DatabaseError("quick_check failed")
             connection.executescript(SCHEMA)
             connection.execute(
-                "INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),)
+                "INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),)
             )
         except sqlite3.DatabaseError:
             connection.close()
@@ -151,7 +191,9 @@ class Outbox:
             return
         # Queues of agent 1.1.0 may hold events without an identifier: give them one.
         events = [
-            {**event, "event_id": event.get("event_id") or str(uuid.uuid4())} for event in saved if isinstance(event, dict)
+            {**event, "event_id": event.get("event_id") or str(uuid.uuid4())}
+            for event in saved
+            if isinstance(event, dict)
         ]
         with self._transaction() as cursor:
             for event in events:  # their limit was 5000: no need to apply ours
@@ -281,19 +323,22 @@ class Outbox:
 
     # ------------------------------------------------------------------ sending
 
-    def take(self, limit: int, make_event) -> list[dict]:
-        """The next events to send, the report of lost events first.
+    def take(self, limit: int, make_event, service: bool = False) -> list[dict]:
+        """The next events to send, the report of lost events first, each with its "seq".
 
         make_event(event_type, details) builds an event like the modules' ones.
+        Events of the relay itself (SERVICE_TYPES) only with service=True.
         """
+        marks = ",".join("?" * len(SERVICE_TYPES))
         with self._transaction() as cursor:
             self._report_lost(cursor, make_event)
             rows = cursor.execute(
-                """SELECT body FROM own WHERE state='pending' AND next_attempt <= ?
-                   ORDER BY priority, seq LIMIT ?""",
-                (time.time(), limit),
+                f"""SELECT seq, body FROM own WHERE state='pending' AND next_attempt <= ?
+                    {"" if service else f"AND event_type NOT IN ({marks})"}
+                    ORDER BY priority, seq LIMIT ?""",
+                (time.time(), *(() if service else SERVICE_TYPES), limit),
             ).fetchall()
-        return [json.loads(body) for (body,) in rows]
+        return [{**json.loads(body), "seq": seq} for seq, body in rows]
 
     def confirm(self, event_ids: Iterable[str]) -> None:
         """Central has stored these events: forget them."""
@@ -302,6 +347,153 @@ class Outbox:
             cursor.executemany("DELETE FROM own WHERE event_id=?", identifiers)
 
     # ------------------------------------------------------------------ reading
+
+    # -------------------------------------------------- relay v2 (stage 3)
+
+    def add_service(self, event: dict) -> None:
+        """An event of the relay itself: outside the limits, never dropped."""
+        with self._transaction() as cursor:
+            self._insert(cursor, event, priority=0)
+
+    def hand_over(self, event_ids: Iterable[str], carrier: str, until: float) -> None:
+        """A neighbour has stored them. Not delivered yet: they wait for the receipt of Central."""
+        with self._transaction() as cursor:
+            cursor.executemany(
+                "UPDATE own SET state='in_custody', carrier=?, next_attempt=? WHERE event_id=?",
+                [(carrier, until, str(event_id)) for event_id in event_ids],
+            )
+
+    def back_to_pending(self, now: float | None = None) -> int:
+        """Events whose receipt did not come in time go out again, by any way."""
+        with self._transaction() as cursor:
+            cursor.execute(
+                "UPDATE own SET state='pending', carrier=NULL WHERE state='in_custody' AND next_attempt <= ?",
+                (now if now is not None else time.time(),),
+            )
+            return cursor.rowcount
+
+    def postpone(self, event_ids: Iterable[str], until: float) -> None:
+        with self._transaction() as cursor:
+            cursor.executemany("UPDATE own SET next_attempt=? WHERE event_id=?", [(until, str(e)) for e in event_ids])
+
+    def own_ids(self, event_ids: Iterable[str]) -> list[str]:
+        identifiers = [str(e) for e in event_ids]
+        with self.lock:
+            return (
+                [
+                    row[0]
+                    for row in self.connection.execute(
+                        f"SELECT event_id FROM own WHERE event_id IN ({','.join('?' * len(identifiers))})", identifiers
+                    ).fetchall()
+                ]
+                if identifiers
+                else []
+            )
+
+    def accept_transit(self, event_id: str, source: str, envelope: dict, from_agent: str) -> str:
+        """stored / duplicate / busy. The envelope is kept byte for byte as given.
+
+        "duplicate" only while it is held here: one passed on earlier is taken
+        again when its source sends it once more (its receipt did not come);
+        loops are stopped by the hop list and max_hops, not here.
+        """
+        text = _encode(envelope)
+        size = len(text.encode("utf-8"))
+        now = time.time()
+        with self._transaction() as cursor:
+            cursor.execute("DELETE FROM seen WHERE at < ?", (now - SEEN_SECONDS,))
+            held = cursor.execute("SELECT envelope FROM transit WHERE event_id=?", (event_id,)).fetchone()
+            if held:
+                # The source sealed it again (a new key after a compromise): the newer one replaces it.
+                if _sealed_at(envelope) <= _sealed_at(json.loads(held[0])):
+                    return "duplicate"
+                cursor.execute(
+                    "UPDATE transit SET envelope=?, size=?, from_agent=?, next_attempt=0 WHERE event_id=?",
+                    (text, size, from_agent, event_id),
+                )
+                cursor.execute(
+                    "INSERT OR REPLACE INTO seen (event_id, from_agent, at) VALUES (?,?,?)", (event_id, from_agent, now)
+                )
+                return "stored"
+            count, total = cursor.execute("SELECT COUNT(*), COALESCE(SUM(size), 0) FROM transit").fetchone()
+            mine = cursor.execute("SELECT COUNT(*) FROM transit WHERE source=?", (source,)).fetchone()[0]
+            if (
+                count + 1 > TRANSIT_EVENTS
+                or total + size > TRANSIT_BYTES
+                or mine + 1 > max(1, int(TRANSIT_EVENTS * TRANSIT_SHARE))
+            ):
+                return "busy"  # the sender keeps it: nothing is lost
+            cursor.execute(
+                """INSERT INTO transit (event_id, source, envelope, size, from_agent, received_at)
+                   VALUES (?,?,?,?,?,?)""",
+                (event_id, source, text, size, from_agent, now),
+            )
+            cursor.execute(
+                "INSERT OR REPLACE INTO seen (event_id, from_agent, at) VALUES (?,?,?)", (event_id, from_agent, now)
+            )
+        return "stored"
+
+    def transit_take(self, limit: int, now: float | None = None) -> list[dict]:
+        with self.lock:
+            rows = self.connection.execute(
+                """SELECT envelope FROM transit WHERE next_attempt <= ? ORDER BY received_at LIMIT ?""",
+                (now if now is not None else time.time(), limit),
+            ).fetchall()
+        return [json.loads(text) for (text,) in rows]
+
+    def transit_done(self, event_ids: Iterable[str]) -> None:
+        with self._transaction() as cursor:
+            cursor.executemany("DELETE FROM transit WHERE event_id=?", [(str(e),) for e in event_ids])
+
+    def transit_retry(self, event_ids: Iterable[str], delay: float) -> None:
+        with self._transaction() as cursor:
+            cursor.executemany(
+                "UPDATE transit SET attempts=attempts+1, next_attempt=? WHERE event_id=?",
+                [(time.time() + delay, str(e)) for e in event_ids],
+            )
+
+    def transit_count(self) -> int:
+        with self.lock:
+            return self.connection.execute("SELECT COUNT(*) FROM transit").fetchone()[0]
+
+    def came_from(self, event_ids: Iterable[str]) -> set[str]:
+        """The neighbours that handed these events over (receipts go back to them)."""
+        identifiers = [str(e) for e in event_ids]
+        if not identifiers:
+            return set()
+        with self.lock:
+            rows = self.connection.execute(
+                f"SELECT DISTINCT from_agent FROM seen WHERE event_id IN ({','.join('?' * len(identifiers))})",
+                identifiers,
+            ).fetchall()
+        return {row[0] for row in rows}
+
+    def keep_receipt(self, route_to: str, receipt: dict) -> None:
+        with self._transaction() as cursor:
+            cursor.execute(
+                "INSERT INTO receipts (route_to, body, created_at) VALUES (?,?,?)",
+                (route_to, _encode(receipt), time.time()),
+            )
+            cursor.execute("DELETE FROM receipts WHERE created_at < ?", (time.time() - SEEN_SECONDS,))
+
+    def receipts_for(self, agent: str, limit: int = 50) -> list[tuple[int, dict]]:
+        with self.lock:
+            rows = self.connection.execute(
+                "SELECT id, body FROM receipts WHERE route_to=? ORDER BY id LIMIT ?", (agent, limit)
+            ).fetchall()
+        return [(number, json.loads(body)) for number, body in rows]
+
+    def receipts_delivered(self, numbers: Iterable[int]) -> None:
+        with self._transaction() as cursor:
+            cursor.executemany("DELETE FROM receipts WHERE id=?", [(n,) for n in numbers])
+
+    def drop_transit(self) -> None:
+        """Registered again after a compromise: nothing others left here is trusted any
+        more, and own events handed to neighbours go out again, signed with the new key."""
+        with self._transaction() as cursor:
+            cursor.execute("DELETE FROM transit")
+            cursor.execute("DELETE FROM receipts")
+            cursor.execute("UPDATE own SET state='pending', carrier=NULL, next_attempt=0 WHERE state='in_custody'")
 
     def events(self) -> list[dict]:
         with self.lock:
@@ -315,6 +507,9 @@ class Outbox:
             ).fetchone()
             row = self.connection.execute("SELECT value FROM meta WHERE key='lost'").fetchone()
             last_seq = self.connection.execute("SELECT seq FROM sqlite_sequence WHERE name='own'").fetchone()
+            transit, in_custody = self.connection.execute(
+                "SELECT (SELECT COUNT(*) FROM transit), (SELECT COUNT(*) FROM own WHERE state='in_custody')"
+            ).fetchone()
         return {
             "events": count,
             "bytes": size,
@@ -322,5 +517,7 @@ class Outbox:
             "important": count - routine,
             "lost_not_reported": json.loads(row[0])["types"] if row else {},
             "last_seq": last_seq[0] if last_seq else 0,
+            "in_custody": in_custody,
+            "transit": transit,
             "path": str(self.location),
         }

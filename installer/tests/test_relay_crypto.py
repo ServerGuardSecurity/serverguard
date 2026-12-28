@@ -153,3 +153,72 @@ class RelayCryptoTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(rc is None, "cryptography is not installed")
+class AgentRegistrationTest(unittest.TestCase):
+    """serverguard_agent.py relay-init / relay-install, as Desktop runs them over SSH (docs 3.3)."""
+
+    def setUp(self):
+        import contextlib
+        import io
+        import tempfile
+        from unittest import mock
+
+        from sg_agent.core import storage
+
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        for name, value in (("CONFIG_DIRECTORY", self.root / "etc"), ("STATE_DIRECTORY", self.root / "var")):
+            patch = mock.patch.object(storage, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.io, self.contextlib, self.mock = io, contextlib, mock
+
+    def run_cli(self, *arguments, stdin=""):
+        from sg_agent.core import cli
+
+        output = self.io.StringIO()
+        with (
+            self.contextlib.redirect_stdout(output),
+            self.contextlib.redirect_stderr(self.io.StringIO()),
+            self.mock.patch("sys.stdin", self.io.StringIO(stdin)),
+        ):
+            code = cli.main(list(arguments))
+        return code, output.getvalue()
+
+    def answer_for(self, csr: bytes, ca_key=None, ca=None):
+        import json
+
+        if ca is None:
+            ca_key, ca = rc.new_ca("Relay CA")
+        agent, server = str(uuid.uuid4()), str(uuid.uuid4())
+        certificate = rc.issue_agent(ca_key, ca, rc.load_csr(csr), agent, server)
+        signer = rc.issue_signer(ca_key, ca, rc.new_identity().public_key())
+        return json.dumps(
+            {
+                "agent": agent,
+                "server": server,
+                "certificate": rc.b64(rc.certificate_der(certificate)),
+                "ca": rc.b64(rc.certificate_der(ca)),
+                "signer": rc.b64(rc.certificate_der(signer)),
+            }
+        )
+
+    def test_key_stays_here_and_answer_is_checked(self):
+        import stat
+
+        code, csr = self.run_cli("relay-init")
+        self.assertEqual(code, 0)
+        self.assertIn("BEGIN CERTIFICATE REQUEST", csr)
+        key = self.root / "etc" / "relay" / "identity.key"
+        self.assertEqual(stat.S_IMODE(key.stat().st_mode), 0o600)
+        self.assertNotIn("PRIVATE", csr)
+
+        # An answer for another key is refused, the right one kept.
+        other = rc.make_csr(rc.new_identity())
+        self.assertEqual(self.run_cli("relay-install", stdin=self.answer_for(other))[0], 2)
+        code, text = self.run_cli("relay-install", stdin=self.answer_for(csr.encode()))
+        self.assertEqual(code, 0, text)
+        self.assertIn("Registered for Agent Relay v2", text)
