@@ -16,6 +16,7 @@
 namespace
 {
 const char* AllowedProperty = "sgNavigationAllowed";
+const char* OverflowProperty = "sgNavigationOverflow";  // hidden by arrange(), not by the workspace
 }
 
 NavigationManager::NavigationManager(QWidget* header, QWidget* window) : QObject(window), header_(header)
@@ -53,7 +54,8 @@ void NavigationManager::add(const QString& code, QPushButton* button)
     // Allowed unless the workspace hid it on purpose. A button of a window that is
     // not shown yet counts as hidden in Qt as well, so only an explicit hide counts.
     const bool hiddenOnPurpose = button->testAttribute(Qt::WA_WState_ExplicitShowHide)
-                                 && button->testAttribute(Qt::WA_WState_Hidden);
+                                 && button->testAttribute(Qt::WA_WState_Hidden)
+                                 && !button->property(OverflowProperty).toBool();
     button->setProperty(AllowedProperty, !hiddenOnPurpose);
     for (const Section& section : sections_)
         if (section.button == button)
@@ -134,13 +136,24 @@ void NavigationManager::arrange()
             reserved += widget->sizeHint().width() + spacing;
     const QMargins margins = header_->layout() ? header_->layout()->contentsMargins() : QMargins();
     const int available = header_->width() - reserved - margins.left() - margins.right();
-    const QList<bool> fits = fitting(widths, available, more_->sizeHint().width(), spacing);
+    // "More" may show the open section ("More: Access"): its widest text is kept free.
+    QString widest = QObject::tr("More");
+    for (const Section& section : shown)
+        if (section.code == current_)
+            widest = QObject::tr("More: %1").arg(section.button->text());
+    const QString shownText = more_->text();
+    more_->setText(widest);
+    const int moreWidth = more_->sizeHint().width();
+    more_->setText(shownText);
+    constexpr int Margin = 24;  // what the layout keeps between the groups of the header
+    const QList<bool> fits = fitting(widths, available - Margin, moreWidth, spacing);
 
     menu_->clear();
     for (qsizetype index = 0; index < shown.size(); ++index)
     {
         QPushButton* button = shown.at(index).button;
         button->setVisible(fits.at(index));
+        button->setProperty(OverflowProperty, !fits.at(index));
         if (fits.at(index))
             continue;
         QAction* action = menu_->addAction(button->text());

@@ -572,7 +572,10 @@ void MainWindow::applyWorkspace(const Workspace& workspace)
         {"network"_s, ui->networkButton},    {"map"_s, ui->mapButton},       {"access"_s, ui->accessButton},
         {"operations"_s, ui->operationsButton}};
     for (auto it = original.cbegin(); it != original.cend(); ++it)
+    {
         it.value()->setVisible(workspace.has(it.key()));
+        it.value()->setProperty("sgNavigationOverflow", false);  // the workspace decides, not the width
+    }
     ui->updatesButton->setVisible(workspace.superAdmin);
     ui->brandSubLabel->setText(Workspace::workspaceTitle(workspace.code).toUpper());
 
@@ -594,10 +597,14 @@ void MainWindow::setupNavigation(const QString& home)
     for (auto it = sectionButtons_.cbegin(); it != sectionButtons_.cend(); ++it)
         if (!codes.contains(it.value()))
             codes.insert(it.value(), it.key());
+    // First the buttons in their order, then add them: adding moves "More" inside this layout.
+    QList<QPushButton*> ordered;
     for (int index = 0; index < ui->sidebarLayout->count(); ++index)
         if (auto* button = qobject_cast<QPushButton*>(ui->sidebarLayout->itemAt(index)->widget()))
             if (codes.contains(button))
-                navigation_->add(codes.value(button), button);
+                ordered.append(button);
+    for (QPushButton* button : ordered)
+        navigation_->add(codes.value(button), button);
     navigation_->arrange();
     if (!navigation_->openStart(home))
         if (QPushButton* first = sectionButtons_.value("overview"_s); first && !first->isHidden())

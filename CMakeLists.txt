@@ -540,6 +540,16 @@ if(SERVERGUARD_TESTS)
     target_compile_definitions(operations_test PRIVATE SERVERGUARD_VERSION="${PROJECT_VERSION}"
         SERVERGUARD_RELEASES="${SERVERGUARD_RELEASES}" SERVERGUARD_TEST_PROTECTOR)
 
+    # The windows of access control against the test Central (tests/access_window_test.cpp).
+    qt_add_executable(access_window_test tests/access_window_test.cpp ${SERVERGUARD_TEST_SOURCES})
+    target_include_directories(access_window_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}" ${SERVERGUARD_EXTRA_INCLUDE_DIRS})
+    target_link_libraries(access_window_test PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network ssh vterm_static OpenSSL::SSL OpenSSL::Crypto
+        ${SERVERGUARD_PLATFORM_LIBS})
+    target_compile_definitions(access_window_test PRIVATE SERVERGUARD_VERSION="${PROJECT_VERSION}"
+        SERVERGUARD_RELEASES="${SERVERGUARD_RELEASES}" SERVERGUARD_TEST_PROTECTOR)
+
     # Encrypted files of the tests: KeyProtector of the system, or Kind::Test
     # where the system has none yet (see keyprotector.h).
     set(SERVERGUARD_SECURECONFIG_SOURCES
@@ -627,7 +637,7 @@ file(GLOB SERVERGUARD_TS_FILES CONFIGURE_DEPENDS
 
 set(SERVERGUARD_TRANSLATED_TARGETS Server)
 if(SERVERGUARD_TESTS)
-    list(APPEND SERVERGUARD_TRANSLATED_TARGETS operations_test)
+    list(APPEND SERVERGUARD_TRANSLATED_TARGETS operations_test access_window_test)
 endif()
 
 qt_add_translations(

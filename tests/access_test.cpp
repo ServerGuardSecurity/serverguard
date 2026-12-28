@@ -230,6 +230,15 @@ private slots:
         QCOMPARE(NavigationManager::rememberedSection(), QString("audit"));
         QVERIFY(navigation.openStart("overview"_L1));
         QCOMPARE(navigation.current(), QString("audit"));
+        // The workspace is loaded again: what arrange() hid is still allowed, the map still is not.
+        const QStringList before = navigation.allowed();
+        for (qsizetype index = 0; index < codes.size(); ++index)
+            navigation.add(codes.at(index), buttons.at(index));
+        QCOMPARE(navigation.allowed(), before);
+        header->resize(2000, 50);
+        navigation.arrange();
+        QVERIFY(navigation.overflowing().isEmpty());
+        QVERIFY(buttons.at(3)->isHidden());
         QSettings().remove("navigation"_L1);
     }
 
