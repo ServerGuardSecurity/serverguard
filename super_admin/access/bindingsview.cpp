@@ -84,6 +84,8 @@ BindingsView::BindingsView(ApiClient* api, Rights rights, QWidget* parent) : QWi
     addButton_ = new QPushButton(QObject::tr("Add access or exception..."), this);
     revokeButton_ = new QPushButton(QObject::tr("Revoke..."), this);
     auto* wizard = new QPushButton(QObject::tr("New administrator (wizard)..."), this);
+    auto* who = new QPushButton(QObject::tr("Who has access..."), this);
+    connect(who, &QPushButton::clicked, this, &BindingsView::whoHasAccess);
     auto* refresh = new QPushButton(QObject::tr("Refresh"), this);
     addButton_->setVisible(rights_.manage);
     revokeButton_->setVisible(rights_.manage);
@@ -93,6 +95,7 @@ BindingsView::BindingsView(ApiClient* api, Rights rights, QWidget* parent) : QWi
     top->addWidget(addButton_);
     top->addWidget(revokeButton_);
     top->addWidget(wizard);
+    top->addWidget(who);
     top->addWidget(refresh);
     layout->addLayout(top);
     bindings_ = table({QObject::tr("Object"), QObject::tr("Level"), QObject::tr("Kind"), QObject::tr("Role"),
@@ -373,4 +376,52 @@ void BindingsView::revoke()
                       self->showPerson();
                   },
                   QJsonObject{{"reason"_s, reason}});
+}
+
+void BindingsView::whoHasAccess()
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle(QObject::tr("Who has access"));
+    dialog.resize(640, 620);
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* permission = new QComboBox(&dialog);
+    for (const PermissionManager::Permission& item : registry_.all())
+        if (item.scoped)
+            permission->addItem(item.name, item.code);
+    layout->addWidget(permission);
+    auto* tree = new ScopeTree(&dialog);
+    tree->fetch(api_);
+    layout->addWidget(tree, 1);
+    auto* result = new QTreeWidget(&dialog);
+    result->setHeaderLabels({QObject::tr("Administrator"), QObject::tr("Role"), QObject::tr("Through"),
+                             QObject::tr("Until")});
+    layout->addWidget(result, 1);
+    auto* show = new QPushButton(QObject::tr("Show"), &dialog);
+    layout->addWidget(show);
+    connect(show, &QPushButton::clicked, &dialog, [this, tree, permission, result]()
+            {
+                const QList<ScopeTree::Node> nodes = tree->checkedNodes();
+                if (nodes.size() != 1)
+                    return;
+                QPointer<QTreeWidget> list(result);
+                api_->request("GET", "/api/v1/access/who?permission="_s + permission->currentData().toString()
+                                         + "&scope_type="_s + nodes.first().scope + "&target_id="_s
+                                         + nodes.first().publicId,
+                              [list](const ApiClient::Response& response)
+                              {
+                                  if (!list)
+                                      return;
+                                  list->clear();
+                                  for (const auto& value : response.object.value("administrators"_s).toArray())
+                                  {
+                                      const QJsonObject row = value.toObject();
+                                      list->addTopLevelItem(new QTreeWidgetItem(
+                                          {row.value("administrator"_s).toObject().value("username"_s).toString(),
+                                           Workspace::roleName(row.value("role"_s).toString()),
+                                           ScopeTree::scopeName(row.value("through"_s).toString()),
+                                           when(row.value("until"_s).toString())}));
+                                  }
+                              });
+            });
+    dialog.exec();
 }

@@ -275,6 +275,41 @@ def register_access_routes(
 
         return answer(work)
 
+    @app.get("/api/v1/access/who")
+    def who_has_access(
+        permission: str = Query(min_length=2, max_length=160),
+        scope_type: Level = "server",
+        target_id: UUID | None = None,
+        authorization: str | None = Header(default=None),
+    ):
+        """Who may do this on this object now, and through which role: for audits (stage 11)."""
+        access, denied = authorize(authorization, "access.bindings.view")
+        if denied:
+            return denied
+
+        def work():
+            with get_database_connection() as conn, conn.cursor() as cur:
+                node = node_of(cur, scope_type, target_id)
+                if node != model.GLOBAL and not access.allows("infrastructure.view", *node):
+                    raise Refused(404, "not_found", "The object was not found.")
+                cur.execute("""SELECT id, public_id, username, is_super_admin FROM users
+                               WHERE deleted_at IS NULL AND is_active AND status='active' ORDER BY username""")
+                people = cur.fetchall()
+                result = []
+                for user_id, public_id, username, is_super in people:
+                    other = rbac.build_access(cur, user_id, username, is_super)
+                    decision = other.decide(permission, node[0], node[1])
+                    if decision.allowed:
+                        binding = decision.binding
+                        result.append({"administrator": {"id": str(public_id), "username": username},
+                                       "role": decision.role,
+                                       "through": None if binding is None else binding.node[0],
+                                       "until": None if binding is None or binding.expires_at is None
+                                       else _moment(binding.expires_at)})
+            return {"permission": permission, "administrators": result}
+
+        return answer(work)
+
     # ------------------------------------------------------------------ bindings
 
     @app.get("/api/v1/admin/administrators/{admin_public_id}/bindings")

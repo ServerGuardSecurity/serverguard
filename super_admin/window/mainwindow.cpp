@@ -40,6 +40,7 @@
 #include "super_admin/access/bastionsview.h"
 #include "super_admin/access/operationsjournalview.h"
 #include "super_admin/access/databasesview.h"
+#include "super_admin/access/accessrequestsview.h"
 #include "super_admin/assets/serveroperationsdialog.h"
 #include "common/ssh/sshsessionmanager.h"
 #include "super_admin/access/bindingsview.h"
@@ -506,6 +507,12 @@ void MainWindow::applyWorkspace(const Workspace& workspace)
             operationsJournal = new OperationsJournalView(api);
             tabs->addTab(operationsJournal, QObject::tr("Server operations"));
         }
+        AccessRequestsView* requests = nullptr;
+        if (workspace.can("access.requests.create"_s) || workspace.can("access.requests.approve"_s))
+        {
+            requests = new AccessRequestsView(api, workspace.can("access.requests.create"_s));
+            tabs->addTab(requests, QObject::tr("Temporary access"));
+        }
         DatabasesView* databases = nullptr;
         if (workspace.can("databases.view"_s))
         {
@@ -527,8 +534,10 @@ void MainWindow::applyWorkspace(const Workspace& workspace)
             tabs->addTab(bastions, QObject::tr("Bastions"));
         }
         connect(tabs, &QTabWidget::currentChanged, this,
-                [tabs, customRoles, bindings, sshJournal, bastions, operationsJournal, databases](int index)
+                [tabs, customRoles, bindings, sshJournal, bastions, operationsJournal, databases, requests](int index)
                 {
+                    if (requests && tabs->widget(index) == requests)
+                        requests->reload();
                     if (databases && tabs->widget(index) == databases)
                         databases->reload();
                     if (operationsJournal && tabs->widget(index) == operationsJournal)

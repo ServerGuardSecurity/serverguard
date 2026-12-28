@@ -330,3 +330,46 @@ def register_server_operation_routes(
             return {"runs": items}
 
         return answer(work)
+
+    # ------------------------------------------------------------------ the second administrator (stage 11)
+
+    def decide_run(run_id: UUID, data: ReasonRequest, authorization: str | None, approve: bool):
+        def work():
+            with get_database_connection() as conn, conn.cursor() as cur:
+                access, payload = caller(cur, authorization)
+                (ident, server_id, operation_code, permission, parameters, _login, command, status, expires_at,
+                 _server_public, _bastion, owner) = own_run(cur, access, run_id)
+                operation = catalog.OPERATIONS[operation_code]
+                node = node_of(cur, operation, server_id, parameters)
+                if not access.allows("infrastructure.view", "server", server_id):
+                    raise Refused(404, "not_found", "The run was not found.")
+                if owner == access.user_id:
+                    raise Refused(403, "own_run", "A second administrator approves; not the one who asked.")
+                if not access.allows(permission, *node):
+                    raise Refused(403, "permission_denied", "Only somebody who may run this operation here approves it.")
+                if not payload.get("confirmed"):
+                    audit_trail.note_refusal("confirmation_required")
+                    raise Refused(403, "confirmation_required", "Enter your password again to approve.")
+                if status != "pending_approval":
+                    raise Refused(409, "already_decided", "The run is not waiting for approval.")
+                if expires_at <= datetime.now(UTC):
+                    cur.execute("UPDATE server_operation_runs SET status='expired' WHERE id=%s", (ident,))
+                    raise Refused(409, "run_expired", "The run has expired.")
+                cur.execute(
+                    """UPDATE server_operation_runs SET status=%s, approved_by=%s, approved_at=NOW() WHERE id=%s""",
+                    ("authorized" if approve else "rejected", access.user_id, ident),
+                )
+                audit_trail.record(cur, access.user_id, "server.operation.approve" if approve else "server.operation.reject",
+                                   "operation_run", str(run_id), access=access, permission=permission,
+                                   details={"reason": data.reason.strip(), "command": command, "owner": owner})
+            return {"status": "authorized" if approve else "rejected"}
+
+        return answer(work)
+
+    @app.post("/api/v1/operation-runs/{run_id}/approve")
+    def approve_run(run_id: UUID, data: ReasonRequest, authorization: str | None = Header(default=None)):
+        return decide_run(run_id, data, authorization, True)
+
+    @app.post("/api/v1/operation-runs/{run_id}/reject")
+    def reject_run(run_id: UUID, data: ReasonRequest, authorization: str | None = Header(default=None)):
+        return decide_run(run_id, data, authorization, False)

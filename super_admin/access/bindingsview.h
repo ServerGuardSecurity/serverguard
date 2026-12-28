@@ -56,6 +56,7 @@ private:
     void showPerson();
     void add();
     void revoke();
+    void whoHasAccess();
 
     ApiClient* api_;
     Rights rights_;

@@ -272,6 +272,8 @@ qt_add_executable(Server WIN32
     super_admin/window/navigationmanager.h
     super_admin/access/bastionsview.cpp
     super_admin/access/bastionsview.h
+    super_admin/access/accessrequestsview.cpp
+    super_admin/access/accessrequestsview.h
     super_admin/access/databasesview.cpp
     super_admin/access/databasesview.h
     super_admin/access/operationsjournalview.cpp

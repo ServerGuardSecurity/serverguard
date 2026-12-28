@@ -4369,8 +4369,68 @@ Revoke access?</source>
             <translation>Bastion</translation>
         </message>
         <message>
+            <source>Waiting for a decision</source>
+            <translation>Ожидает решения</translation>
+        </message>
+        <message>
+            <source>Given</source>
+            <translation>Выдан</translation>
+        </message>
+        <message>
+            <source>Withdrawn</source>
+            <translation>Отозван запрашивающим</translation>
+        </message>
+        <message>
+            <source>Ask for temporary access...</source>
+            <translation>Запросить временный доступ...</translation>
+        </message>
+        <message>
+            <source>Give...</source>
+            <translation>Выдать...</translation>
+        </message>
+        <message>
+            <source>Withdraw</source>
+            <translation>Отозвать запрос</translation>
+        </message>
+        <message>
             <source>Where</source>
             <translation>Где</translation>
+        </message>
+        <message>
+            <source>Decided by</source>
+            <translation>Решил</translation>
+        </message>
+        <message>
+            <source>more access for my roles</source>
+            <translation>больше доступа для моих ролей</translation>
+        </message>
+        <message>
+            <source>Temporary access</source>
+            <translation>Временный доступ</translation>
+        </message>
+        <message>
+            <source>More access for my roles</source>
+            <translation>Больше доступа для моих ролей</translation>
+        </message>
+        <message>
+            <source>One object:</source>
+            <translation>Один объект:</translation>
+        </message>
+        <message>
+            <source>Check one object and say why.</source>
+            <translation>Отметьте один объект и укажите причину.</translation>
+        </message>
+        <message>
+            <source>The request was sent.</source>
+            <translation>Запрос отправлен.</translation>
+        </message>
+        <message>
+            <source>Give access</source>
+            <translation>Выдать доступ</translation>
+        </message>
+        <message>
+            <source>Reject request</source>
+            <translation>Отклонить запрос</translation>
         </message>
         <message>
             <source>A server is reached through its own bastion, else through the bastion of its network zone, else directly. The bastion only carries the encrypted connection; the program checks the keys of both.</source>
@@ -10087,6 +10147,10 @@ Not sent to: %1.</source>
             <translation>Новый администратор (мастер)...</translation>
         </message>
         <message>
+            <source>Who has access...</source>
+            <translation>Кто имеет доступ...</translation>
+        </message>
+        <message>
             <source>Administrator:</source>
             <translation>Администратор:</translation>
         </message>
@@ -10181,6 +10245,14 @@ Not sent to: %1.</source>
         <message>
             <source>Why is it revoked?</source>
             <translation>Почему отзывается?</translation>
+        </message>
+        <message>
+            <source>Who has access</source>
+            <translation>Кто имеет доступ</translation>
+        </message>
+        <message>
+            <source>Through</source>
+            <translation>Через</translation>
         </message>
         <message>
             <source>Not valid (no end)</source>
