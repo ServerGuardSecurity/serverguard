@@ -645,6 +645,129 @@ bool updateCentral(
 }
 
 
+bool registerRelay(
+    const QString& host,
+    unsigned int port,
+    const QString& user,
+    const SshPrompts& prompts,
+    const std::function<bool(const QString& csr, QByteArray& answer, QString& error)>& exchange,
+    bool newKey,
+    QString& output,
+    QString& errorMessage,
+    std::function<void(const QString&)> progressCallback,
+    const SshAccess::Choice& access)
+{
+    auto report = [&](const QString& message)
+    {
+        if (progressCallback)
+            progressCallback(message);
+    };
+
+    SshClient ssh;
+
+    if (!ssh.open(host, port, user, prompts, errorMessage, access))
+        return false;
+
+    RootShell root(ssh);
+
+    if (!root.init(errorMessage))
+        return false;
+
+    QString log;
+    QString result;
+    int exitCode = 0;
+
+    report(QObject::tr("[1/4] Checking the agent and the cryptography package..."));
+
+    if (!root.exec(QByteArray("test -f ") + kRemoteAgentPath, result, 15000, &exitCode, errorMessage))
+        return false;
+
+    if (exitCode != 0)
+    {
+        errorMessage = QObject::tr("The ServerGuard agent is not installed on this server. Install it first.");
+        return false;
+    }
+
+    result.clear();
+
+    if (!root.exec("python3 -c \"import cryptography\" 2>&1", result, 30000, &exitCode, errorMessage))
+        return false;
+
+    if (exitCode != 0)
+    {
+        report(QObject::tr("    installing python3-cryptography..."));
+        result.clear();
+
+        if (!root.exec("DEBIAN_FRONTEND=noninteractive apt-get install -y python3-cryptography 2>&1", result, 600000,
+                       &exitCode, errorMessage))
+            return false;
+
+        if (exitCode != 0)
+        {
+            // A server without the internet: the package has to come from a local mirror or a copied .deb.
+            errorMessage =
+                QObject::tr("The package python3-cryptography could not be installed (exit code %1). A server without "
+                            "the internet needs it from a local package mirror, or the .deb copied to it and installed "
+                            "with apt. Then register again.\n\n%2")
+                    .arg(exitCode)
+                    .arg(result.right(1500).trimmed());
+            return false;
+        }
+
+        log += QObject::tr("python3-cryptography installed.\n");
+    }
+
+    report(QObject::tr("[2/4] Making the key on the server..."));
+    QString csr;
+    const QByteArray init = QByteArray("python3 ") + kRemoteAgentPath + " relay-init" + (newKey ? " --new-key" : "");
+
+    if (!root.exec(init + " 2>&1", csr, 30000, &exitCode, errorMessage))
+        return false;
+
+    csr = csr.trimmed();
+
+    if (exitCode != 0 || !csr.startsWith(QStringLiteral("-----BEGIN CERTIFICATE REQUEST-----")))
+    {
+        errorMessage = QObject::tr("The agent could not make its key (exit code %1):\n%2").arg(exitCode).arg(csr);
+        return false;
+    }
+
+    report(QObject::tr("[3/4] Asking Central for the certificate..."));
+    QByteArray answer;
+
+    if (!exchange(csr + '\n', answer, errorMessage))
+        return false;
+
+    report(QObject::tr("[4/4] Installing the certificate and restarting the agent..."));
+
+    // The answer holds no secret, but stays readable by the SSH user alone, as every upload.
+    Stage stage(ssh);
+    const QByteArray install = QByteArray("python3 ") + kRemoteAgentPath + " relay-install < ";
+
+    const QStringList noDirectories;
+    const QList<RemoteFile> files = {{QStringLiteral("relay.json"), answer, 0600}};
+
+    if (!stage.create(errorMessage) || !stage.upload(noDirectories, files, errorMessage))
+        return false;
+
+    result.clear();
+
+    if (!root.exec(install + stage.path.toUtf8() + "/relay.json 2>&1 && systemctl --no-pager restart "
+                   "serverguard-agent.service 2>&1",
+                   result, 60000, &exitCode, errorMessage))
+        return false;
+
+    if (exitCode != 0)
+    {
+        errorMessage = QObject::tr("The agent refused the certificate (exit code %1):\n%2").arg(exitCode).arg(result);
+        return false;
+    }
+
+    output = log + result.trimmed();
+    return true;
+}
+
+
 bool install(
     const QString& host,
     unsigned int port,

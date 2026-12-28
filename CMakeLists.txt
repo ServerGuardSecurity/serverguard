@@ -270,6 +270,8 @@ qt_add_executable(Server WIN32
     # audit, reports, roles
     # --------------------------------------------------
 
+    super_admin/relay/relayview.cpp
+    super_admin/relay/relayview.h
     super_admin/workspace/auditview.cpp
     super_admin/workspace/auditview.h
     super_admin/workspace/incidentsview.cpp

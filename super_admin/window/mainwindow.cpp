@@ -27,6 +27,7 @@
 #include "super_admin/settings/emailsettingsview.h"
 #include "super_admin/updates/centralaccessdialog.h"
 #include "super_admin/updates/updatesdialog.h"
+#include "super_admin/relay/relayview.h"
 #include "super_admin/workspace/auditview.h"
 #include "super_admin/workspace/incidentsview.h"
 #include "super_admin/workspace/maintenanceview.h"
@@ -49,6 +50,8 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QJsonDocument>
+#include <QEventLoop>
 #include <QPushButton>
 #include <QScreen>
 #include <QTabWidget>
@@ -428,6 +431,18 @@ void MainWindow::applyWorkspace(const Workspace& workspace)
         connect(button, &QPushButton::clicked, view, &ReportsView::reload);
         sectionButtons_.insert("reports"_s, button);
     }
+    if (workspace.has("relay"_s))
+    {
+        RelayView::Rights rights;
+        rights.configure = workspace.can("agents.configure"_s);
+        rights.enroll = workspace.can("agents.enroll"_s);
+        rights.revoke = workspace.can("agents.revoke"_s);
+        auto* view = new RelayView(api, rights);
+        view->registerOverSsh = [this](const QJsonObject& server, bool newKey) { registerRelayOverSsh(server, newKey); };
+        QPushButton* button = addSection("relayButton"_s, QObject::tr("Relay"), view);
+        connect(button, &QPushButton::clicked, view, &RelayView::reload);
+        sectionButtons_.insert("relay"_s, button);
+    }
     if (workspace.has("audit"_s))
     {
         auto* view = new AuditView(api);
@@ -714,6 +729,98 @@ void MainWindow::onInstallAgentRequested(
 
     console->appendOutput(output + "\n");
     console->appendOutput(QObject::tr("\nAgent uploaded, configured and started successfully.\n"));
+    console->finish(0);
+}
+
+void MainWindow::registerRelayOverSsh(const QJsonObject& server, bool newKey)
+{
+    const QString host = server.value("management_ip"_s).toString();
+    const unsigned int port = static_cast<unsigned int>(qMax(1, server.value("management_port"_s).toInt(22)));
+    QString user = server.value("management_username"_s).toString().trimmed();
+    if (user.isEmpty())
+        user = "root"_s;
+    const QString title = QObject::tr("Agent Relay registration");
+
+    SshAccess::Choice access;
+    QString accessError;
+    if (!SshAccess::load(host, port, user, access, accessError))
+    {
+        QMessageBox::warning(this, title, accessError);
+        return;
+    }
+    SshPrompts prompts = SshPrompts::dialogs(this);
+    prompts.otherKeyFile = otherKeyFile(host, port, user);
+
+    // One request to Central, waited for here: the SSH steps around it run in this thread.
+    ApiClient* api = workspaceApi_;
+    auto call = [api](const QByteArray& method, const QString& path, const QJsonObject& body, ApiClient::Auth auth,
+                      ApiClient::Response& answer)
+    {
+        QEventLoop loop;
+        api->request(method, path, [&](const ApiClient::Response& response)
+                     {
+                         answer = response;
+                         loop.quit();
+                     },
+                     body, auth);
+        loop.exec();
+        return answer.ok;
+    };
+    const QString serverId = server.value("public_id"_s).toString();
+    auto exchange = [&](const QString& csr, QByteArray& result, QString& error)
+    {
+        ApiClient::Response answer;
+        if (!call("POST", "/api/v1/admin/relay/registrations"_s, {{"server"_s, serverId}}, ApiClient::Auth::Session,
+                  answer))
+        {
+            error = QObject::tr("Central gave no registration token: ") + WorkParts::refusal(answer);
+            return false;
+        }
+        const QString token = answer.object.value("token"_s).toString();
+        if (!call("POST", "/api/v1/agents/relay/register"_s, {{"token"_s, token}, {"csr"_s, csr}}, ApiClient::Auth::None,
+                  answer))
+        {
+            error = QObject::tr("Central did not issue the certificate: ") + WorkParts::refusal(answer);
+            return false;
+        }
+        result = QJsonDocument(answer.object).toJson(QJsonDocument::Compact);
+        return true;
+    };
+
+    const Busy busy(this);
+    QPointer<ConsoleWindow> console = new ConsoleWindow(this);
+    console->setAttribute(Qt::WA_DeleteOnClose);
+    console->setConsoleTitle(title);
+    console->show();
+    console->raise();
+    console->activateWindow();
+    console->appendOutput(QObject::tr("=== %1: %2 ===\n\n").arg(title, server.value("name"_s).toString()));
+    console->appendOutput(QObject::tr("Target: %1@%2:%3\n\n").arg(user, host).arg(port));
+    QCoreApplication::processEvents();
+
+    QString output;
+    QString error;
+    const bool registered = InstallAgent::registerRelay(
+        host, port, user, prompts, exchange, newKey, output, error,
+        [console](const QString& message)
+        {
+            if (console)
+                console->appendOutput(message + "\n");
+            QCoreApplication::processEvents();
+        },
+        access);
+
+    if (!console)
+        return;
+    if (!registered)
+    {
+        console->appendError(QObject::tr("REGISTRATION FAILED:\n") + error + "\n");
+        console->finish(-1);
+        return;
+    }
+    console->appendOutput(output + "\n");
+    console->appendOutput(QObject::tr("\nRegistered. Switch the relay of the server on in the Relay section and give "
+                                      "it its neighbours.\n"));
     console->finish(0);
 }
 

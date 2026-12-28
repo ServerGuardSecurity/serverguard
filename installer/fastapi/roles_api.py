@@ -45,6 +45,7 @@ SECTIONS: list[tuple[str, tuple[str, ...]]] = [
     ("policies", ("security.policies.view",)),
     ("assets", ("infrastructure.view",)),
     ("map", ("infrastructure.view",)),
+    ("relay", ("agents.view",)),  # Agent Relay v2 (relay_v2_api.py)
     ("maintenance", ("maintenance.view",)),
     ("reports", ("reports.infrastructure.view", "security.reports.view")),
     ("audit", ("audit.view",)),

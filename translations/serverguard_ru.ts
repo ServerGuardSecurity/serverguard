@@ -5023,6 +5023,56 @@ Add the user to the sudo group (usermod -aG sudo %1) or use another user.
             <translation>Обновление Central не выполнено (код %1). Причина указана выше.</translation>
         </message>
         <message>
+            <source>[1/4] Checking the agent and the cryptography package...</source>
+            <translation>[1/4] Проверка агента и пакета cryptography...</translation>
+        </message>
+        <message>
+            <source>The ServerGuard agent is not installed on this server. Install it first.</source>
+            <translation>На этом сервере не установлен агент ServerGuard. Сначала установите его.</translation>
+        </message>
+        <message>
+            <source>    installing python3-cryptography...</source>
+            <translation>    установка python3-cryptography...</translation>
+        </message>
+        <message>
+            <source>The package python3-cryptography could not be installed (exit code %1). A server without the internet needs it from a local package mirror, or the .deb copied to it and installed with apt. Then register again.
+
+%2</source>
+            <translation>Не удалось установить пакет python3-cryptography (код выхода %1). Серверу без интернета он нужен из локального зеркала пакетов или скопированный на него .deb, установленный через apt. Затем зарегистрируйте сервер снова.
+
+%2</translation>
+        </message>
+        <message>
+            <source>python3-cryptography installed.
+</source>
+            <translation>python3-cryptography установлен.
+</translation>
+        </message>
+        <message>
+            <source>[2/4] Making the key on the server...</source>
+            <translation>[2/4] Создание ключа на сервере...</translation>
+        </message>
+        <message>
+            <source>The agent could not make its key (exit code %1):
+%2</source>
+            <translation>Агент не смог создать ключ (код выхода %1):
+%2</translation>
+        </message>
+        <message>
+            <source>[3/4] Asking Central for the certificate...</source>
+            <translation>[3/4] Запрос сертификата у Central...</translation>
+        </message>
+        <message>
+            <source>[4/4] Installing the certificate and restarting the agent...</source>
+            <translation>[4/4] Установка сертификата и перезапуск агента...</translation>
+        </message>
+        <message>
+            <source>The agent refused the certificate (exit code %1):
+%2</source>
+            <translation>Агент отклонил сертификат (код выхода %1):
+%2</translation>
+        </message>
+        <message>
             <source>serverguard_agent.py was not found in </source>
             <translation>Файл serverguard_agent.py не найден в </translation>
         </message>
@@ -5602,6 +5652,10 @@ Remote: %2
             <translation> (%1 мс)</translation>
         </message>
         <message>
+            <source>From the server, through neighbours</source>
+            <translation>От сервера, через соседей</translation>
+        </message>
+        <message>
             <source>EVENT DETAILS</source>
             <translation>СВЕДЕНИЯ О СОБЫТИИ</translation>
         </message>
@@ -5640,6 +5694,14 @@ Remote: %2
         <message>
             <source>IP address: %1</source>
             <translation>IP-адрес: %1</translation>
+        </message>
+        <message>
+            <source>Way: %1</source>
+            <translation>Путь: %1</translation>
+        </message>
+        <message>
+            <source>The server itself signed the event; the neighbours only carried it and could not read or change it.</source>
+            <translation>Событие подписал сам сервер; соседи только перенесли его и не могли ни прочитать, ни изменить.</translation>
         </message>
         <message>
             <source>ID: %1</source>
@@ -6908,6 +6970,40 @@ Agent uploaded, configured and started successfully.
 </translation>
         </message>
         <message>
+            <source>Agent Relay registration</source>
+            <translation>Регистрация для резервной доставки</translation>
+        </message>
+        <message>
+            <source>Central gave no registration token: </source>
+            <translation>Central не выдал токен регистрации: </translation>
+        </message>
+        <message>
+            <source>Central did not issue the certificate: </source>
+            <translation>Central не выдал сертификат: </translation>
+        </message>
+        <message>
+            <source>=== %1: %2 ===
+
+</source>
+            <translation>=== %1: %2 ===
+
+</translation>
+        </message>
+        <message>
+            <source>REGISTRATION FAILED:
+</source>
+            <translation>РЕГИСТРАЦИЯ НЕ УДАЛАСЬ:
+</translation>
+        </message>
+        <message>
+            <source>
+Registered. Switch the relay of the server on in the Relay section and give it its neighbours.
+</source>
+            <translation>
+Зарегистрирован. Включите резервную доставку для сервера в разделе «Резервная доставка» и назначьте ему соседей.
+</translation>
+        </message>
+        <message>
             <source>SSH command test failed (exit code %1). Output: %2</source>
             <translation>Проверка команды SSH не пройдена (код завершения %1). Вывод: %2</translation>
         </message>
@@ -7882,7 +7978,7 @@ Not sent to: %1.</source>
         <message>
         <source>Directly from the server</source>
         <translation>Напрямую от сервера</translation>
-    </message>
+        </message>
         <message>
             <source>Through an intermediary</source>
             <translation>Через посредника</translation>
@@ -8572,8 +8668,364 @@ Not sent to: %1.</source>
             <translation>Самые частые события: %1</translation>
         </message>
         <message>
+            <source>yes</source>
+            <translation>да</translation>
+        </message>
+        <message>
+            <source>no</source>
+            <translation>нет</translation>
+        </message>
+        <message>
+            <source>Waiting for the agent</source>
+            <translation>Ждёт агента</translation>
+        </message>
+        <message>
+            <source>Working</source>
+            <translation>Работает</translation>
+        </message>
+        <message>
+            <source>With problems</source>
+            <translation>С неполадками</translation>
+        </message>
+        <message>
+            <source>No way to Central</source>
+            <translation>Нет пути до Central</translation>
+        </message>
+        <message>
+            <source>Suggested by Central</source>
+            <translation>Предложено Central</translation>
+        </message>
+        <message>
+            <source>Found by the agent</source>
+            <translation>Найдено агентом</translation>
+        </message>
+        <message>
+            <source>directly</source>
+            <translation>напрямую</translation>
+        </message>
+        <message>
+            <source>no way</source>
+            <translation>нет пути</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n neighbour(s)</source>
+            <translation>
+                <numerusform>через %n соседа</numerusform>
+                <numerusform>через %n соседей</numerusform>
+                <numerusform>через %n соседей</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Relay</source>
+            <translation>Резервная доставка</translation>
+        </message>
+        <message>
+            <source>Takes events of others</source>
+            <translation>Принимает чужие события</translation>
+        </message>
+        <message>
+            <source>Passes them on</source>
+            <translation>Передаёт дальше</translation>
+        </message>
+        <message>
+            <source>Directly to Central</source>
+            <translation>Напрямую в Central</translation>
+        </message>
+        <message>
+            <source>Only through neighbours</source>
+            <translation>Только через соседей</translation>
+        </message>
+        <message>
+            <source>Way to Central</source>
+            <translation>Путь до Central</translation>
+        </message>
+        <message>
+            <source>Last report</source>
+            <translation>Последний отчёт</translation>
+        </message>
+        <message>
+            <source>Certificate until</source>
+            <translation>Сертификат до</translation>
+        </message>
+        <message>
+            <source>Waiting / handed over / of others</source>
+            <translation>Ждут / переданы / чужие</translation>
+        </message>
+        <message>
+            <source>Settings...</source>
+            <translation>Настройки...</translation>
+        </message>
+        <message>
+            <source>Change...</source>
+            <translation>Изменить...</translation>
+        </message>
+        <message>
+            <source>Register over SSH...</source>
+            <translation>Зарегистрировать по SSH...</translation>
+        </message>
+        <message>
+            <source>Revoke certificate...</source>
+            <translation>Отозвать сертификат...</translation>
+        </message>
+        <message>
+            <source>Hands events</source>
+            <translation>Отдаёт события</translation>
+        </message>
+        <message>
+            <source>Set by</source>
+            <translation>Кем задано</translation>
+        </message>
+        <message>
+            <source>Last error</source>
+            <translation>Последняя ошибка</translation>
+        </message>
+        <message>
+            <source>Add...</source>
+            <translation>Добавить...</translation>
+        </message>
+        <message>
+            <source>Delete</source>
+            <translation>Удалить</translation>
+        </message>
+        <message>
+            <source>Approve</source>
+            <translation>Одобрить</translation>
+        </message>
+        <message>
+            <source>A server hands its events only to the neighbours listed here, and takes them only from them.</source>
+            <translation>Сервер отдаёт свои события только перечисленным здесь соседям и принимает только от них.</translation>
+        </message>
+        <message>
+            <source>Neighbours</source>
+            <translation>Соседи</translation>
+        </message>
+        <message>
+            <source>Waiting</source>
+            <translation>Ждут</translation>
+        </message>
+        <message>
+            <source>Handed over, no receipt</source>
+            <translation>Переданы, без квитанции</translation>
+        </message>
+        <message>
+            <source>Of others, held here</source>
+            <translation>Чужие, хранятся здесь</translation>
+        </message>
+        <message>
+            <source>Last number</source>
+            <translation>Последний номер</translation>
+        </message>
+        <message>
+            <source>Numbers that never arrived</source>
+            <translation>Номера, которые не дошли</translation>
+        </message>
+        <message>
+            <source>Own events</source>
+            <translation>Свои события</translation>
+        </message>
+        <message>
+            <source>Carried for others</source>
+            <translation>Перенесено за других</translation>
+        </message>
+        <message>
             <source>Refused</source>
             <translation>Отказано</translation>
+        </message>
+        <message>
+            <source>Sent twice</source>
+            <translation>Пришло повторно</translation>
+        </message>
+        <message>
+            <source>Queues of the servers (from their last report)</source>
+            <translation>Очереди серверов (по их последнему отчёту)</translation>
+        </message>
+        <message>
+            <source>Refused envelopes, lost events, failing neighbours</source>
+            <translation>Отклонённые конверты, потерянные события, недоступные соседи</translation>
+        </message>
+        <message>
+            <source>Agent Relay is on: port %1, at most %2 neighbours on the way.</source>
+            <translation>Резервная доставка включена: порт %1, не больше %2 соседей на пути.</translation>
+        </message>
+        <message>
+            <source>Agent Relay is switched off in Central: no server carries events of others.</source>
+            <translation>Резервная доставка выключена в Central: ни один сервер не переносит чужие события.</translation>
+        </message>
+        <message>
+            <source> The keys of Central are missing: run relay_keys.py --init on Central.</source>
+            <translation> Нет ключей Central: выполните relay_keys.py --init на Central.</translation>
+        </message>
+        <message>
+            <source>none</source>
+            <translation>нет</translation>
+        </message>
+        <message>
+            <source>revoked</source>
+            <translation>отозван</translation>
+        </message>
+        <message>
+            <source>no report yet</source>
+            <translation>отчёта ещё нет</translation>
+        </message>
+        <message>
+            <source>No server takes part yet: register a server over SSH, then switch its relay on.</source>
+            <translation>Пока ни один сервер не участвует: зарегистрируйте сервер по SSH, затем включите для него резервную доставку.</translation>
+        </message>
+        <message>
+            <source>Neighbour not reached</source>
+            <translation>Сосед недоступен</translation>
+        </message>
+        <message>
+            <source>Agent Relay settings</source>
+            <translation>Настройки резервной доставки</translation>
+        </message>
+        <message>
+            <source>Servers may carry events of others</source>
+            <translation>Серверы могут переносить чужие события</translation>
+        </message>
+        <message>
+            <source>Port between agents</source>
+            <translation>Порт между агентами</translation>
+        </message>
+        <message>
+            <source>Neighbours on the way, at most</source>
+            <translation>Соседей на пути, не больше</translation>
+        </message>
+        <message>
+            <source>Certificate of an agent, days</source>
+            <translation>Сертификат агента, дней</translation>
+        </message>
+        <message>
+            <source>Configuration valid without Central, days</source>
+            <translation>Конфигурация действует без Central, дней</translation>
+        </message>
+        <message>
+            <source>Oldest event Central takes, days</source>
+            <translation>Самое старое событие, которое примет Central, дней</translation>
+        </message>
+        <message>
+            <source>Missing numbers reported after, minutes</source>
+            <translation>Сообщать о пропавших номерах через, минут</translation>
+        </message>
+        <message>
+            <source>Choose a server first.</source>
+            <translation>Сначала выберите сервер.</translation>
+        </message>
+        <message>
+            <source>Relay of %1</source>
+            <translation>Резервная доставка: %1</translation>
+        </message>
+        <message>
+            <source>Relay on for this server</source>
+            <translation>Резервная доставка включена для сервера</translation>
+        </message>
+        <message>
+            <source>Takes events of its neighbours (opens the port)</source>
+            <translation>Принимает события соседей (открывает порт)</translation>
+        </message>
+        <message>
+            <source>Passes events of others on</source>
+            <translation>Передаёт чужие события дальше</translation>
+        </message>
+        <message>
+            <source>May send directly to Central</source>
+            <translation>Может отправлять напрямую в Central</translation>
+        </message>
+        <message>
+            <source>Has no way to Central of its own</source>
+            <translation>Своего пути до Central нет</translation>
+        </message>
+        <message>
+            <source>empty: the management address of the server</source>
+            <translation>пусто: адрес управления сервера</translation>
+        </message>
+        <message>
+            <source>for example 10.20.0.0/24; empty: any address of a neighbour</source>
+            <translation>например 10.20.0.0/24; пусто: любой адрес соседа</translation>
+        </message>
+        <message>
+            <source>Listens on</source>
+            <translation>Слушает на</translation>
+        </message>
+        <message>
+            <source>Neighbours may connect from</source>
+            <translation>Соседи могут подключаться из</translation>
+        </message>
+        <message>
+            <source>Register a server for Agent Relay</source>
+            <translation>Регистрация сервера для резервной доставки</translation>
+        </message>
+        <message>
+            <source>New key (the old one may be stolen)</source>
+            <translation>Новый ключ (старый мог быть украден)</translation>
+        </message>
+        <message>
+            <source>The key is made on the server and never leaves it. Desktop takes the request to Central with a one-time token and brings the certificate back.</source>
+            <translation>Ключ создаётся на сервере и никогда его не покидает. Desktop относит запрос в Central с одноразовым токеном и возвращает сертификат.</translation>
+        </message>
+        <message>
+            <source>The list of servers is not loaded yet, try again.</source>
+            <translation>Список серверов ещё не загружен, попробуйте снова.</translation>
+        </message>
+        <message>
+            <source>The server has no management address you may see, so Desktop cannot sign in to it over SSH.</source>
+            <translation>У сервера нет доступного вам адреса управления, поэтому Desktop не может подключиться к нему по SSH.</translation>
+        </message>
+        <message>
+            <source>Revoke the relay certificate of %1</source>
+            <translation>Отзыв сертификата резервной доставки: %1</translation>
+        </message>
+        <message>
+            <source>From now on Central and the neighbours take nothing signed with this key, whatever time it claims. Events of others held there are not lost: their servers keep them until Central confirms.</source>
+            <translation>С этого момента Central и соседи не принимают ничего, подписанного этим ключом, какое бы время в нём ни стояло. Чужие события, лежащие на этом сервере, не потеряются: их серверы хранят их до подтверждения Central.</translation>
+        </message>
+        <message>
+            <source>Compromised since</source>
+            <translation>Скомпрометирован с</translation>
+        </message>
+        <message>
+            <source>Give the reason of the revocation.</source>
+            <translation>Укажите причину отзыва.</translation>
+        </message>
+        <message numerus="yes">
+            <source>Revoked. %n event(s) already in the journal were signed with this key after the compromise: check them.</source>
+            <translation>
+                <numerusform>Отозван. %n событие в журнале подписано этим ключом после компрометации: проверьте его.</numerusform>
+                <numerusform>Отозван. %n события в журнале подписаны этим ключом после компрометации: проверьте их.</numerusform>
+                <numerusform>Отозван. %n событий в журнале подписаны этим ключом после компрометации: проверьте их.</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Revoked.</source>
+            <translation>Отозван.</translation>
+        </message>
+        <message>
+            <source>New neighbour</source>
+            <translation>Новый сосед</translation>
+        </message>
+        <message>
+            <source>Neighbour</source>
+            <translation>Сосед</translation>
+        </message>
+        <message>
+            <source>Smaller first.</source>
+            <translation>Меньшее — раньше.</translation>
+        </message>
+        <message>
+            <source>This server hands its events</source>
+            <translation>Этот сервер отдаёт свои события</translation>
+        </message>
+        <message>
+            <source>to this one</source>
+            <translation>этому</translation>
+        </message>
+        <message>
+            <source>Delete neighbour</source>
+            <translation>Удалить соседа</translation>
+        </message>
+        <message>
+            <source>%1 will no longer hand its events to %2.</source>
+            <translation>%1 больше не будет отдавать свои события %2.</translation>
         </message>
         <message>
             <source>Failure</source>
@@ -9135,7 +9587,7 @@ Not sent to: %1.</source>
             <source>The account is unblocked.</source>
             <translation>Учётная запись разблокирована.</translation>
         </message>
-</context>
+    </context>
     <context>
         <name>RegistrationWindow</name>
         <message>

@@ -7,6 +7,7 @@
 #include "common/workspace.h"
 #include "super_admin/updates/programupdate.h"
 
+#include <QJsonObject>
 #include <QMainWindow>
 #include <QHash>
 #include <QString>
@@ -97,6 +98,8 @@ private:
     void loadWorkspace();
     void applyWorkspace(const Workspace& workspace);
     QPushButton* addSection(const QString& objectName, const QString& text, QWidget* page);
+    // Agent Relay v2: key on the server, certificate from Central (RelayView).
+    void registerRelayOverSsh(const QJsonObject& server, bool newKey);
     void showAccessTime();
     void setupSettingsPage();
     void offerEmailSettings();

@@ -648,7 +648,22 @@ QString deliveryTitle(const QJsonObject& event)
         return QObject::tr("Through an intermediary");
     if (delivery == QStringLiteral("central"))
         return QObject::tr("Observed by Central");
+    if (delivery == QStringLiteral("neighbours"))
+        return QObject::tr("From the server, through neighbours");
     return QStringLiteral("—");
+}
+
+// Agent Relay v2: server -> neighbours -> Central.
+QString deliveryWay(const QJsonObject& event)
+{
+    QStringList way;
+    for (const QJsonValue& hop : event.value(QStringLiteral("delivery_path")).toArray())
+        way << hop.toString();
+    if (way.isEmpty())
+        return QString();
+    way.prepend(event.value(QStringLiteral("details")).toObject().value(QStringLiteral("server")).toString());
+    way.append(QStringLiteral("Central"));
+    return way.join(QStringLiteral(" → "));
 }
 
 QString filterTextForEvent(const QJsonObject& event)
@@ -696,6 +711,12 @@ QString readableEventDetails(const QJsonObject& event)
     lines << QObject::tr("Received: %1").arg(deliveryTitle(event));
     if (event.value(QStringLiteral("delivery")).toString() == QStringLiteral("relayed"))
         lines << QObject::tr("Another server reported this. It does not confirm a direct connection with the server.");
+    if (event.value(QStringLiteral("delivery")).toString() == QStringLiteral("neighbours"))
+    {
+        lines << QObject::tr("Way: %1").arg(deliveryWay(event));
+        lines << QObject::tr("The server itself signed the event; the neighbours only carried it and could not read or "
+                             "change it.");
+    }
 
     const QString publicId = firstString(event, {"public_id", "id", "event_id"});
     if (!publicId.isEmpty())

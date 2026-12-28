@@ -279,7 +279,8 @@ def _event_row(event: AgentSecurityEvent) -> dict[str, Any]:
 
 def _json_event(row: tuple[Any, ...]) -> dict[str, Any]:
     """One event in the format of the client's event journal (EventsView)."""
-    public_id, event_type, severity, source_ip, title, details, occurred_at, server, source = row
+    public_id, event_type, severity, source_ip, title, details, occurred_at, server, source, *rest = row
+    path = rest[0] if rest else None  # Agent Relay v2: the neighbours that carried it
     details = dict(details or {})
     for internal in ("affected_server_ids", "initiator_id"):  # numbers for notifications
         details.pop(internal, None)
@@ -295,6 +296,8 @@ def _json_event(row: tuple[Any, ...]) -> dict[str, Any]:
     # this one; "central": Central noticed it itself.
     seen_by_central = "relayed" if event_type in RELAYED_EVENT_TYPES else "central"
     delivery = "direct" if source == "agent" else seen_by_central
+    if source == "agent" and path:
+        delivery = "neighbours"  # said and signed by the server itself, carried by others
     return {
         "public_id": str(public_id),
         "delivery": delivery,
@@ -308,6 +311,7 @@ def _json_event(row: tuple[Any, ...]) -> dict[str, Any]:
         "created_at": occurred_at.isoformat(),
         "description": f"{title} ({server})" if server else title,
         "details": details,
+        **({"delivery_path": [hop.get("name") or hop.get("agent") for hop in path]} if path else {}),
     }
 
 
@@ -1267,7 +1271,7 @@ def register_infrastructure_routes(
             total = cur.fetchone()[0]
             cur.execute(
                 f"""SELECT e.public_id, e.event_type, e.severity, e.source_ip, e.title,
-                             e.details, e.occurred_at, s.name, e.source
+                             e.details, e.occurred_at, s.name, e.source, e.delivery_path
                           FROM security_events e LEFT JOIN servers s ON s.id=e.server_id
                           WHERE {condition} ORDER BY e.occurred_at DESC, e.id DESC
                           LIMIT %(limit)s OFFSET %(offset)s""",

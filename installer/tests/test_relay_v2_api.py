@@ -265,6 +265,10 @@ class RelayV2ApiTest(CentralTest):
         self.assertEqual([hop["name"] for hop in row[2]], ["b", "a"])
         self.assertEqual((row[3], row[4]), (1, self.servers["c"]))
 
+        journal = self.get("/api/v1/admin/events", self.boss).json()["events"]
+        (shown,) = [e for e in journal if e["public_id"] == original["event_id"]]
+        self.assertEqual((shown["delivery"], shown["delivery_path"]), ("neighbours", ["b", "a"]))
+
         # The receipt is for the source and proves Central has it.
         (receipt,) = answer.json()["receipts"]
         body = rc.verify_document(receipt, "receipt", self.agents["c"].signer.public_key())
