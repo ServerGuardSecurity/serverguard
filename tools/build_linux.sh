@@ -42,7 +42,7 @@ step() { printf '\n==== %s ====\n' "$*"; }
 step "1. Packages"
 PACKAGES=(
     build-essential cmake ninja-build pkg-config git python3-venv
-    libssl-dev libssh-dev libsecret-1-dev
+    libssl-dev libssh-dev libsecret-1-dev libvterm-dev
     libgl-dev libegl-dev libxkbcommon-dev libfontconfig1-dev
     # what the Qt windows need at run time (platform plugin xcb)
     libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1

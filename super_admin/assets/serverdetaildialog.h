@@ -6,6 +6,8 @@
 #include <QDialog>
 #include <QString>
 
+#include <functional>
+
 class QLabel;
 class QPushButton;
 class QTimer;
@@ -31,6 +33,9 @@ public:
         );
     ~ServerDetailDialog() override;
 
+    // Shows "Terminal (SSH)..." (the workspace has ssh.connect; Central decides per server).
+    void setTerminalAction(const std::function<void()>& open);
+
 signals:
     void logMessage(const QString& message);
     void installAgentRequested(const QString& publicId,
@@ -52,6 +57,7 @@ private:
     QString formatDateTime(const QString& isoString) const;
     QString formatBytes(qint64 bytes) const;
 
+    QPushButton* m_terminalButton = nullptr;
     QString m_serverName;
     QString m_serverHostname;
     QString m_publicId;

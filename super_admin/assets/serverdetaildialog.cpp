@@ -101,6 +101,14 @@ ServerDetailDialog::ServerDetailDialog(
 
 ServerDetailDialog::~ServerDetailDialog() = default;
 
+void ServerDetailDialog::setTerminalAction(const std::function<void()>& open)
+{
+    m_terminalButton->setVisible(static_cast<bool>(open));
+    disconnect(m_terminalButton, nullptr, this, nullptr);
+    if (open)
+        connect(m_terminalButton, &QPushButton::clicked, this, [open]() { open(); });
+}
+
 // Four separate facts: none of them follows from another.
 void ServerDetailDialog::showStates()
 {
@@ -180,6 +188,13 @@ void ServerDetailDialog::setupUi()
     m_installButton->setMinimumHeight(40);
     m_installButton->setToolTip(QObject::tr("The installation runs over SSH. The password is not stored in Central."));
     headerLayout->addWidget(m_installButton);
+
+    m_terminalButton = new QPushButton(QObject::tr("Terminal (SSH)..."), this);
+    m_terminalButton->setMinimumHeight(40);
+    m_terminalButton->setToolTip(QObject::tr("A shell on the server, directly from this computer. Central only checks "
+                                             "that you may and keeps the journal; it never sees the session."));
+    m_terminalButton->hide();
+    headerLayout->addWidget(m_terminalButton);
 
     auto *closeButton = new QPushButton(QObject::tr("Close"), this);
     closeButton->setMinimumHeight(40);

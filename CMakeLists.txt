@@ -129,6 +129,31 @@ else()
 endif()
 
 # ==================================================
+# LIBVTERM (the screen of the SSH terminal, MIT licence)
+# ==================================================
+
+# Linked statically: the program needs no extra library at run time.
+#   Linux:   apt install libvterm-dev (tools/build_linux.sh does it), or the
+#            unpacked package in ~/.cache/serverguard-build/libvterm/root
+#   Windows: vcpkg install libvterm:x64-mingw-dynamic (or an overlay port)
+# SERVERGUARD_VTERM_ROOT names another folder with include/vterm.h and the library.
+set(SERVERGUARD_VTERM_ROOT "" CACHE PATH "Folder with include/vterm.h and lib/libvterm.a")
+set(SERVERGUARD_VTERM_HINTS ${SERVERGUARD_VTERM_ROOT} "$ENV{HOME}/.cache/serverguard-build/libvterm/root/usr")
+if(WIN32)
+    list(APPEND SERVERGUARD_VTERM_HINTS "${VCPKG_INSTALLED_DIR}")
+endif()
+find_path(VTERM_INCLUDE_DIR vterm.h HINTS ${SERVERGUARD_VTERM_HINTS} PATH_SUFFIXES include)
+find_library(VTERM_LIBRARY NAMES libvterm.a vterm HINTS ${SERVERGUARD_VTERM_HINTS}
+             PATH_SUFFIXES lib lib/x86_64-linux-gnu)
+if(NOT VTERM_INCLUDE_DIR OR NOT VTERM_LIBRARY)
+    message(FATAL_ERROR "libvterm was not found: install libvterm-dev (Linux) or the vcpkg port libvterm "
+                        "(Windows), or set SERVERGUARD_VTERM_ROOT.")
+endif()
+add_library(vterm_static UNKNOWN IMPORTED)
+set_target_properties(vterm_static PROPERTIES IMPORTED_LOCATION "${VTERM_LIBRARY}"
+                      INTERFACE_INCLUDE_DIRECTORIES "${VTERM_INCLUDE_DIR}")
+
+# ==================================================
 # PLATFORM
 # ==================================================
 
@@ -245,6 +270,14 @@ qt_add_executable(Server WIN32
     super_admin/access/customrolesview.h
     super_admin/window/navigationmanager.cpp
     super_admin/window/navigationmanager.h
+    super_admin/access/sshsessionsview.cpp
+    super_admin/access/sshsessionsview.h
+    common/ssh/sshptychannel.cpp
+    common/ssh/sshptychannel.h
+    common/ssh/sshsessionmanager.cpp
+    common/ssh/sshsessionmanager.h
+    common/terminal/terminalwidget.cpp
+    common/terminal/terminalwidget.h
     common/access/accesscontext.cpp
     common/access/accesscontext.h
     common/access/permissionmanager.cpp
@@ -444,6 +477,7 @@ target_link_libraries(Server PRIVATE
     Qt6::Network
 
     ssh
+    vterm_static
 
     OpenSSL::SSL
     OpenSSL::Crypto
@@ -486,7 +520,8 @@ if(SERVERGUARD_TESTS)
     target_include_directories(operations_test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}" ${SERVERGUARD_EXTRA_INCLUDE_DIRS})
     target_link_libraries(operations_test PRIVATE
-        Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network ssh OpenSSL::SSL OpenSSL::Crypto ${SERVERGUARD_PLATFORM_LIBS})
+        Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network ssh vterm_static OpenSSL::SSL OpenSSL::Crypto
+        ${SERVERGUARD_PLATFORM_LIBS})
     target_compile_definitions(operations_test PRIVATE SERVERGUARD_VERSION="${PROJECT_VERSION}"
         SERVERGUARD_RELEASES="${SERVERGUARD_RELEASES}" SERVERGUARD_TEST_PROTECTOR)
 
@@ -536,7 +571,14 @@ if(SERVERGUARD_TESTS)
     target_link_libraries(access_test PRIVATE Qt6::Widgets)
     target_compile_definitions(access_test PRIVATE SERVERGUARD_VERSION="${PROJECT_VERSION}")
 
-    foreach(QT_TEST IN ITEMS sshidentity secureconfig access)
+    # The SSH terminal: libvterm screen and the PTY channel (stage 6).
+    qt_add_executable(terminal_test
+        tests/terminal_test.cpp
+        common/terminal/terminalwidget.cpp common/terminal/terminalwidget.h
+        common/ssh/sshptychannel.cpp common/ssh/sshptychannel.h)
+    target_link_libraries(terminal_test PRIVATE Qt6::Widgets vterm_static)
+
+    foreach(QT_TEST IN ITEMS sshidentity secureconfig access terminal)
         set_target_properties(${QT_TEST}_test PROPERTIES WIN32_EXECUTABLE OFF)
         target_include_directories(${QT_TEST}_test PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}" ${SERVERGUARD_EXTRA_INCLUDE_DIRS})

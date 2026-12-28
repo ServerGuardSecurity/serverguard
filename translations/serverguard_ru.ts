@@ -5018,6 +5018,66 @@ Enrollment token (copy once):
             <translation>Открыть</translation>
         </message>
         <message>
+            <source>Being ended</source>
+            <translation>Завершается</translation>
+        </message>
+        <message>
+            <source>No contact</source>
+            <translation>Нет связи</translation>
+        </message>
+        <message>
+            <source>Ended</source>
+            <translation>Завершена</translation>
+        </message>
+        <message>
+            <source>Only open sessions</source>
+            <translation>Только открытые сессии</translation>
+        </message>
+        <message>
+            <source>End session...</source>
+            <translation>Завершить сессию...</translation>
+        </message>
+        <message>
+            <source>As</source>
+            <translation>Под именем</translation>
+        </message>
+        <message>
+            <source>Started</source>
+            <translation>Начата</translation>
+        </message>
+        <message>
+            <source>How it ended</source>
+            <translation>Как завершилась</translation>
+        </message>
+        <message>
+            <source>Sent</source>
+            <translation>Отправлено</translation>
+        </message>
+        <message>
+            <source>Sessions run directly between the administrator's computer and the server; Central keeps only this journal, never what was typed or shown.</source>
+            <translation>Сессии идут напрямую между компьютером администратора и сервером; Central хранит только этот журнал и никогда не видит, что вводилось и показывалось.</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n session(s)</source>
+            <translation>
+            <numerusform>%n сессия</numerusform>
+            <numerusform>%n сессии</numerusform>
+            <numerusform>%n сессий</numerusform>
+        </translation>
+        </message>
+        <message>
+            <source>End session</source>
+            <translation>Завершить сессию</translation>
+        </message>
+        <message>
+            <source>The program of %1 closes the session within a minute. Why?</source>
+            <translation>Программа пользователя %1 закроет сессию в течение минуты. Почему?</translation>
+        </message>
+        <message>
+            <source>The session will be closed.</source>
+            <translation>Сессия будет закрыта.</translation>
+        </message>
+        <message>
             <source>Create data center</source>
             <translation>Создать дата-центр</translation>
         </message>
@@ -5400,6 +5460,14 @@ Remote: %2
         <message>
             <source>Overview</source>
             <translation>Обзор</translation>
+        </message>
+        <message>
+            <source>Terminal (SSH)...</source>
+            <translation>Терминал (SSH)...</translation>
+        </message>
+        <message>
+            <source>A shell on the server, directly from this computer. Central only checks that you may and keeps the journal; it never sees the session.</source>
+            <translation>Командная строка сервера прямо с этого компьютера. Central только проверяет права и ведёт журнал; саму сессию он не видит.</translation>
         </message>
         <message>
             <source>Agent control</source>
@@ -7183,6 +7251,10 @@ Choose another key file for this server?</source>
         <message>
             <source>Access and exceptions</source>
             <translation>Области и исключения</translation>
+        </message>
+        <message>
+            <source>SSH sessions</source>
+            <translation>SSH-сессии</translation>
         </message>
         <message>
             <source>=== ServerGuard Agent Installation ===
@@ -10113,6 +10185,84 @@ Not sent to: %1.</source>
         <message>
             <source>More: %1</source>
             <translation>Ещё: %1</translation>
+        </message>
+        <message>
+            <source>The server did not open a session: %1</source>
+            <translation>Сервер не открыл сессию: %1</translation>
+        </message>
+        <message>
+            <source>The server did not give a terminal: %1</source>
+            <translation>Сервер не выдал терминал: %1</translation>
+        </message>
+        <message>
+            <source>The connection broke: %1</source>
+            <translation>Соединение прервалось: %1</translation>
+        </message>
+        <message>
+            <source>Closed.</source>
+            <translation>Закрыто.</translation>
+        </message>
+        <message>
+            <source>direct connection</source>
+            <translation>прямое подключение</translation>
+        </message>
+        <message>
+            <source>access ends in %1</source>
+            <translation>доступ закончится через %1</translation>
+        </message>
+        <message>
+            <source>Your access to this server ends in %1. Finish your work.</source>
+            <translation>Ваш доступ к этому серверу закончится через %1. Завершите работу.</translation>
+        </message>
+        <message>
+            <source>ServerGuard — SSH terminals</source>
+            <translation>ServerGuard — SSH-терминалы</translation>
+        </message>
+        <message>
+            <source>Close all SSH sessions of this window?</source>
+            <translation>Закрыть все SSH-сессии этого окна?</translation>
+        </message>
+        <message>
+            <source>The session was closed: your access to this server ended.</source>
+            <translation>Сессия закрыта: ваш доступ к серверу закончился.</translation>
+        </message>
+        <message>
+            <source>The session was ended by an administrator.</source>
+            <translation>Сессию завершил администратор.</translation>
+        </message>
+        <message>
+            <source>The session was closed: the time of your access is over.</source>
+            <translation>Сессия закрыта: время вашего доступа истекло.</translation>
+        </message>
+        <message>
+            <source>The connection to the server was lost.</source>
+            <translation>Связь с сервером потеряна.</translation>
+        </message>
+        <message>
+            <source>The session could not be started.</source>
+            <translation>Сессию не удалось начать.</translation>
+        </message>
+        <message>
+            <source>The session is closed.</source>
+            <translation>Сессия закрыта.</translation>
+        </message>
+        <message>
+            <source>SSH terminal</source>
+            <translation>SSH-терминал</translation>
+        </message>
+        <message>
+            <source>Sign in to %1 as:</source>
+            <translation>Войти на %1 под именем:</translation>
+        </message>
+        <message>
+            <source>This is not a user name.</source>
+            <translation>Это не имя пользователя.</translation>
+        </message>
+        <message>
+            <source>Could not sign in to %1 (%2:%3):
+%4</source>
+            <translation>Не удалось войти на %1 (%2:%3):
+%4</translation>
         </message>
     </context>
     <context>

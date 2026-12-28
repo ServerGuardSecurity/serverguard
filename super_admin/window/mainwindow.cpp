@@ -36,6 +36,8 @@
 #include "super_admin/workspace/rolesview.h"
 #include "super_admin/access/administratorwizard.h"
 #include "super_admin/window/navigationmanager.h"
+#include "super_admin/access/sshsessionsview.h"
+#include "common/ssh/sshsessionmanager.h"
 #include "super_admin/access/bindingsview.h"
 #include "super_admin/access/customrolesview.h"
 #include "super_admin/workspace/workparts.h"
@@ -488,12 +490,20 @@ void MainWindow::applyWorkspace(const Workspace& workspace)
             };
             tabs->addTab(bindings, QObject::tr("Access and exceptions"));
         }
-        connect(tabs, &QTabWidget::currentChanged, this, [tabs, customRoles, bindings](int index)
+        SshSessionsView* sshJournal = nullptr;
+        if (workspace.can("ssh.sessions.view"_s))
+        {
+            sshJournal = new SshSessionsView(api);
+            tabs->addTab(sshJournal, QObject::tr("SSH sessions"));
+        }
+        connect(tabs, &QTabWidget::currentChanged, this, [tabs, customRoles, bindings, sshJournal](int index)
                 {
                     if (tabs->widget(index) == customRoles)
                         customRoles->reload();
                     else if (bindings && tabs->widget(index) == bindings)
                         bindings->reload();
+                    else if (sshJournal && tabs->widget(index) == sshJournal)
+                        sshJournal->reload();
                 });
         ui->accessPageLayout->addWidget(tabs, 1);
         connect(ui->accessButton, &QPushButton::clicked, roles, &RolesView::reload);
@@ -665,6 +675,15 @@ void MainWindow::openManagedServerDetails(const ManagedServer& server)
 
     connect(dialog, &ServerDetailDialog::installAgentRequested,
             this, &MainWindow::onInstallAgentRequested);
+
+    // SSH terminal (stage 6): shown if a role may connect anywhere; Central decides for this server.
+    if (workspaceApi_ && workspace_.can("ssh.connect"_s) && workspace_.known)
+    {
+        if (!sshSessions_)
+            sshSessions_ = new SshSessionManager(workspaceApi_, this);
+        const SshSessionManager::Target target{server.publicId, server.name, server.managementUsername};
+        dialog->setTerminalAction([this, target]() { sshSessions_->open(target); });
+    }
 
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->show();

@@ -16,6 +16,18 @@ DSN = os.environ.get("SERVERGUARD_TEST_DSN")
 INSTALLER = Path(__file__).resolve().parent.parent
 SCHEMA = (INSTALLER / "modules/postgresql/schema.sql").read_text(encoding="utf-8")
 MIGRATION = (INSTALLER / "fastapi/migration_1.13.0_access_control.sql").read_text(encoding="utf-8")
+
+
+def later_migrations() -> list[str]:
+    """Every migration after 1.13.0, in the order of migrate.py."""
+    import sys
+
+    sys.path.insert(0, str(INSTALLER / "fastapi"))
+    import migrate
+
+    after = [name for version, name in migrate.MIGRATIONS
+             if migrate.version_number(version) > migrate.version_number("1.13.0")]
+    return [(INSTALLER / "fastapi" / name).read_text(encoding="utf-8") for name in after]
 MARKER = "-- ============================================================================\n-- Unified access control"
 
 pytestmark = [pytest.mark.integration, pytest.mark.security]
@@ -77,6 +89,9 @@ class Migration113Test(unittest.TestCase):
             conn.commit()
             after = self.matrix(conn)
             self.assertEqual(conn.execute("SELECT version FROM schema_versions ORDER BY id DESC LIMIT 1").fetchone()[0], "1.13.0")
+            for later in later_migrations():
+                conn.execute(later)
+                conn.commit()
             self.assertTrue(before <= after, before - after)  # nothing taken from anybody
             grant = conn.execute("""SELECT effect, user_role_id, permissions, conditions, revoked_at
                                     FROM admin_access_grants WHERE user_id=%s""", (user,)).fetchone()
@@ -107,4 +122,5 @@ class Migration113Test(unittest.TestCase):
         sys.path.insert(0, str(INSTALLER / "fastapi"))
         import migrate
 
-        self.assertEqual(migrate.MIGRATIONS[-1], ("1.13.0", "migration_1.13.0_access_control.sql"))
+        self.assertIn(("1.13.0", "migration_1.13.0_access_control.sql"), migrate.MIGRATIONS)
+        self.assertIn(("1.14.0", "migration_1.14.0_ssh_sessions.sql"), migrate.MIGRATIONS)

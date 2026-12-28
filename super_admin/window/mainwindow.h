@@ -38,6 +38,7 @@ class ReportsView;
 class RolesView;
 
 class NavigationManager;
+class SshSessionManager;
 
 namespace Ui
 {
@@ -147,6 +148,7 @@ private:
 
     Workspace workspace_;
     NavigationManager* navigation_ = nullptr;
+    SshSessionManager* sshSessions_ = nullptr;
     void setupNavigation(const QString& home);
     ApiClient* workspaceApi_ = nullptr;
     QLabel* accessTime_ = nullptr;

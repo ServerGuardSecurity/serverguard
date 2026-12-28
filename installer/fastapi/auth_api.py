@@ -52,6 +52,7 @@ from infrastructure_edit_api import register_infrastructure_edit_routes
 from maintenance_api import register_maintenance_routes
 from reports_api import register_report_routes
 from access_api import register_access_routes
+from ssh_api import register_ssh_routes
 from roles_api import register_role_routes
 from security_policies_api import register_policy_routes
 
@@ -2224,6 +2225,7 @@ register_mail_routes(
 for register in (
     register_role_routes,
     register_access_routes,
+    register_ssh_routes,
     register_incident_routes,
     register_maintenance_routes,
     register_audit_routes,
