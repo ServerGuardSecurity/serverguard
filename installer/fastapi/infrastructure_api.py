@@ -40,7 +40,7 @@ from psycopg.types.json import Jsonb
 
 from connection_map import register_connection_map_routes
 from ports_api import register_port_routes
-from relay_api import agent_configuration, register_relay_routes, write_outage_log
+from outage_reports import write_outage_log
 import audit_trail
 from rbac import MANAGEMENT_FIELDS, Access, authorizer, build_access, deny, outside  # noqa: F401  (MANAGEMENT_FIELDS: used by other modules)
 
@@ -1007,11 +1007,6 @@ def register_infrastructure_routes(
     )
     app.state.connection_map = connections
 
-    # Reports of servers that lost Central, brought by others (relay_api.py).
-    register_relay_routes(
-        app, get_database_connection=get_database_connection, agent_from_token=agent_from_token, error=_error
-    )
-
     # Agent Relay v2: events through trusted neighbours (relay_v2_api.py).
     relay2 = None
     if relay_key_directory is not None:
@@ -1124,9 +1119,10 @@ def register_infrastructure_routes(
         watch = connections.watch_for(server_id)
         if watch is not None:
             answer["watch"] = watch
-        if connections.relay_lists is not None and data.state is not None:
-            with get_database_connection() as conn, conn.cursor() as cur:
-                answer["relay"] = agent_configuration(cur, agent_id, connections.relay_lists.get(server_id))
+        if data.state is not None and any(m.name == "relay" and m.enabled for m in data.state.modules):
+            # Relay v1 is gone (stage 6 of docs/02-architecture/agent-relay.md): an agent that still
+            # has its module switches it off on this answer, closes port 47600 and forgets its keys.
+            answer["relay"] = {"enabled": False}
         if relay2 is not None and data.state is not None:
             try:
                 with get_database_connection() as conn, conn.cursor() as cur:

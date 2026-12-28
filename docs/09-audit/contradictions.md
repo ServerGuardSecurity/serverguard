@@ -20,4 +20,4 @@
 | 16 | Профили агента в Desktop | IT Standard, OT Passive, Restricted, Discovery | Сохраняются в metadata, поведение не меняют | Документировать как метку |
 | 17 | `docs/` | — | Временный файл `docs/.$ServerGuard_architecture.drawio.dtmp` (артефакт draw.io) | Удалить |
 | 18 | Требования к тестовым серверам | 1 GB RAM, 10 GB диска | Лаборатория 512 MiB / 4 GiB | [06-laboratory/resource-management.md](../06-laboratory/resource-management.md) |
-| 19 | Мои заметки | Порт 47600 — пересылка | Подтверждено: `relay` слушает 47600 на всех адресах, выключен по умолчанию; не «произвольный открытый порт» | — |
+| 19 | Мои заметки | Порт 47600 — пересылка | Relay v1 удалён в 1.12.0; relay v2 — TCP 51821 только на `listen_addresses` | — |

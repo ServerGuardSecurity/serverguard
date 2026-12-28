@@ -45,6 +45,7 @@ from pydantic import BaseModel, Field, ValidationError
 import psycopg
 
 import audit_trail
+from outage_reports import REPEAT_EVENT_MINUTES, STAGES, write_report
 from rbac import authorizer, outside
 
 logger = logging.getLogger("serverguard.relay2")
@@ -620,6 +621,45 @@ def register_relay_v2_routes(
                 (_multirange([[int(k.split("-")[0]), int(k.split("-")[1])] for k in new]), agent_id),
             )
 
+    def lost_central(cur, source: tuple, problem: dict, path: list, reports: list) -> None:
+        """The server cannot reach Central and says why, through its neighbours (as relay v1 did):
+        an event for people and notifications, the way on the connection map, a line in the report file."""
+        stage = problem.get("stage")
+        if stage not in STAGES:
+            return
+        server_name = source[6]
+        chain = " → ".join([server_name, *(hop["name"] for hop in path), "Central"])
+        since = problem.get("since") if type(problem.get("since")) is int else None
+        details = {"chain": chain, "cause": STAGES[stage], "error": str(problem.get("error", ""))[:200]}
+        if since is not None:
+            details["no_answer_since"] = since
+        cur.execute(
+            """SELECT 1 FROM security_events WHERE server_id=%s AND event_type='central_unreachable'
+               AND details->>'cause'=%s AND received_at > NOW() - make_interval(mins => %s)""",
+            (source[2], STAGES[stage], REPEAT_EVENT_MINUTES),
+        )
+        if not cur.fetchone():
+            cur.execute(
+                """INSERT INTO security_events
+                   (organization_id, server_id, agent_id, event_type, severity, source, title, details)
+                   VALUES (%s,%s,%s,'central_unreachable','critical','relay','Сервер не может связаться с Central',%s)""",
+                (source[4], source[2], source[0], Jsonb(details)),
+            )
+            reports.append(
+                (
+                    f"Сервер «{server_name}» не может связаться с Central",
+                    [f"Причина: {details['cause']}", f"Ошибка агента: {details['error']}", f"Цепочка: {chain}"],
+                )
+            )
+        # The connection map shows the way the word came (connection_map.py, route).
+        route = {
+            "path": [hop["server"] for hop in path],
+            "stage": stage,
+            "at": time.time(),
+            "sent_at": int(time.time()),
+        }
+        cur.execute("UPDATE servers SET metadata = metadata || %s WHERE id=%s", (Jsonb({"relay": route}), source[2]))
+
     def tamper(cur, carrier: tuple, rejected: list[dict]) -> None:
         cur.execute(
             """INSERT INTO security_events (organization_id, server_id, agent_id, event_type, severity, source,
@@ -663,9 +703,13 @@ def register_relay_v2_routes(
         )
         return "stored" if cur.rowcount else "duplicate"
 
-    def service_event(cur, loaded, source: tuple, serial: str, event: dict) -> tuple[str, dict]:
+    def service_event(
+        cur, loaded, source: tuple, serial: str, event: dict, path: list, reports: list
+    ) -> tuple[str, dict]:
         details = event.get("details") if isinstance(event.get("details"), dict) else {}
         if event.get("event_type") == "relay_status":
+            if isinstance(details.get("central"), dict):
+                lost_central(cur, source, details["central"], path, reports)
             state = {k: details.get(k) for k in ("queue", "neighbours", "errors", "candidates", "version")}
             distance = details.get("distance")
             cur.execute(
@@ -720,6 +764,7 @@ def register_relay_v2_routes(
             if not options["enabled"]:
                 return error(403, "Agent Relay is switched off in Central.")
             rejected = []
+            reports: list[tuple[str, list[str]]] = []  # outage files, written after the transaction
             resealed: dict[tuple, list[str]] = {}
             carried = duplicates = 0
             for envelope in data.envelopes:
@@ -732,7 +777,7 @@ def register_relay_v2_routes(
                         header = envelope["header"]
                         extra: dict[str, Any] = {}
                         if event.get("event_type") in SERVICE_EVENTS:
-                            status, extra = service_event(cur, loaded, source, serial, event)
+                            status, extra = service_event(cur, loaded, source, serial, event, path, reports)
                         else:
                             status = store_event(cur, source, serial, event, path, header["seq"])
                         if status.startswith("rejected"):
@@ -775,6 +820,8 @@ def register_relay_v2_routes(
                 bump_stats(cur, carrier[0], "rejected", len(rejected))
                 tamper(cur, carrier, rejected)
                 logger.warning("%d relayed envelopes from carrier %s refused", len(rejected), carrier[1])
+        while reports:  # written after the transaction, never inside it
+            write_report(*reports.pop())
         issued = int(now)
         signed = [
             rc.sign_document(loaded.signer_key, "receipt", {**receipt, "issued_at": issued})
@@ -851,11 +898,19 @@ def register_relay_v2_routes(
 
     @app.get("/api/v1/admin/relay/settings")
     def get_settings(authorization: str | None = Header(default=None)):
-        _, denied = authorize(authorization, "agents.view")
+        access, denied = authorize(authorization, "agents.view")
         if denied:
             return denied
         with get_database_connection() as conn, conn.cursor() as cur:
-            return {"success": True, "settings": settings(cur), "keys_installed": keys() is not None}
+            # Agents that still run relay v1: Central switches it off for them, Desktop names them.
+            cur.execute(
+                """SELECT s.id, s.name FROM server_agents a JOIN servers s ON s.id=a.server_id
+                   WHERE s.deleted_at IS NULL AND a.agent_status NOT IN ('revoked','disabled')
+                     AND a.metadata->'state'->'modules' @> '[{"name": "relay", "enabled": true}]'::jsonb
+                   ORDER BY s.name"""
+            )
+            old = [name for server, name in cur.fetchall() if access.allows("agents.view", "server", server)]
+            return {"success": True, "settings": settings(cur), "keys_installed": keys() is not None, "v1_servers": old}
 
     @app.put("/api/v1/admin/relay/settings")
     def put_settings(data: RelaySettings, authorization: str | None = Header(default=None)):

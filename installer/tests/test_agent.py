@@ -135,7 +135,6 @@ class AgentTest(unittest.TestCase):
             [
                 "agent_relay",
                 "connections",
-                "relay",
                 "security",
                 "security.ports",
                 "security.ssh_keys",

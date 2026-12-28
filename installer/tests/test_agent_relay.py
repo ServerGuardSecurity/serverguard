@@ -372,6 +372,38 @@ class AgentRelayTest(CentralTest):
         self.assertEqual(c.config.accept_downstream([forged]), 0)
         self.assertTrue(c.config.peers("send"))
 
+    def test_lost_central_is_reported_and_the_outage_logged_when_back(self):
+        patch = mock.patch.object(nodes, "STATUS_SECONDS", 300)  # the other tests switch status reports off
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.rounds(1)
+        self.cut("c")
+        self.nodes["c"].central.last_error = urllib.error.URLError("timed out")
+        self.rounds(4)
+        with self.connect() as conn:
+            (details,) = conn.execute(
+                """SELECT details FROM security_events WHERE event_type='central_unreachable' AND server_id=%s""",
+                (self.servers["c"],),
+            ).fetchone()
+        self.assertEqual(details["chain"], "c → b → Central")  # b reaches Central itself here
+        # Central is back for c: its log of the outage goes the direct way.
+        link = self.nodes["c"].central
+        link.reachable, link.failures, link.last_success = True, 0, time.time()
+        from sg_agent.core.events import EventQueue
+
+        queue = EventQueue.__new__(EventQueue)
+        queue.outbox, queue.direct_allowed = self.nodes["c"].outbox, True
+        self.rounds(1, only=("c",))
+        queue.send(link)
+        with self.connect() as conn:
+            logged = conn.execute(
+                "SELECT details FROM security_events WHERE event_type='central_outage_log' AND server_id=%s",
+                (self.servers["c"],),
+            ).fetchall()
+        self.assertEqual(len(logged), 1)
+        self.assertGreaterEqual(len(logged[0][0]["attempts"]), 1)
+        self.assertFalse((self.root / "c" / "outage.json").exists())
+
     def test_unknown_agent_is_refused(self):
         other_key, other_ca = rc.new_ca("Somebody else")
         stranger = rc.new_identity()

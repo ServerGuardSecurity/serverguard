@@ -42,6 +42,7 @@ MIGRATIONS = [
     ("1.9.0", "migration_1.9.0_event_retention.sql"),
     ("1.10.0", "migration_1.10.0_roles.sql"),
     ("1.11.0", "migration_1.11.0_agent_relay.sql"),
+    ("1.12.0", "migration_1.12.0_relay_v1_removed.sql"),
 ]
 ROLLBACK = ("1.7.0", "rollback_1.7.0.sql")
 

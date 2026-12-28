@@ -28,7 +28,7 @@
 | Где | Что | Кто меняет |
 |---|---|---|
 | `system_settings` `notification_policy` | Глобальные правила уведомлений | `PUT /api/v1/notifications/policy` (подтверждение паролем) |
-| `system_settings` `connection_map` | Пределы дерева контроллеров, интервалы, пересылка (`relay_port` 47600) | `PUT /api/v1/infrastructure/map/settings` |
+| `system_settings` `connection_map` | Пределы дерева контроллеров, интервалы, (relay v2 настраивается отдельно: `system_settings` `agent_relay`) | `PUT /api/v1/infrastructure/map/settings` |
 | `notification_preferences` | Личные настройки уведомлений | сам пользователь |
 | `organization_mail_settings` | SMTP компании | Super Administrator |
 | `protected_settings` | Требовать ли ключи безопасности, периоды ожидания | только `security_admin.py` (root) |

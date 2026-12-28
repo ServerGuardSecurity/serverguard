@@ -8060,18 +8060,6 @@ Not sent to: %1.</source>
             <translation>Сообщение прошло по цепочке</translation>
         </message>
         <message>
-            <source>Pass messages of cut off servers through their neighbours</source>
-            <translation>Передавать сообщения отрезанных серверов через соседей</translation>
-        </message>
-        <message>
-            <source>The agents then listen on the port below. It has to be open between the servers.</source>
-            <translation>Агенты начнут слушать порт ниже. Он должен быть открыт между серверами.</translation>
-        </message>
-        <message>
-            <source>Relay port</source>
-            <translation>Порт пересылки</translation>
-        </message>
-        <message>
             <source>Server cannot reach Central</source>
             <translation>Сервер не может связаться с Central</translation>
         </message>
@@ -8854,6 +8842,10 @@ Not sent to: %1.</source>
         <message>
             <source> The keys of Central are missing: run relay_keys.py --init on Central.</source>
             <translation> Нет ключей Central: выполните relay_keys.py --init на Central.</translation>
+        </message>
+        <message>
+            <source> Still on relay v1, now switched off: %1. Update their agents and register them over SSH.</source>
+            <translation> Ещё на relay v1, теперь отключён: %1. Обновите на них агента и зарегистрируйте по SSH.</translation>
         </message>
         <message>
             <source>none</source>

@@ -18,12 +18,14 @@
     events.py     очередь событий на диске (до 5000), отправка пачками по 100
     switches.py   переключатели модулей (modules.json), иерархия
     storage.py    пути и атомарная запись JSON (0600)
-    relay.py      подпись и передача отчётов через соседей
+    outbox.py     очередь событий (SQLite)
+    diagnose.py   где обрывается путь до Central
+    relay_crypto.py  ключи, конверты, подписи relay v2 (cryptography)
     logs.py       журнал в stderr → journald
   modules/
     telemetry.py              память, диск /, ОС
     connections.py            пинг подконтрольных серверов (для контроллера)
-    relay.py                  слушатель TCP 47600 и отчёт о потере Central
+    agent_relay.py            relay v2: переключатель, работа — в sg_agent/relay2/
     security/users.py         учётные записи Linux
     security/ssh_keys.py      authorized_keys
     security/ssh_logins.py    входы по SSH из journald
@@ -59,7 +61,6 @@
 | `/etc/serverguard-agent/relay/` | 0600, каталог 0700 | relay v2: ключ сервера `identity.key` (не покидает сервер), сертификат, CA и Signer Central, последняя доверенная конфигурация |
 | `/var/lib/serverguard-agent/outbox.sqlite3` (+ `-wal`, `-shm`) | 0600 | очередь неотправленных событий (SQLite); прежний `events.json` переносится при первом запуске и остаётся как `events.json.migrated` |
 | `/var/lib/serverguard-agent/agent.json` | 0600 | применённая версия конфигурации |
-| `/var/lib/serverguard-agent/relay.json` | 0600 | соседи, ключи и порт пересылки, полученные в heartbeat (нужны именно тогда, когда Central недоступен) |
 
 ## Ограничения
 

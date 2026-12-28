@@ -243,6 +243,13 @@ void RelayView::loadNodes()
                                                       "events of others.");
                       if (!response.object.value("keys_installed"_s).toBool())
                           text += QObject::tr(" The keys of Central are missing: run relay_keys.py --init on Central.");
+                      QStringList old;
+                      for (const QJsonValue& name : response.object.value("v1_servers"_s).toArray())
+                          old.append(name.toString());
+                      if (!old.isEmpty())
+                          text += QObject::tr(" Still on relay v1, now switched off: %1. Update their agents and register "
+                                              "them over SSH.")
+                                      .arg(old.join(", "_s));
                       showStatus(self->summary_, text, !on);
                   });
     api_->request("GET", "/api/v1/admin/relay/nodes"_s, [self](const ApiClient::Response& response)

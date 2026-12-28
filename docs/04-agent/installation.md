@@ -9,7 +9,7 @@
 | ОС | Linux с systemd и journald; проверено на Ubuntu Server 24.04 |
 | Python | 3.10+ по заявлению агента (`serverguard_agent.py`); на Ubuntu 24.04 — 3.12 |
 | Права | root или пользователь с sudo |
-| Сеть | исходящий TCP 8000 к Central; входящий TCP 22 от Desktop на время установки; TCP 47600 между серверами только при пересылке |
+| Сеть | исходящий TCP 8000 к Central; входящий TCP 22 от Desktop на время установки; TCP 51821 между серверами только на узлах relay v2 |
 | Утилиты | `journalctl` (модуль `security.ssh_logins`), `ping` (модуль `connections`) |
 | Зависимости Python | нет: только стандартная библиотека |
 

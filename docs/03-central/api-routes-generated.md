@@ -72,10 +72,29 @@
 | `POST` | `/api/v1/agents/enroll` | без токена | `EnrollmentRequest` | [infrastructure_api.py:1214](../../installer/fastapi/infrastructure_api.py#L1214) |
 | `POST` | `/api/v1/agents/heartbeat` | токен агента | `AgentHeartbeat` | [infrastructure_api.py:1263](../../installer/fastapi/infrastructure_api.py#L1263) |
 | `POST` | `/api/v1/agents/ports` | токен агента | `PortSnapshot` | [ports_api.py:104](../../installer/fastapi/ports_api.py#L104) |
-| `POST` | `/api/v1/agents/relay` | токен агента | `RelayedPacket` | [relay_api.py:146](../../installer/fastapi/relay_api.py#L146) |
+| `POST` | `/api/v1/agents/relay/register` | одноразовый токен регистрации | `AgentRegistration` | [relay_v2_api.py:410](../../installer/fastapi/relay_v2_api.py#L410) |
+| `POST` | `/api/v1/agents/relay/events` | токен агента | `EnvelopeBatch` | [relay_v2_api.py:747](../../installer/fastapi/relay_v2_api.py#L747) |
 | `POST` | `/api/v1/agents/rotate-token` | токен агента | — | [infrastructure_api.py:1248](../../installer/fastapi/infrastructure_api.py#L1248) |
 | `POST` | `/api/v1/agents/security-events` | токен агента | `AgentSecurityEvents` | [infrastructure_api.py:1384](../../installer/fastapi/infrastructure_api.py#L1384) |
 | `POST` | `/api/v1/agents/telemetry` | токен агента | `AgentPayload` | [infrastructure_api.py:1335](../../installer/fastapi/infrastructure_api.py#L1335) |
+
+## Agent Relay v2 (администратор)
+
+| Метод | Путь | Права | Тело | Где |
+|---|---|---|---|---|
+| `GET` | `/api/v1/admin/relay/settings` | `agents.view` / `agents.configure` | — | [relay_v2_api.py:900](../../installer/fastapi/relay_v2_api.py#L900) |
+| `PUT` | `/api/v1/admin/relay/settings` | `agents.view` / `agents.configure` | `RelaySettings` | [relay_v2_api.py:916](../../installer/fastapi/relay_v2_api.py#L916) |
+| `GET` | `/api/v1/admin/relay/nodes` | `agents.view` / `agents.configure` | — | [relay_v2_api.py:941](../../installer/fastapi/relay_v2_api.py#L941) |
+| `PUT` | `/api/v1/admin/relay/nodes/{server}` | `agents.view` / `agents.configure` | `NodeChange` | [relay_v2_api.py:949](../../installer/fastapi/relay_v2_api.py#L949) |
+| `POST` | `/api/v1/admin/relay/registrations` | `agents.enroll` | `RegistrationRequest` | [relay_v2_api.py:983](../../installer/fastapi/relay_v2_api.py#L983) |
+| `GET` | `/api/v1/admin/relay/links` | `agents.view` / `agents.configure` | — | [relay_v2_api.py:1043](../../installer/fastapi/relay_v2_api.py#L1043) |
+| `PUT` | `/api/v1/admin/relay/links` | `agents.view` / `agents.configure` | `LinkChange` | [relay_v2_api.py:1051](../../installer/fastapi/relay_v2_api.py#L1051) |
+| `DELETE` | `/api/v1/admin/relay/links/{from_server}/{to_server}` | `agents.view` / `agents.configure` | — | [relay_v2_api.py:1087](../../installer/fastapi/relay_v2_api.py#L1087) |
+| `GET` | `/api/v1/admin/relay/status` | `agents.view` | — | [relay_v2_api.py:1113](../../installer/fastapi/relay_v2_api.py#L1113) |
+| `GET` | `/api/v1/admin/relay/undelivered` | `agents.view` | — | [relay_v2_api.py:1130](../../installer/fastapi/relay_v2_api.py#L1130) |
+| `GET` | `/api/v1/admin/relay/stats` | `agents.view` | — | [relay_v2_api.py:1152](../../installer/fastapi/relay_v2_api.py#L1152) |
+| `GET` | `/api/v1/admin/relay/errors` | `security.events.view` | — | [relay_v2_api.py:1179](../../installer/fastapi/relay_v2_api.py#L1179) |
+| `POST` | `/api/v1/admin/relay/nodes/{server}/revoke` | `agents.revoke` | `Revocation` | [relay_v2_api.py:1208](../../installer/fastapi/relay_v2_api.py#L1208) |
 
 ## Аутентификация и сеансы
 
@@ -307,8 +326,6 @@
 | `check_interval` | `int` | `Field(default=30, ge=10, le=3600)` |
 | `offline_after` | `int` | `Field(default=90, ge=60, le=3600)` |
 | `failover_after` | `int` | `Field(default=180, ge=60, le=86400)` |
-| `relay_enabled` | `bool` | `False` |
-| `relay_port` | `int` | `Field(default=47600, ge=1024, le=65535)` |
 
 ### `NetworkCreateRequest`
 

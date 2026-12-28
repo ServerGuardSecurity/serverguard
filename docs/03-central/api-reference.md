@@ -129,7 +129,7 @@ Content-Type: application/json
   "configuration": {"version": 2, "modules": {"security.ssh_logins.successful": false}, "interval_seconds": 10},
   "certificate": {"current": "<sha256>", "next": null},
   "watch": {"interval": 30, "targets": [{"id": "…", "address": "10.0.0.5"}]},
-  "relay": {"...": "соседи и ключи, только при включённой пересылке"}
+  "relay": {"enabled": false},  "// только агенту с модулем relay v1: выключить его"
 }
 ```
 
@@ -156,7 +156,6 @@ Content-Type: application/json
 | `POST /api/v1/agents/rotate-token` | Новый токен; старый действует, пока новый не использован |
 | `POST /api/v1/agents/ports` | Снимок открытых портов (`security.ports`) |
 | `POST /api/v1/agents/connections` | Результаты пинга подконтрольных серверов |
-| `POST /api/v1/agents/relay` | Подписанный отчёт о потере связи, доставленный соседом (relay v1) |
 | `POST /api/v1/agents/relay/register` | Relay v2: одноразовый токен + CSR → сертификат агента, CA, Signer, подписанная конфигурация |
 | `POST /api/v1/agents/relay/events` | Relay v2: до 100 конвертов от носителя; ответ по каждому (`stored` / `duplicate` / `rejected:<причина>`) и квитанции, подписанные Central |
 

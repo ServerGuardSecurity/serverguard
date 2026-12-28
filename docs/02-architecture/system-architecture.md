@@ -11,7 +11,7 @@
 │ Qt 6, C++17          │  pin SHA-256    │   └─▶ Uvicorn 127.0.0.1:8001          │ HTTPS│  heartbeat / telemetry /  │
 │ central_config.dat   │                 │        auth_api:app (FastAPI)         │ :8000│  security-events / ports  │
 │ (AES-256-GCM+DPAPI)  │                 │          └─▶ PostgreSQL               │ pin  │                           │
-│                      │ ─── SSH :22 ──▶ │              serverguard_central      │      │  relay TCP 47600 ◀──▶ соседи│
+│                      │ ─── SSH :22 ──▶ │              serverguard_central      │      │  relay TCP 51821 ◀──▶ соседи│
 │                      │ (установка,     └───────────────────────────────────────┘      └───────────────────────────┘
 │                      │  обновление)  ───────────────── SSH :22 (установка агента) ─────────────▶
 └──────────────────────┘
@@ -24,7 +24,7 @@
 | API администратора | Desktop → Central | HTTPS, порт 8000 | Логин/пароль → access token (HMAC-SHA256) + refresh token | SHA-256 отпечаток сертификата Central (`common/certificatepinning.h`) |
 | API агента | Агент → Central | HTTPS, порт 8000 | Enrollment token → agent token (Bearer) | SHA-256 отпечаток в `config.json` (`sg_agent/core/central.py`) |
 | Обслуживание | Desktop → Central / сервер | SSH, порт 22 (настраивается) | Ключ Ed25519 программы или пароль/ключ пользователя | Ключ хоста SSH запоминается при первом подключении (`common/sshhostkey.cpp`) |
-| Пересылка | Агент ↔ агент | TCP 47600, JSON-строка | HMAC общим ключом установки + HMAC ключом сервера | Подписи проверяет Central |
+| Agent Relay v2 | Агент ↔ агент | TCP 51821, mTLS 1.3, кадры JSON | Сертификаты Relay CA; событие зашифровано для Central и подписано источником | Проверяет Central, звенья проверяют подпись источника |
 
 ## Принципы
 
@@ -39,5 +39,5 @@
 | Узел | ОС | Что установлено | Порты |
 |---|---|---|---|
 | Central | Ubuntu Server 24.04 (поддерживаются 24.04+, `SUPPORTED_UBUNTU_RELEASES`) | PostgreSQL, Python venv `/opt/serverguard/installer/fastapi/.venv`, Nginx, служба `serverguard-auth-api` | 8000/tcp (HTTPS, наружу), 8001/tcp (только 127.0.0.1), 22/tcp (SSH), 5432 (локально) |
-| Управляемый сервер | Linux с systemd, Python 3.10+ (на деле 3.11+ рекомендуется) | `/usr/local/lib/serverguard_agent.py`, `/usr/local/lib/sg_agent/`, `/etc/serverguard-agent/`, `/var/lib/serverguard-agent/` | 22/tcp для установки; 47600/tcp только если включена пересылка |
+| Управляемый сервер | Linux с systemd, Python 3.10+ (на деле 3.11+ рекомендуется) | `/usr/local/lib/serverguard_agent.py`, `/usr/local/lib/sg_agent/`, `/etc/serverguard-agent/`, `/var/lib/serverguard-agent/` | 22/tcp для установки; 51821/tcp только на узлах relay v2, принимающих транзит |
 | Desktop | Windows 10/11 (основная), Linux (предварительно) | `Server.exe`, папка `installer/` рядом | исходящие 8000, 22 |

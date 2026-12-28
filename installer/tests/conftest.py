@@ -48,8 +48,6 @@ MODULE_MARKERS = {
     "test_notifications": ("unit",),
     "test_outbox": ("unit",),
     "test_protected_operations": ("integration", "security"),
-    "test_relay": ("unit", "security"),
-    "test_relay_api": ("integration", "security"),
     "test_relay_crypto": ("unit", "security"),
     "test_relay_v2_api": ("integration", "security"),
     "test_retention": ("integration", "security"),

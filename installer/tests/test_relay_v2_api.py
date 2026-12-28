@@ -431,6 +431,75 @@ class RelayV2ApiTest(CentralTest):
         self.assertEqual(self.results(self.deliver([envelope])), ["rejected:source_revoked"])
         self.assertIn(self.agents["c"].agent, self.documents("a")["trust"]["revoked_agents"])
 
+    # ------------------------------------------- what relay v1 did, now in v2
+
+    def test_server_without_central_says_why_through_neighbours(self):
+        c = self.agents["c"]
+        status = event("relay_status", distance=2, central={"stage": "timeout", "error": "TimeoutError", "since": 1})
+        self.assertEqual(self.results(self.deliver([self.through_b_and_a(c.seal(status, self.trust))])), ["stored"])
+        again = event("relay_status", distance=2, central={"stage": "timeout", "error": "TimeoutError", "since": 1})
+        self.deliver([self.through_b_and_a(c.seal(again, self.trust))])  # repeated: still one event
+        with self.connect() as conn:
+            rows = conn.execute(
+                """SELECT severity, details FROM security_events
+                   WHERE event_type='central_unreachable' AND server_id=%s""",
+                (self.servers["c"],),
+            ).fetchall()
+            route = conn.execute("SELECT metadata->'relay' FROM servers WHERE id=%s", (self.servers["c"],)).fetchone()[
+                0
+            ]
+        self.assertEqual(len(rows), 1)
+        severity, details = rows[0]
+        self.assertEqual((severity, details["chain"]), ("critical", "c → b → a → Central"))
+        self.assertIn("не отвечает", details["cause"])
+        self.assertEqual((route["path"], route["stage"]), ([self.public["b"], self.public["a"]], "timeout"))
+        self.assertEqual(self.stored(status["event_id"]), 0)  # a status is no journal entry itself
+
+    def test_agents_of_relay_v1_are_told_to_switch_it_off(self):
+        state = {
+            "configuration_version": 1,
+            "modules": [{"name": "relay", "title": "relay", "enabled": True}],
+            "interval_seconds": 5,
+            "security_scan_interval": 15,
+        }
+        answer = self.client.post(
+            "/api/v1/agents/heartbeat", json={"state": state}, headers={"Authorization": "Bearer " + TOKENS["plain"]}
+        ).json()
+        self.assertEqual(answer["relay"], {"enabled": False})
+        self.assertEqual(self.get("/api/v1/admin/relay/settings", self.boss).json()["v1_servers"], ["plain"])
+        self.assertNotIn("relay", self.heartbeat("plain"))  # without the module of v1: nothing
+        old = self.client.post("/api/v1/agents/relay", json={}, headers={"Authorization": "Bearer " + TOKENS["a"]})
+        self.assertIn(old.status_code, (404, 405))
+
+    def test_migration_removes_the_keys_of_relay_v1(self):
+        with self.connect() as conn:
+            conn.execute(
+                """INSERT INTO system_settings (setting_key, setting_value, description)
+                   VALUES ('relay_mesh_key', '{"key": "aa"}', 'v1')
+                   ON CONFLICT (setting_key) WHERE organization_id IS NULL DO NOTHING"""
+            )
+            conn.execute('UPDATE server_agents SET metadata = metadata || \'{"relay_key": "bb"}\'::jsonb')
+            conn.execute(
+                """INSERT INTO system_settings (setting_key, setting_value, description)
+                   VALUES ('connection_map', '{"relay_enabled": true, "relay_port": 47600, "check_interval": 30}', 'm')
+                   ON CONFLICT (setting_key) WHERE organization_id IS NULL
+                   DO UPDATE SET setting_value = EXCLUDED.setting_value"""
+            )
+            sql = (INSTALLER / "fastapi/migration_1.12.0_relay_v1_removed.sql").read_text(encoding="utf-8")
+            conn.execute(sql.split("INSERT INTO schema_versions")[0])  # the version is there already
+            self.assertIsNone(
+                conn.execute("SELECT 1 FROM system_settings WHERE setting_key='relay_mesh_key'").fetchone()
+            )
+            self.assertEqual(
+                conn.execute("SELECT COUNT(*) FROM server_agents WHERE metadata ? 'relay_key'").fetchone()[0], 0
+            )
+            self.assertEqual(
+                conn.execute("SELECT setting_value FROM system_settings WHERE setting_key='connection_map'").fetchone()[
+                    0
+                ],
+                {"check_interval": 30},
+            )
+
     # ---------------------------------------------------------- administrators
 
     def test_administrators_see_the_registry(self):

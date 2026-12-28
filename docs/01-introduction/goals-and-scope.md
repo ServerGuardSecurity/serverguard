@@ -14,7 +14,7 @@
 | Контроль пользователей Linux, `authorized_keys`, входов по SSH | ✅ | `sg_agent/modules/security/` |
 | Контроль открытых портов и признаков атаки на портах | ✅ | `security/ports.py`, `ports_api.py` |
 | Карта соединений и «контроллеры», пинг подчинённых серверов | ✅ | `connection_map.py`, `modules/connections.py` |
-| Пересылка сообщений о потере связи через соседей (TCP 47600) | ✅ выключена по умолчанию | `modules/relay.py`, `relay_api.py` |
+| Резервная доставка событий через соседей (Agent Relay v2, TCP 51821) | ✅ выключена по умолчанию | `modules/agent_relay.py`, `sg_agent/relay2/`, `relay_v2_api.py` |
 | Уведомления в Desktop | ✅ | `notifications.py` |
 | Почта компании (SMTP, ручная рассылка) | ✅ | `mail_api.py` |
 | Защищённые операции, FIDO2-ключи | ✅ | `protected_operations*.py`, `security_keys*.py` |

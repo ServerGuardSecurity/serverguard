@@ -77,10 +77,9 @@ class Central:
         self.watch: dict = {}
         self.opener: urllib.request.OpenerDirector | None = None
         self.fingerprint: str | None = None
-        # Attempts in a row that did not reach Central, and why (modules/relay.py).
+        # Attempts in a row that did not reach Central, and why (sg_agent/relay2/node.py).
         self.failures = 0
         self.last_error: BaseException | None = None
-        self.relay: dict | None = None  # from the heartbeat
         self.relay2: dict | None = None  # Agent Relay v2: signed configuration and trust list
         self.last_success: float | None = None  # time of the last answer of Central
 
@@ -164,8 +163,6 @@ class Central:
                 "state": state,
             },
         )
-        if isinstance(answer.get("relay"), dict):
-            self.relay = answer["relay"]
         if isinstance(answer.get("relay2"), dict):
             self.relay2 = answer["relay2"]
         if isinstance(answer.get("watch"), dict):

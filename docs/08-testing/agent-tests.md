@@ -14,7 +14,7 @@ cd installer && python3 -B -m unittest tests.test_agent tests.test_agent_ports t
 | `test_agent_ports.py` | 18 | `PortsTest`: разбор `/proc/net`, доступность, риски, открытие/закрытие после 2 проходов, смена программы, flood, временные UDP; `RealSystemTest`: реальная оболочка на сокете → `reverse_shell` |
 | `test_agent_tls.py` | 9 | Закрепление сертификата Central, смена сертификата по объявленным отпечаткам, отказ при чужом |
 | `test_relay.py` | 8 | Подпись, `mesh`, ограничения соединений, цепочка, повтор |
-| `test_relay_api.py` | 5 | Приём `/agents/relay` на Central (integration) |
+| `test_relay_v2_api.py`, `test_agent_relay.py` | 23 / 16 | Agent Relay v2: API Central и сквозные испытания агентов (integration) |
 
 ## Пробелы 📋
 

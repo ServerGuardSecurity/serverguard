@@ -2,7 +2,6 @@
 
 #include "mapcanvas.h"
 
-#include <QCheckBox>
 #include <QDateTime>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -104,7 +103,7 @@ QString reasonText(const QString& reason)
     return texts.value(reason);
 }
 
-// Where the way to Central breaks; the codes of sg_agent/core/relay.py.
+// Where the way to Central breaks; the codes of sg_agent/core/diagnose.py.
 QString stageText(const QString& stage)
 {
     static const QHash<QString, QString> texts = {
@@ -688,15 +687,6 @@ void ConnectionMapView::editSettings(const QJsonObject& settings)
         form->addRow(field.title, input);
         inputs.insert(QLatin1String(field.key), input);
     }
-    auto *relay = new QCheckBox(QObject::tr("Pass messages of cut off servers through their neighbours"), &dialog);
-    relay->setToolTip(QObject::tr("The agents then listen on the port below. It has to be open between the servers."));
-    relay->setChecked(settings.value("relay_enabled").toBool());
-    form->addRow(relay);
-    auto *port = new QSpinBox(&dialog);
-    port->setRange(1024, 65535);
-    port->setValue(settings.value("relay_port").toInt(47600));
-    form->addRow(QObject::tr("Relay port"), port);
-    inputs.insert(QStringLiteral("relay_port"), port);
     auto *note = new QLabel(QObject::tr("Changing the first two values redistributes the servers."), &dialog);
     note->setWordWrap(true);
     form->addRow(note);
@@ -711,7 +701,6 @@ void ConnectionMapView::editSettings(const QJsonObject& settings)
     QJsonObject payload;
     for (auto it = inputs.cbegin(); it != inputs.cend(); ++it)
         payload.insert(it.key(), it.value()->value());
-    payload.insert(QStringLiteral("relay_enabled"), relay->isChecked());
 
     QPointer<ConnectionMapView> self(this);
     request_(QStringLiteral("PUT"), QStringLiteral("/api/v1/infrastructure/map/settings"), payload,

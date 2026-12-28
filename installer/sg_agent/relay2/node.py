@@ -14,6 +14,7 @@ Rules kept here:
 
 from __future__ import annotations
 
+import json
 import logging
 import socket
 import socketserver
@@ -25,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from sg_agent.core import relay_crypto as rc
+from sg_agent.core.diagnose import diagnose
 from sg_agent.core.outbox import SERVICE_TYPES
 from sg_agent.relay2 import identity as identities
 from sg_agent.relay2 import protocol
@@ -82,6 +84,10 @@ class RelayNode:
         self._contexts: tuple[str, tuple[ssl.SSLContext, ssl.SSLContext]] | None = None
         self.last_status = 0.0
         self.random = __import__("random").Random()
+        try:  # an outage that began before a restart goes on
+            self.outage: dict | None = json.loads((root / "outage.json").read_text())
+        except (OSError, ValueError):
+            self.outage = None
 
     # ------------------------------------------------------------ state
 
@@ -136,6 +142,7 @@ class RelayNode:
         self.listen()
         self.outbox.back_to_pending(self.clock())
         self.renew_if_due()
+        self.watch_central()
         self.report_status()
         if self.direct_ok():
             self.upload_to_central()
@@ -161,6 +168,39 @@ class RelayNode:
         self.outbox.add_service(self.make_event("agent", "relay_cert_renew", {"csr": csr}))
         logger.info("Relay certificate %s: renewal asked for", self.identity.serial)
 
+    def watch_central(self) -> None:
+        """An outage of the direct way: reported at once (relay_status with its cause), and
+        when it is over the log of it goes to Central as central_outage_log (as relay v1 did)."""
+        now = self.clock()
+        lost = self.config.direct_allowed and self.central.failures >= FAILURES_BEFORE_RELAY
+        if lost and self.outage is None:
+            self.outage = {"since": now, "attempts": []}
+            self.last_status = 0.0  # tell Central through the neighbours now, not in five minutes
+            self._store_outage()
+        elif self.outage is not None and not lost and self.direct_ok():
+            self.outbox.add(
+                [
+                    self.make_event(
+                        "connection",
+                        "central_outage_log",
+                        {
+                            "since": self.outage["since"],
+                            "seconds": round(now - self.outage["since"]),
+                            "attempts": self.outage["attempts"][-10:],
+                        },
+                    )
+                ]
+            )
+            self.outage = None
+            self._store_outage()
+
+    def _store_outage(self) -> None:
+        path = self.root / "outage.json"
+        if self.outage is None:
+            path.unlink(missing_ok=True)
+        else:
+            path.write_text(json.dumps(self.outage))
+
     def report_status(self) -> None:
         now = self.clock()
         if now - self.last_status < STATUS_SECONDS or self._service_waiting("relay_status"):
@@ -179,6 +219,16 @@ class RelayNode:
             "neighbours": neighbours,
             "version": self.config.config.get("version"),
         }
+        if self.outage is not None:
+            problem = diagnose(
+                self.central.config.get("central_api_url", ""), getattr(self.central, "last_error", None)
+            )
+            details["central"] = {**problem, "since": int(self.outage["since"])}
+            self.outage["attempts"] = [
+                *self.outage["attempts"],
+                {"at": int(now), "stage": problem["stage"], "distance": distance},
+            ][-40:]
+            self._store_outage()
         self.outbox.add_service(self.make_event("agent", "relay_status", details))
 
     def seal(self, events: list[dict]) -> list[dict]:
