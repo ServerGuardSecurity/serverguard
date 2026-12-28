@@ -1,6 +1,6 @@
 # Agent Relay v2 — доставка событий через доверенных соседей
 
-> Статус: **архитектура согласована** (2026-12-27), реализация по этапам (раздел 8). Этап 1 выполнен: `core/outbox.py`, `tests/test_outbox.py`. Этап 2 выполнен: `fastapi/relay_v2_api.py`, `relay_keys.py`, `relay_crypto.py`, миграция 1.11.0, `tests/test_relay_v2_api.py`, `tests/test_relay_crypto.py`. Этап 3 выполнен: `sg_agent/relay2/`, `modules/agent_relay.py`, схема очереди 2, `tests/test_agent_relay.py`.
+> Статус: **архитектура согласована** (2026-12-27), реализация по этапам (раздел 8). Этап 1 выполнен: `core/outbox.py`, `tests/test_outbox.py`. Этап 2 выполнен: `fastapi/relay_v2_api.py`, `relay_keys.py`, `relay_crypto.py`, миграция 1.11.0, `tests/test_relay_v2_api.py`, `tests/test_relay_crypto.py`. Этап 3 выполнен: `sg_agent/relay2/`, `modules/agent_relay.py`, схема очереди 2, `tests/test_agent_relay.py`. Этап 4 выполнен: [испытания в Agent Lab](../08-testing/relay-lab-trials.md), 18 из 18.
 > Ветка: `feature/agent-relay-events`.
 
 ## 0. Принятые решения
@@ -461,7 +461,7 @@ ALTER TABLE security_events
 | 1 ✅ | `core/outbox.py` (SQLite): таблицы `own`, `meta`; `seq`; перенос `events.json`; правила переполнения и учёт потерь | `EventQueue.add/send` и формат запроса прежние; Central не меняется | Новые тесты очереди + все тесты агента и v1 |
 | 2 ✅ | Central: миграция 1.11.0, ключи Central, `/relay/register`, `/relay/events`, подписанная конфигурация в heartbeat, `seq`, админ-API, `agent_queue_overflow`/`relay_*` в `SECURITY_EVENT_TYPES` | Только новые таблицы и endpoint'ы; v1 работает | Тесты API с подделанными/повторными/отозванными конвертами |
 | 3 ✅ | Агент: `modules/agent_relay.py`, `sg_agent/relay2/`, таблицы `transit`/`receipts`/`seen`, команды `relay-init`/`relay-install`, выключен по умолчанию | Без `cryptography` модуль не грузится, остальные работают | Тесты протокола, маршрутизации, петель, ротации |
-| 4 | Испытания в Agent Lab (раздел 9) | — | Все сценарии раздела 9 |
+| 4 ✅ | Испытания в Agent Lab (раздел 9), [отчёт](../08-testing/relay-lab-trials.md) | — | Все сценарии раздела 9 |
 | 5 | Desktop: раздел relay, регистрация по 3.3, установка `cryptography` офлайн, путь доставки в журнале | — | Ручная проверка + тесты Desktop |
 | 6 | Перевод с v1, удаление `modules/relay.py`, `core/relay.py`, `/api/v1/agents/relay`, `relay_mesh_key`, порта 47600 | После того как ни один агент не сообщает включённый `relay` v1 | Тесты без v1 |
 
@@ -504,6 +504,7 @@ ALTER TABLE security_events
 | Поле heartbeat | `relay2`, не вместо `relay`: агенты v1 читают `relay` до этапа 6 |
 | `seq` прямого пути | Сделано на этапе 3: агент передаёт `seq` в `/api/v1/agents/security-events`, Central учитывает его так же, как пришедший через relay |
 | Служебные события relay | `relay_status` и `relay_cert_renew` никогда не идут в `/security-events`: только конвертом, при прямой связи — сам агент носителем |
+| Конфигурация изолированного узла (испытания этапа 4) | Узел без Central не узнаёт изменений своих настроек: соседи передают только `relay_trust`. Открытая задача: передавать через соседей и подписанную конфигурацию узла |
 | Повторная доставка после компрометации (проверка этапа 3) | Старый конверт у соседа блокировал новый (`duplicate`) — исправлено заменой по `sealed_at` |
 | Через relay — только конфигурация relay (D3) | 3.7 и 3.10: типов для других настроек нет |
 | P1/P2 | 3.1 (`in_custody` ≠ удаление), 3.5 (удаление по квитанции Signer) |
