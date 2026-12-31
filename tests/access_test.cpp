@@ -8,12 +8,15 @@
 #include "super_admin/access/bindingsview.h"
 #include "super_admin/access/customrolesview.h"
 #include "super_admin/access/bastionsview.h"
+#include "super_admin/access/databasesview.h"
+#include "super_admin/workspace/workparts.h"
 #include "super_admin/window/navigationmanager.h"
 #include "common/access/accesscontext.h"
 
 #include "common/apiclient.h"
 
 #include <QApplication>
+#include <QComboBox>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -303,6 +306,34 @@ private slots:
             bindings.resize(1100, 500);
             bindings.grab().save(pictures + "/bindings.png"_L1);
         }
+    }
+
+    void databasesViewAsksCentralOnce()
+    {
+        // The list of servers was filled with currentIndexChanged on, and the
+        // view reloads on that signal: every answer started the next request,
+        // thousands a second, until nginx logs filled the disk of Central.
+        // Here every request fails at once, the fastest such loop.
+        ApiClient api("https://127.0.0.1:9"_L1, QString());
+        DatabasesView view(&api, true);
+        auto* servers = static_cast<ServerChoice*>(view.findChild<QComboBox*>());
+        QVERIFY(servers);
+        int changes = 0;
+        connect(servers, &QComboBox::currentIndexChanged, this, [&changes]() { ++changes; });
+        view.reload();
+        QVERIFY(servers->loading());
+        view.reload(); // while loading: no second request
+        QTest::qWait(300);
+        QCOMPARE(changes, 0);
+        QVERIFY(!servers->loading());
+        QVERIFY(!servers->loaded());
+        QCOMPARE(servers->count(), 1); // the refusal, in place of the servers
+        // Refresh asks once more and stops again.
+        view.reload();
+        QVERIFY(servers->loading());
+        QTest::qWait(200);
+        QCOMPARE(changes, 0);
+        QVERIFY(!servers->loading());
     }
 };
 

@@ -44,15 +44,23 @@ bool askText(QWidget* parent, const QString& title, const QString& label, QStrin
 }
 
 // A list of servers the administrator sees, filled from Central.
+// Filling the list never emits currentIndexChanged: a view that reloads on a
+// change of server would otherwise ask Central again for every item, in a
+// loop. `done` runs once, only after the list was filled.
 class ServerChoice : public QComboBox
 {
 public:
     ServerChoice(ApiClient* api, QWidget* parent = nullptr);
     void load(const std::function<void()>& done = {});
     QString serverId() const { return currentData().toString(); }
+    // The last load succeeded (the list may still be empty).
+    bool loaded() const { return loaded_; }
+    bool loading() const { return loading_; }
 
 private:
     ApiClient* api_;
+    bool loaded_ = false;
+    bool loading_ = false;
 };
 
 #endif // WORKPARTS_H

@@ -8489,6 +8489,10 @@ It is usually next to it, with the same name without .pub.</source>
             <translation>На этом сервере не зарегистрирована СУБД.</translation>
         </message>
         <message>
+            <source>No server is available.</source>
+            <translation>Нет доступных серверов.</translation>
+        </message>
+        <message>
             <source>Register a database server</source>
             <translation>Регистрация СУБД</translation>
         </message>

@@ -10,6 +10,7 @@
 #include <QInputDialog>
 #include <QJsonArray>
 #include <QLabel>
+#include <QSignalBlocker>
 #include <QObject>
 #include <QPointer>
 #include <QTreeWidget>
@@ -180,13 +181,22 @@ ServerChoice::ServerChoice(ApiClient* api, QWidget* parent) : QComboBox(parent),
 
 void ServerChoice::load(const std::function<void()>& done)
 {
-    clear();
-    addItem(QObject::tr("Loading servers..."), QString());
+    if (loading_)
+        return;
+    loading_ = true;
+    loaded_ = false;
+    {
+        const QSignalBlocker quiet(this);
+        clear();
+        addItem(QObject::tr("Loading servers..."), QString());
+    }
     api_->request("GET", "/api/v1/infrastructure/servers"_s,
                   [self = QPointer<ServerChoice>(this), done](const ApiClient::Response& response)
                   {
                       if (!self)
                           return;
+                      self->loading_ = false;
+                      QSignalBlocker quiet(self.data());
                       self->clear();
                       if (!response.ok)
                       {
@@ -202,6 +212,8 @@ void ServerChoice::load(const std::function<void()>& done)
                                                     : "%1 — %2"_s.arg(server.value("name"_s).toString(), network);
                           self->addItem(label, server.value("public_id"_s).toString());
                       }
+                      self->loaded_ = true;
+                      quiet.unblock();
                       if (done)
                           done();
                   });

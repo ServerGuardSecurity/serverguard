@@ -53,10 +53,20 @@ DatabasesView::DatabasesView(ApiClient* api, bool canRegister, QWidget* parent) 
 
 void DatabasesView::reload()
 {
-    if (servers_->count() == 0)
+    if (servers_->loading())
+        return;
+    if (!servers_->loaded())
     {
+        // One request per reload: if it fails, the list shows why and the
+        // next try is the Refresh button, not another automatic round.
         QPointer<DatabasesView> self(this);
-        servers_->load([self]() { if (self) self->reload(); });
+        servers_->load([self]() { if (self && self->servers_->loaded()) self->reload(); });
+        return;
+    }
+    if (servers_->serverId().isEmpty())
+    {
+        tree_->clear();
+        showStatus(status_, QObject::tr("No server is available."));
         return;
     }
     QPointer<DatabasesView> self(this);

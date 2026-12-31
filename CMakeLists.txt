@@ -596,6 +596,7 @@ if(SERVERGUARD_TESTS)
         super_admin/access/bindingsview.cpp super_admin/access/bindingsview.h
         super_admin/access/customrolesview.cpp super_admin/access/customrolesview.h
         super_admin/access/bastionsview.cpp super_admin/access/bastionsview.h
+        super_admin/access/databasesview.cpp super_admin/access/databasesview.h
         super_admin/workspace/workparts.cpp super_admin/workspace/workparts.h
         common/workspace.cpp common/workspace.h
         common/apiclient.cpp common/apiclient.h
