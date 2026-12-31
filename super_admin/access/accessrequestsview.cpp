@@ -135,9 +135,8 @@ void AccessRequestsView::ask()
     auto* form = new QFormLayout;
     auto* role = new QComboBox(&dialog);
     role->addItem(QObject::tr("More access for my roles"), QString());
-    for (const char* code : {"viewer", "operator", "maintenance_support", "infrastructure_admin", "ot_admin",
-                             "security_admin", "auditor"})
-        role->addItem(Workspace::roleName(QString::fromLatin1(code)), QString::fromLatin1(code));
+    // The only built-in role that can be asked for since 1.19.0.
+    role->addItem(Workspace::roleName(QStringLiteral("viewer")), QStringLiteral("viewer"));
     auto* until = new QDateTimeEdit(QDateTime::currentDateTime().addDays(1), &dialog);
     until->setCalendarPopup(true);
     until->setMaximumDateTime(QDateTime::currentDateTime().addDays(30));

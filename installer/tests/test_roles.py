@@ -81,16 +81,18 @@ class RolesTest(CentralTest):
     # ------------------------------------------------------------------ workspaces
 
     def test_every_role_opens_its_own_workspace(self):
+        # Since 1.19.0 only Super Administrator and Viewer have a workspace of their
+        # own; the retired roles (custom roles here) open the first section their
+        # permissions allow, and nothing is hidden beyond the permissions.
         expected = {
             "super_admin": ("overview", {"access", "audit", "incidents", "operations"}, set()),
             "infrastructure_admin": ("overview", {"assets", "maintenance", "reports"}, {"audit", "access", "incidents"}),
-            "security_admin": ("incidents", {"incidents", "policies", "audit", "access"}, {"operations"}),
+            "security_admin": ("overview", {"incidents", "policies", "audit", "access"}, {"operations"}),
             "ot_admin": ("overview", {"assets", "maintenance"}, {"audit", "incidents", "network"}),
             "operator": ("overview", {"events", "maintenance"}, {"incidents", "audit", "access"}),
             "viewer": ("overview", {"assets", "map", "reports"}, {"maintenance", "incidents", "audit", "access"}),
-            "auditor": ("audit", {"audit", "incidents", "access"}, {"operations"}),
-            "maintenance_support": ("maintenance", {"maintenance", "events"},
-                                    {"incidents", "audit", "access", "map", "assets"}),
+            "auditor": ("overview", {"audit", "incidents", "access"}, {"operations"}),
+            "maintenance_support": ("overview", {"maintenance", "events"}, {"incidents", "audit", "access"}),
         }
         for role, (home, present, absent) in expected.items():
             with self.subTest(role):

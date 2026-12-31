@@ -13,9 +13,13 @@ An action is permitted only if all of these hold, checked on every request:
    data_center -> network_zone -> subnet -> server_group -> server; an explicit
    deny on the node or above it is stronger than any allow; a binding counts
    only in its period and under its conditions;
-5. the object is in the domain of that role (roles.infrastructure_domain): the
-   OT Administrator acts in OT networks only, the Infrastructure Administrator
-   in every other network. Data centers belong to no domain.
+5. the object is in the domain of that role (roles.infrastructure_domain): a
+   custom role may act in OT networks only (ot) or in every other network (it).
+   Data centers belong to no domain.
+
+Since 1.19.0 there are two built-in roles: the Super Administrator (the column
+users.is_super_admin) and the Viewer (read-only, inside its bindings). Other
+roles are custom roles of the Super Administrator.
 
 The decision itself is access_model.decide (docs/access-control-plan.md, §3.3);
 this module loads its inputs from the database. Several roles never add up to
@@ -39,9 +43,9 @@ import permission_registry as registry
 
 logger = logging.getLogger("serverguard.rbac")
 
-# Fields that tell how to sign in to a server: hidden without
-# infrastructure.connection.view.
-MANAGEMENT_FIELDS = ("management_url", "management_username", "management_port")
+# Fields that tell how to reach and sign in to a server: hidden without
+# infrastructure.connection.view (a Viewer never has it).
+MANAGEMENT_FIELDS = ("management_url", "management_username", "management_port", "management_ip", "public_ip")
 
 # The four coarse permissions of 1.9.0, for callers that still use them.
 LEGACY = registry.LEGACY

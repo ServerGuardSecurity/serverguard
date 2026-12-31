@@ -9,6 +9,12 @@ to no place, the old code let two roles add up.
 tests/legacy_rbac_1_12.py is the frozen rbac.py of 1.12.0. The unit part builds
 both from a fake cursor; the integration part reads the same people from a real
 database (schema.sql) with the real queries.
+
+Since 1.19.0 only Super Administrator and Viewer are built in. The decision does
+not depend on role codes, so the eight roles of 1.10.0-1.18.0
+(registry.SYSTEM_ROLES_1_18) stay the fixtures here: on the database the six
+retired ones are taken out of the archive for the test, as custom roles with
+the same permissions would be.
 """
 
 import itertools
@@ -30,7 +36,7 @@ from tests.central import CentralTest
 
 pytestmark = pytest.mark.security
 
-ROLES = tuple(registry.SYSTEM_ROLES)
+ROLES = tuple(registry.SYSTEM_ROLES_1_18)
 PERMISSIONS = tuple(p.code for p in registry.available("1.12.0"))
 
 # id -> (data center) / (data center, zone type) / (zone) / (group, zone, data center)
@@ -79,7 +85,7 @@ class FakeCursor:
                 codes.append("super_admin")
             self.rows = []
             for number, code in enumerate(codes):
-                role = registry.SYSTEM_ROLES[code]
+                role = registry.SYSTEM_ROLES_1_18[code]
                 self.rows.append((code, role.name, role.domain, role.rank, f"a{number}", None, None,
                                   sorted(role.permissions)))
         elif "FROM admin_access_grants" in sql:
@@ -118,7 +124,7 @@ def allowed_difference(roles, permission, node) -> bool:
     "all" from another one (an IT administrator who is also a Viewer acted on
     records that may be OT); decide needs one role with both."""
     return node == GLOBAL and not any(
-        permission in registry.SYSTEM_ROLES[code].permissions and registry.SYSTEM_ROLES[code].domain == "all"
+        permission in registry.SYSTEM_ROLES_1_18[code].permissions and registry.SYSTEM_ROLES_1_18[code].domain == "all"
         for code in roles
     )
 
@@ -153,7 +159,7 @@ def compare(test, cursor_for, people):
 
 def two_domains(roles) -> bool:
     """An IT and an OT role and no role of every domain: lists stay the same, only "full" differs."""
-    domains = {registry.SYSTEM_ROLES[code].domain for code in roles}
+    domains = {registry.SYSTEM_ROLES_1_18[code].domain for code in roles}
     return "all" not in domains and {"it", "ot"} <= domains
 
 
@@ -237,6 +243,10 @@ class RegressionDatabaseTest(CentralTest):
 
     def test_decide_answers_like_1_12_0_on_the_database(self):
         from tests.central import switch_role
+
+        with self.connect() as conn:  # the retired roles, as custom roles with their permissions
+            conn.execute("UPDATE roles SET archived_at=NULL, archived_by=NULL, archive_reason=NULL "
+                         "WHERE organization_id IS NULL AND code = ANY(%s)", (sorted(registry.RETIRED_ROLES),))
 
         people = [("single", (r,)) for r in ROLES] + [("pair", ("infrastructure_admin", "viewer")),
                                                       ("pair", ("ot_admin", "operator")),

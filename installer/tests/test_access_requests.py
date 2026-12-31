@@ -62,7 +62,9 @@ class AccessRequestTest(SshCaTestBase):
     def setUp(self):
         super().setUp()
         self.custom_role("approver", ["infrastructure.view", "agents.view", "agents.enroll", "access.requests.approve", "access.requests.create",
-                                      "security.events.view", "reports.infrastructure.view", "users.view"])
+                                      "security.events.view", "reports.infrastructure.view", "users.view",
+                                      # what a Viewer has since 1.19.0: whoever approves must have it too
+                                      "security.ports.view", "ssh.sessions.view", "servers.operations.view"])
         self.lead = self.with_role("lena", "approver", ("data_center", "plant"))
         self.confirm(self.lead)
         self.oleg = self.person("oleg", "operator", ("server", "server_it"))

@@ -16,7 +16,7 @@ import uuid
 from pathlib import Path
 from unittest import mock
 
-from tests.central import DSN, INSTALLER, SCHEMA, create_database, switch_role
+from tests.central import DSN, INSTALLER, SCHEMA, CentralTest, create_database, switch_role
 
 TOKENS = {"one": "a" * 48, "two": "b" * 48}
 
@@ -48,6 +48,9 @@ class SecurityEventsApiTest(unittest.TestCase):
         cls.connect = staticmethod(lambda: psycopg.connect(DSN, dbname=database))
         with cls.connect() as conn:
             conn.execute(SCHEMA.read_text(encoding="utf-8"))
+            # The roles retired in 1.19.0, as custom roles with their permissions (see CentralTest).
+            conn.execute("""UPDATE roles SET archived_at=NULL, archived_by=NULL, archive_reason=NULL
+                            WHERE organization_id IS NULL AND code = ANY(%s)""", (list(CentralTest.RETIRED_ROLES),))
             org = conn.execute("INSERT INTO organizations (name, slug) VALUES ('O','o') RETURNING id").fetchone()[0]
             dc = conn.execute(
                 "INSERT INTO data_centers (organization_id, name) VALUES (%s,'D') RETURNING id", (org,)
@@ -366,11 +369,12 @@ class SecurityEventsApiTest(unittest.TestCase):
         url = f"/api/v1/infrastructure/servers/{self.public_ids['one']}/ports"
         self.assertEqual(self.client.get(url).status_code, 401)
         self.assertEqual(self.ports("norole").status_code, 403)
-        self.assertEqual(self.ports("limited").status_code, 403)  # a viewer, although the server is granted
+        # 1.19.0: a Viewer sees the open ports of the servers in its access.
+        self.assertEqual(self.ports("limited").status_code, 200, self.ports("limited").text)
         with self.connect() as conn:
             switch_role(conn, self.users["limited"], "operator")
         try:
-            self.assertEqual(self.ports("limited").status_code, 200)
+            self.assertEqual(self.ports("limited").status_code, 200, self.ports("limited").text)
             self.assertEqual(self.ports("limited", "two").status_code, 403)
         finally:
             with self.connect() as conn:

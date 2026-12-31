@@ -317,10 +317,15 @@ def register_ssh_routes(
                     continue
                 state = ("ended" if ended_at else "terminating" if terminate_at
                          else "lost" if (now - last_seen_at).total_seconds() > LOST_AFTER_SECONDS else "active")
+                # The account on the server and the address of the Desktop are connection
+                # data: whoever only looks sees that a session took place, not how.
+                own = user_id == access.user_id
+                connection = own or access.allows("infrastructure.connection.view", "server", server_id)
                 items.append({
                     "id": str(ident), "server": {"id": str(server_public), "name": server_name},
-                    "administrator": username, "login_user": login_user, "privileged": privileged, "route": route,
-                    "client_ip": client_ip, "started_at": _moment(started_at), "last_seen_at": _moment(last_seen_at),
+                    "administrator": username, "login_user": login_user if connection else None,
+                    "privileged": privileged, "route": route,
+                    "client_ip": client_ip if connection else None, "started_at": _moment(started_at), "last_seen_at": _moment(last_seen_at),
                     "valid_until": _moment(until), "ended_at": _moment(ended_at), "end_reason": end_reason,
                     "bytes_in": bytes_in, "bytes_out": bytes_out, "state": state,
                     "can_terminate": ended_at is None and terminate_at is None
@@ -513,8 +518,12 @@ def register_ssh_routes(
             kind, target = ("network_zone", zone) if zone else ("data_center", dc) if dc else ("global", None)
             if kind != "global" and not access.allows("infrastructure.view", kind, target):
                 continue
-            items.append({"id": str(public_id), "name": name, "host": host, "port": port, "username": user,
-                          "host_key_fingerprint": fingerprint, "description": description or "",
+            # How to reach the bastion is connection data: not for whoever only looks.
+            reachable = access.allows("infrastructure.connection.view", kind, target)
+            items.append({"id": str(public_id), "name": name, "host": host if reachable else None,
+                          "port": port if reachable else None, "username": user if reachable else None,
+                          "host_key_fingerprint": fingerprint if reachable else None,
+                          "description": description or "",
                           "data_center": str(dc_public) if dc_public else None,
                           "network_zone": str(zone_public) if zone_public else None,
                           "can_manage": access.allows("ssh.bastions.manage", kind, target)})

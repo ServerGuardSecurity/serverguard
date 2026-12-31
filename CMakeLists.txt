@@ -357,7 +357,15 @@ qt_add_executable(Server WIN32
     viewer/infrastructureview.h
     viewer/responsibleview.cpp
     viewer/responsibleview.h
+    viewer/eventspage.cpp
+    viewer/eventspage.h
+    viewer/monitoringpage.cpp
+    viewer/monitoringpage.h
     viewer/viewerformat.h
+    viewer/viewerpage.cpp
+    viewer/viewerpage.h
+    viewer/viewerpages.cpp
+    viewer/viewerpages.h
     viewer/viewerwindow.cpp
     viewer/viewerwindow.h
 
@@ -597,6 +605,20 @@ if(SERVERGUARD_TESTS)
     target_link_libraries(access_test PRIVATE Qt6::Widgets)
     target_compile_definitions(access_test PRIVATE SERVERGUARD_VERSION="${PROJECT_VERSION}")
 
+    # The Viewer window (1.19.0): event filters and charts, without Central.
+    qt_add_executable(viewer_test
+        tests/viewer_test.cpp
+        viewer/viewerpage.cpp viewer/viewerpage.h
+        viewer/eventspage.cpp viewer/eventspage.h
+        viewer/monitoringpage.cpp viewer/monitoringpage.h
+        viewer/viewerformat.h
+        common/apiclient.cpp common/apiclient.h
+        common/authsession.cpp common/authsession.h
+        common/i18n/centraltexts.cpp
+        ${SERVERGUARD_SECURECONFIG_SOURCES})
+    target_link_libraries(viewer_test PRIVATE Qt6::Widgets)
+    target_compile_definitions(viewer_test PRIVATE SERVERGUARD_VERSION="${PROJECT_VERSION}")
+
     # The SSH terminal: libvterm screen and the PTY channel (stage 6).
     qt_add_executable(terminal_test
         tests/terminal_test.cpp
@@ -606,7 +628,7 @@ if(SERVERGUARD_TESTS)
         common/ssh/sshcertificate.cpp common/ssh/sshcertificate.h)
     target_link_libraries(terminal_test PRIVATE Qt6::Widgets vterm_static)
 
-    foreach(QT_TEST IN ITEMS sshidentity secureconfig access terminal)
+    foreach(QT_TEST IN ITEMS sshidentity secureconfig access viewer terminal)
         set_target_properties(${QT_TEST}_test PROPERTIES WIN32_EXECUTABLE OFF)
         target_include_directories(${QT_TEST}_test PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}" ${SERVERGUARD_EXTRA_INCLUDE_DIRS})

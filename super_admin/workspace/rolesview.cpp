@@ -67,8 +67,7 @@ RolesView::RolesView(ApiClient* api, bool canManage, QWidget* parent) : QWidget(
     search_->setClearButtonEnabled(true);
     roleFilter_ = new QComboBox(this);
     roleFilter_->addItem(QObject::tr("Any role"), QString());
-    for (const char* code : {"super_admin", "infrastructure_admin", "security_admin", "ot_admin", "operator", "viewer",
-                             "auditor", "maintenance_support"})
+    for (const char* code : {"super_admin", "viewer"})
         roleFilter_->addItem(Workspace::roleName(QString::fromLatin1(code)), QString::fromLatin1(code));
     statusFilter_ = new QComboBox(this);
     statusFilter_->addItem(QObject::tr("Any state"), QString());
@@ -279,9 +278,12 @@ void RolesView::assign()
     dialog.setWindowTitle(QObject::tr("Assign role"));
     auto* form = new QFormLayout(&dialog);
     auto* role = new QComboBox(&dialog);
-    for (const char* code : {"infrastructure_admin", "security_admin", "ot_admin", "operator", "viewer", "auditor",
-                             "maintenance_support"})
-        role->addItem(Workspace::roleName(QString::fromLatin1(code)), QString::fromLatin1(code));
+    // The Viewer and the custom roles of the catalog; never the Super Administrator
+    // (a protected operation) nor a retired role (Central has archived them).
+    role->addItem(Workspace::roleName("viewer"_s), "viewer"_s);
+    for (auto it = roles_.cbegin(); it != roles_.cend(); ++it)
+        if (!Workspace::isBuiltInRole(it.key()))
+            role->addItem(it.value().value("name"_s).toString(it.key()), it.key());
     auto* startLater = new QCheckBox(QObject::tr("Starts later"), &dialog);
     auto* starts = new QDateTimeEdit(QDateTime::currentDateTime().addSecs(3600), &dialog);
     starts->setCalendarPopup(true);

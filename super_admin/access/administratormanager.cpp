@@ -590,13 +590,9 @@ void AdministratorManager::showCreateDialog(
 
     const char* const roles[][2] =
         {
-            {QT_TRANSLATE_NOOP("QObject", "Infrastructure Administrator"), "infrastructure_admin"},
-            {QT_TRANSLATE_NOOP("QObject", "Security Administrator"), "security_admin"},
-            {QT_TRANSLATE_NOOP("QObject", "OT Administrator"), "ot_admin"},
-            {QT_TRANSLATE_NOOP("QObject", "Operator"), "operator"},
-            {QT_TRANSLATE_NOOP("QObject", "Viewer"), "viewer"},
-            {QT_TRANSLATE_NOOP("QObject", "Auditor"), "auditor"},
-            {QT_TRANSLATE_NOOP("QObject", "Maintenance / Support"), "maintenance_support"}
+            // The only built-in role that is assigned; a Super Administrator is made
+            // by a protected operation, custom roles in the administrator wizard.
+            {QT_TRANSLATE_NOOP("QObject", "Viewer"), "viewer"}
         };
 
     for (const auto& role : roles)

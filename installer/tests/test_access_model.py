@@ -62,7 +62,9 @@ def enterprise() -> Hierarchy:
 
 
 def role(code, assignment=None, domain=None, permissions=None):
-    system = registry.SYSTEM_ROLES.get(code)
+    # The decision does not depend on the code: the roles retired in 1.19.0 stay
+    # here as custom roles with the same permissions (and domain).
+    system = registry.SYSTEM_ROLES.get(code) or registry.SYSTEM_ROLES_1_18.get(code)
     return Assignment(code, domain or (system.domain if system else "all"),
                       frozenset(permissions if permissions is not None else system.permissions), assignment)
 

@@ -322,7 +322,10 @@ def register_server_operation_routes(
                 items.append({"id": str(ident), "server": {"id": str(server_public), "name": server_name},
                               "administrator": username, "operation": operation,
                               "parameters": {k: v for k, v in parameters.items() if k != "query"},
-                              "login_user": login, "command": command, "status": status,
+                              # The account used on the server is connection data.
+                              "login_user": login if owner == access.user_id or access.allows(
+                                  "infrastructure.connection.view", "server", server_id) else None,
+                              "command": command, "status": status,
                               "created_at": _moment(created), "finished_at": _moment(finished),
                               "exit_code": exit_code, "output": output, "approved_by": approver,
                               "can_approve": status == "pending_approval" and owner != access.user_id

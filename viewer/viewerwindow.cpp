@@ -1,110 +1,233 @@
 #include "viewerwindow.h"
-#include "infrastructureview.h"
-#include "responsibleview.h"
-#include "viewerformat.h"
+#include "eventspage.h"
+#include "monitoringpage.h"
+#include "viewerpages.h"
 #include "super_admin/map/connectionmapview.h"
-#include "common/i18n/language.h"
 #include "common/notifications/notificationcenter.h"
 #include "common/notifications/notificationsview.h"
-#include "common/sessionsview.h"
 
-#include <QDateTime>
-#include <QFrame>
-#include <QGridLayout>
 #include <QHBoxLayout>
+#include <QJsonArray>
 #include <QJsonValue>
 #include <QLabel>
-#include <QLayoutItem>
-#include <QList>
+#include <QListWidget>
+#include <QListWidgetItem>
 #include <QObject>
+#include <QPointer>
 #include <QPushButton>
-#include <QScrollArea>
-#include <QTabWidget>
-#include <QTimer>
+#include <QStackedWidget>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
 
-namespace
-{
-
-constexpr int CARD_COLUMNS = 3;
-constexpr int REFRESH_INTERVAL_MS = 30000;
-
-const QString SERVERS_API_PATH =
-    QStringLiteral("/api/v1/viewer/servers");
-
-} // namespace
-
-using ViewerFormat::orDash;
-
-
-ViewerWindow::ViewerWindow(
-    const CentralConfig &config,
-    const QString &username,
-    QWidget *parent)
+ViewerWindow::ViewerWindow(const CentralConfig &config, const QString &username, QWidget *parent)
     : QMainWindow(parent)
     , m_config(config)
     , m_username(username)
     , m_api(new ApiClient(config.apiBaseUrl, config.trusted(), this))
 {
     setWindowTitle(QObject::tr("ServerGuard Central - Viewer"));
-    resize(980, 680);
-    setMinimumSize(640, 480);
+    resize(1180, 760);
+    setMinimumSize(820, 540);
 
     applyStyle();
-
     setupUi();
-
-    connect(
-        m_refreshButton,
-        &QPushButton::clicked,
-        this,
-        &ViewerWindow::refresh);
-
-    loadServers();
-    m_refreshTimer->start();
+    loadWorkspace();
     startNotifications();
 }
 
+void ViewerWindow::setupUi()
+{
+    auto *central = new QWidget(this);
+    central->setObjectName(QStringLiteral("central"));
+    setCentralWidget(central);
+
+    auto *root = new QVBoxLayout(central);
+    root->setContentsMargins(20, 16, 20, 12);
+    root->setSpacing(10);
+
+    auto *header = new QHBoxLayout();
+    auto *title = new QLabel(QObject::tr("Observation"), central);
+    title->setObjectName(QStringLiteral("pageTitle"));
+    m_subtitle = new QLabel(QObject::tr("Signed in as: %1 · read only").arg(m_username), central);
+    m_subtitle->setObjectName(QStringLiteral("subtitleLabel"));
+    m_notificationsButton = new QPushButton(QObject::tr("Messages"), central);
+    m_notificationsButton->setEnabled(false);
+    m_refreshButton = new QPushButton(QObject::tr("Refresh"), central);
+    connect(m_refreshButton, &QPushButton::clicked, this, &ViewerWindow::refresh);
+    header->addWidget(title);
+    header->addSpacing(12);
+    header->addWidget(m_subtitle, 1);
+    header->addWidget(m_notificationsButton);
+    header->addWidget(m_refreshButton);
+    root->addLayout(header);
+
+    auto *content = new QHBoxLayout();
+    m_menu = new QListWidget(central);
+    m_menu->setObjectName(QStringLiteral("sectionMenu"));
+    m_menu->setFixedWidth(190);
+    m_pages = new QStackedWidget(central);
+    content->addWidget(m_menu);
+    content->addWidget(m_pages, 1);
+    root->addLayout(content, 1);
+    connect(m_menu, &QListWidget::currentRowChanged, this, [this](int row)
+            {
+                if (auto *item = m_menu->item(row))
+                    if (QWidget *page = m_byCode.value(item->data(Qt::UserRole).toString()))
+                        m_pages->setCurrentWidget(page);
+            });
+
+    auto *servers = new ServersPage(m_api);
+    m_details = new ServerDetailsPage(m_api);
+    m_events = new EventsPage(m_api);
+    m_monitoring = new MonitoringPage(m_api);
+    auto *security = new SecurityPage(m_api);
+    auto *agents = new AgentsPage(m_api);
+
+    // The same map as the administrators have. Central sends "can_manage": false
+    // and no addresses to a Viewer, so the map offers no settings.
+    m_map = new ConnectionMapView(
+        [this](const QString &method, const QString &path, const QJsonObject &payload,
+               const ConnectionMapView::Callback &callback)
+        {
+            if (method != QLatin1String("GET"))
+                return;  // nothing but looking from this window
+            m_api->request(method.toUtf8(), path,
+                           [callback](const ApiClient::Response &response)
+                           { callback({response.ok, response.statusCode, response.object, response.error}); },
+                           payload);
+        },
+        QUrl(m_config.apiBaseUrl).host());
+    m_map->setEmptyText(QObject::tr("No servers are available for your account."));
+
+    addSection(QStringLiteral("overview"), QObject::tr("Overview"), new OverviewPage(m_api, true));
+    addSection(QStringLiteral("servers"), QObject::tr("Servers"), servers);
+    addSection(QStringLiteral("details"), QObject::tr("Server Details"), m_details);
+    addSection(QStringLiteral("events"), QObject::tr("Events"), m_events);
+    addSection(QStringLiteral("monitoring"), QObject::tr("Monitoring"), m_monitoring);
+    addSection(QStringLiteral("security"), QObject::tr("Security"), security);
+    addSection(QStringLiteral("map"), QObject::tr("Map"), m_map);
+    addSection(QStringLiteral("agents"), QObject::tr("Agents"), agents);
+    addSection(QStringLiteral("updates"), QObject::tr("Updates"), new UpdatesPage(m_api));
+    addSection(QStringLiteral("reports"), QObject::tr("Reports"), new ReportsPage(m_api));
+    addSection(QStringLiteral("profile"), QObject::tr("Profile"), new ProfilePage(m_api, m_username));
+
+    for (ViewerPage *page : std::initializer_list<ViewerPage *>{servers, security, agents})
+        connect(page, &ViewerPage::serverChosen, this, &ViewerWindow::openServer);
+    connect(m_details, &ServerDetailsPage::eventsRequested, this, [this](const QString &id)
+            {
+                m_events->showServer(id);
+                openSection(QStringLiteral("events"));
+            });
+    connect(m_details, &ServerDetailsPage::monitoringRequested, this, [this](const QString &id)
+            {
+                m_monitoring->showServer(id);
+                openSection(QStringLiteral("monitoring"));
+            });
+    m_menu->setCurrentRow(0);
+}
+
+void ViewerWindow::addSection(const QString &code, const QString &title, QWidget *page)
+{
+    auto *item = new QListWidgetItem(title, m_menu);
+    item->setData(Qt::UserRole, code);
+    m_pages->addWidget(page);
+    m_byCode.insert(code, page);
+}
+
+QStringList ViewerWindow::sections() const
+{
+    QStringList codes;
+    for (int row = 0; row < m_menu->count(); ++row)
+        if (!m_menu->item(row)->isHidden())
+            codes << m_menu->item(row)->data(Qt::UserRole).toString();
+    return codes;
+}
+
+void ViewerWindow::applySections(const QStringList &allowed)
+{
+    // Server Details belongs to Servers; Profile is always there.
+    for (int row = 0; row < m_menu->count(); ++row)
+    {
+        QListWidgetItem *item = m_menu->item(row);
+        QString code = item->data(Qt::UserRole).toString();
+        if (code == QLatin1String("details"))
+            code = QStringLiteral("servers");
+        item->setHidden(code != QLatin1String("profile") && !allowed.contains(code));
+    }
+    if (m_menu->currentItem() == nullptr || m_menu->currentItem()->isHidden())
+        for (int row = 0; row < m_menu->count(); ++row)
+            if (!m_menu->item(row)->isHidden())
+            {
+                m_menu->setCurrentRow(row);
+                break;
+            }
+}
+
+void ViewerWindow::openSection(const QString &code)
+{
+    for (int row = 0; row < m_menu->count(); ++row)
+        if (m_menu->item(row)->data(Qt::UserRole).toString() == code && !m_menu->item(row)->isHidden())
+        {
+            m_menu->setCurrentRow(row);
+            return;
+        }
+}
+
+void ViewerWindow::openServer(const QString &publicId)
+{
+    if (publicId.isEmpty())
+        return;
+    m_details->showServer(publicId);
+    openSection(QStringLiteral("details"));
+}
+
+void ViewerWindow::loadWorkspace()
+{
+    m_api->request("GET", QStringLiteral("/api/v1/auth/workspace"),
+                   [self = QPointer<ViewerWindow>(this)](const ApiClient::Response &response)
+                   {
+                       if (!self || !response.ok)
+                           return;  // every page still asks Central, which decides anyway
+                       QStringList allowed;
+                       for (const QJsonValue &value : response.object.value(QStringLiteral("viewer_sections")).toArray())
+                           allowed << value.toString();
+                       if (!allowed.isEmpty())
+                           self->applySections(allowed);
+                       const QString name = response.object.value(QStringLiteral("user")).toObject()
+                                                .value(QStringLiteral("display_name")).toString();
+                       if (!name.isEmpty())
+                           self->m_subtitle->setText(QObject::tr("Signed in as: %1 · read only").arg(name));
+                   });
+}
+
+void ViewerWindow::refresh()
+{
+    QWidget *page = m_pages->currentWidget();
+    if (page == m_map)
+        m_map->reload();
+    else if (auto *viewerPage = qobject_cast<ViewerPage *>(page))
+        viewerPage->reload();
+}
 
 void ViewerWindow::startNotifications()
 {
-    m_notificationCenter = new NotificationCenter(
-        m_config.apiBaseUrl, m_config.trusted(), this, this);
-
-    connect(
-        m_notificationCenter,
-        &NotificationCenter::unreadCountChanged,
-        this,
-        [this](int count)
-        {
-            m_notificationsButton->setText(
-                count > 0 ? QObject::tr("Messages (%1)").arg(count)
-                          : QObject::tr("Messages"));
-        });
-
-    connect(
-        m_notificationCenter,
-        &NotificationCenter::openRequested,
-        this,
-        [this](const QString &id)
-        {
-            showNormal();
-            activateWindow();
-            openNotifications(id);
-        });
-
-    connect(
-        m_notificationsButton,
-        &QPushButton::clicked,
-        this,
-        [this]() { openNotifications(); });
-
+    m_notificationCenter = new NotificationCenter(m_config.apiBaseUrl, m_config.trusted(), this, this);
+    connect(m_notificationCenter, &NotificationCenter::unreadCountChanged, this, [this](int count)
+            {
+                m_notificationsButton->setText(count > 0 ? QObject::tr("Messages (%1)").arg(count)
+                                                         : QObject::tr("Messages"));
+            });
+    connect(m_notificationCenter, &NotificationCenter::openRequested, this, [this](const QString &id)
+            {
+                showNormal();
+                activateWindow();
+                openNotifications(id);
+            });
+    connect(m_notificationsButton, &QPushButton::clicked, this, [this]() { openNotifications(); });
     m_notificationsButton->setEnabled(true);
     m_notificationCenter->start();
 }
-
 
 void ViewerWindow::openNotifications(const QString &id)
 {
@@ -114,378 +237,34 @@ void ViewerWindow::openNotifications(const QString &id)
     }
     else
     {
-        m_notificationsView = new NotificationsView(
-            m_config.apiBaseUrl, m_config.trusted(), this);
+        m_notificationsView = new NotificationsView(m_config.apiBaseUrl, m_config.trusted(), this);
+        // Acknowledging an alarm is an action of whoever handles it, not of a Viewer.
         m_notificationsView->hideConfirmation();
         m_notificationsView->setAttribute(Qt::WA_DeleteOnClose);
-
-        connect(
-            m_notificationsView,
-            &NotificationsView::notificationsChanged,
-            m_notificationCenter,
-            &NotificationCenter::refreshNow);
-
-        connect(
-            m_notificationsView,
-            &QObject::destroyed,
-            this,
-            [this]() { m_notificationsView = nullptr; });
+        connect(m_notificationsView, &NotificationsView::notificationsChanged, m_notificationCenter,
+                &NotificationCenter::refreshNow);
+        connect(m_notificationsView, &QObject::destroyed, this, [this]() { m_notificationsView = nullptr; });
     }
-
     m_notificationsView->openNotification(id);
     m_notificationsView->show();
     m_notificationsView->raise();
     m_notificationsView->activateWindow();
 }
 
-
-void ViewerWindow::setupUi()
-{
-    QWidget *central = new QWidget(this);
-    central->setObjectName(QStringLiteral("central"));
-    setCentralWidget(central);
-
-    QVBoxLayout *root = new QVBoxLayout(central);
-    root->setContentsMargins(24, 20, 24, 16);
-    root->setSpacing(10);
-
-    QHBoxLayout *header = new QHBoxLayout();
-
-    QLabel *title = new QLabel(QObject::tr("Monitoring"), central);
-    title->setObjectName(QStringLiteral("pageTitle"));
-
-    m_refreshButton = new QPushButton(QObject::tr("Refresh"), central);
-    m_refreshButton->setCursor(Qt::PointingHandCursor);
-
-    m_notificationsButton = new QPushButton(QObject::tr("Messages"), central);
-    m_notificationsButton->setCursor(Qt::PointingHandCursor);
-    m_notificationsButton->setEnabled(false);
-
-    header->addWidget(title);
-    header->addStretch(1);
-    auto *sessionsButton = new QPushButton(QObject::tr("Sessions"), central);
-    sessionsButton->setCursor(Qt::PointingHandCursor);
-    connect(sessionsButton, &QPushButton::clicked, this, [this]()
-            {
-                SessionsView::open(m_api, QStringLiteral("/api/v1/auth/sessions"),
-                                   QObject::tr("My sessions"), this);
-            });
-
-    header->addWidget(Language::createButton(central, true));
-    header->addWidget(sessionsButton);
-    header->addWidget(m_notificationsButton);
-    header->addWidget(m_refreshButton);
-    root->addLayout(header);
-
-    QLabel *subtitle = new QLabel(
-        QObject::tr("Signed in as: %1").arg(m_username),
-        central);
-    subtitle->setObjectName(QStringLiteral("subtitleLabel"));
-    root->addWidget(subtitle);
-
-    m_tabs = new QTabWidget(central);
-    m_tabs->addTab(createServersTab(), QObject::tr("Servers"));
-    createMapTab();
-    m_infrastructure = new InfrastructureView(m_api);
-    m_tabs->addTab(m_infrastructure, QObject::tr("Data centers"));
-    m_responsible = new ResponsibleView(m_api);
-    m_tabs->addTab(m_responsible, QObject::tr("Responsible"));
-    root->addWidget(m_tabs, 1);
-
-    m_refreshTimer = new QTimer(this);
-    m_refreshTimer->setInterval(REFRESH_INTERVAL_MS);
-    connect(m_refreshTimer, &QTimer::timeout, this, &ViewerWindow::loadServers);
-}
-
-
-QWidget *ViewerWindow::createServersTab()
-{
-    QWidget *page = new QWidget();
-    QVBoxLayout *layout = new QVBoxLayout(page);
-
-    m_summaryLabel = new QLabel(page);
-    m_summaryLabel->setObjectName(QStringLiteral("summaryLabel"));
-    layout->addWidget(m_summaryLabel);
-
-    QScrollArea *scroll = new QScrollArea(page);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-
-    m_cardsContainer = new QWidget(scroll);
-    m_cardsContainer->setObjectName(QStringLiteral("cardsContainer"));
-
-    m_cardsLayout = new QGridLayout(m_cardsContainer);
-    m_cardsLayout->setContentsMargins(0, 0, 0, 0);
-    m_cardsLayout->setSpacing(12);
-
-    scroll->setWidget(m_cardsContainer);
-    layout->addWidget(scroll, 1);
-
-    m_statusLabel = new QLabel(page);
-    m_statusLabel->setObjectName(QStringLiteral("statusLabel"));
-    m_statusLabel->setAlignment(Qt::AlignCenter);
-    m_statusLabel->setWordWrap(true);
-    layout->addWidget(m_statusLabel);
-
-    return page;
-}
-
-
-// The same map as the administrators have. Central sends "can_manage": false to
-// a Viewer, so the map offers no settings.
-void ViewerWindow::createMapTab()
-{
-    m_map = new ConnectionMapView(
-        [this](const QString &method, const QString &path, const QJsonObject &payload,
-               const ConnectionMapView::Callback &callback)
-        {
-            m_api->request(method.toUtf8(), path,
-                           [callback](const ApiClient::Response &response)
-                           {
-                               callback({response.ok, response.statusCode, response.object, response.error});
-                           },
-                           payload);
-        },
-        QUrl(m_config.apiBaseUrl).host());
-    m_map->setEmptyText(QObject::tr("No servers are available for your account."));
-    m_tabs->addTab(m_map, QObject::tr("Connection map"));
-}
-
-
-void ViewerWindow::refresh()
-{
-    // A hidden tab reloads by itself when it is opened.
-    loadServers();
-    if (m_tabs->currentWidget() == m_map)
-        m_map->reload();
-    else if (m_tabs->currentWidget() == m_infrastructure)
-        m_infrastructure->reload();
-    else if (m_tabs->currentWidget() == m_responsible)
-        m_responsible->reload();
-}
-
-
 void ViewerWindow::applyStyle()
 {
     setStyleSheet(R"(
-        QLabel#pageTitle {
-            color: #20211E;
-            font-size: 24px;
-            font-weight: bold;
+        QLabel#pageTitle { color: #20211E; font-size: 24px; font-weight: bold; }
+        QLabel#subtitleLabel { color: #69675F; font-size: 13px; }
+        QLabel#sectionTitle { color: #20211E; font-size: 18px; font-weight: bold; }
+        QLabel#summaryLabel { color: #292A26; font-size: 13px; font-weight: bold; }
+        QLabel#hintLabel { color: #69675F; font-size: 12px; }
+        QLabel#tile {
+            background-color: #FFFFFF; border: 1px solid #E2E0D8; border-radius: 8px;
+            padding: 10px; color: #292A26; font-size: 13px;
         }
-
-        QLabel#subtitleLabel {
-            color: #69675F;
-            font-size: 13px;
-        }
-
-        QLabel#summaryLabel {
-            color: #292A26;
-            font-size: 14px;
-            font-weight: bold;
-        }
-
-        QLabel#statusLabel {
-            font-size: 12px;
-        }
-
-        QFrame#serverCard {
-            background-color: #FFFFFF;
-            border: 1px solid #E2E0D8;
-            border-radius: 10px;
-        }
-
-        QLabel#cardTitle {
-            color: #20211E;
-            font-size: 15px;
-            font-weight: bold;
-        }
-
-        QLabel#cardMuted {
-            color: #69675F;
-            font-size: 12px;
-        }
+        QListWidget#sectionMenu { font-size: 14px; border: 1px solid #E2E0D8; border-radius: 8px; padding: 4px; }
+        QListWidget#sectionMenu::item { padding: 7px 8px; border-radius: 6px; }
+        QListWidget#sectionMenu::item:selected { background-color: #2F6FB3; color: white; }
     )");
-}
-
-
-void ViewerWindow::loadServers()
-{
-    if (m_requestInProgress)
-        return;
-
-    m_requestInProgress = true;
-    m_refreshButton->setEnabled(false);
-    showStatus(QObject::tr("Loading servers..."), false);
-
-    m_api->request("GET", SERVERS_API_PATH,
-                   [this](const ApiClient::Response &response) { handleServers(response); });
-}
-
-
-void ViewerWindow::handleServers(const ApiClient::Response &response)
-{
-    m_requestInProgress = false;
-    m_refreshButton->setEnabled(true);
-
-    if (!response.ok)
-    {
-        // The cards show the last answer, not the present state.
-        m_cardsContainer->setEnabled(false);
-        m_summaryLabel->setText(QObject::tr("Server state is unknown (%1)")
-                                    .arg(ConnectionStates::code(response.state)));
-        showStatus(response.error + QLatin1Char('\n') + ConnectionStates::steps(response.state), true);
-        return;
-    }
-
-    m_cardsContainer->setEnabled(true);
-    showServers(response.object.value(QStringLiteral("servers")).toArray());
-
-    showStatus(
-        QObject::tr("%1   Last update: %2")
-            .arg(ConnectionStates::steps(response.state),
-                 QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss"))),
-        false);
-}
-
-
-void ViewerWindow::showServers(const QJsonArray &servers)
-{
-    while (QLayoutItem *item = m_cardsLayout->takeAt(0))
-    {
-        if (QWidget *widget = item->widget())
-            widget->deleteLater();
-
-        delete item;
-    }
-
-    int working = 0;
-    for (const QJsonValue &value : servers)
-    {
-        if (value.toObject().value(QStringLiteral("is_working")).toBool(false))
-            ++working;
-    }
-
-    const int total = servers.size();
-
-    m_summaryLabel->setText(
-        QObject::tr("Total: %1     Working: %2     Not working: %3")
-            .arg(total)
-            .arg(working)
-            .arg(total - working));
-
-    if (servers.isEmpty())
-    {
-        QLabel *empty = new QLabel(
-            QObject::tr("No servers are available for your account."),
-            m_cardsContainer);
-        empty->setAlignment(Qt::AlignCenter);
-        m_cardsLayout->addWidget(empty, 0, 0, 1, CARD_COLUMNS);
-        return;
-    }
-
-    int index = 0;
-    for (const QJsonValue &value : servers)
-    {
-        const int row = index / CARD_COLUMNS;
-        const int column = index % CARD_COLUMNS;
-
-        m_cardsLayout->addWidget(
-            createServerCard(value.toObject()),
-            row,
-            column,
-            Qt::AlignTop);
-
-        ++index;
-    }
-
-    const int rowCount = (total + CARD_COLUMNS - 1) / CARD_COLUMNS;
-    m_cardsLayout->setRowStretch(rowCount, 1);
-
-    for (int column = 0; column < CARD_COLUMNS; ++column)
-        m_cardsLayout->setColumnStretch(column, 1);
-}
-
-
-QWidget *ViewerWindow::createServerCard(const QJsonObject &server)
-{
-    const bool working =
-        server.value(QStringLiteral("is_working")).toBool(false);
-
-    QFrame *card = new QFrame(m_cardsContainer);
-    card->setObjectName(QStringLiteral("serverCard"));
-    card->setMinimumWidth(240);
-
-    QVBoxLayout *layout = new QVBoxLayout(card);
-    layout->setContentsMargins(16, 14, 16, 14);
-    layout->setSpacing(6);
-
-    QLabel *nameLabel = new QLabel(
-        orDash(server.value(QStringLiteral("name")).toString()),
-        card);
-    nameLabel->setObjectName(QStringLiteral("cardTitle"));
-    nameLabel->setWordWrap(true);
-
-    QLabel *hostLabel = new QLabel(
-        orDash(server.value(QStringLiteral("hostname")).toString()),
-        card);
-    hostLabel->setObjectName(QStringLiteral("cardMuted"));
-
-    QLabel *placeLabel = new QLabel(
-        QStringLiteral("%1 / %2 / %3").arg(
-            orDash(server.value(QStringLiteral("data_center")).toString()),
-            orDash(server.value(QStringLiteral("network_zone")).toString()),
-            orDash(server.value(QStringLiteral("server_group")).toString())),
-        card);
-    placeLabel->setObjectName(QStringLiteral("cardMuted"));
-    placeLabel->setWordWrap(true);
-
-    QLabel *typeLabel = new QLabel(
-        QObject::tr("Type: %1 · Criticality: %2").arg(
-            orDash(server.value(QStringLiteral("server_type")).toString()),
-            orDash(server.value(QStringLiteral("criticality")).toString())),
-        card);
-
-    QLabel *agentLabel = new QLabel(
-        QObject::tr("Agent: %1").arg(
-            orDash(server.value(QStringLiteral("agent_status")).toString())),
-        card);
-
-    QLabel *badge = new QLabel(
-        working ? QObject::tr("WORKING") : QObject::tr("NOT WORKING"),
-        card);
-    badge->setAlignment(Qt::AlignCenter);
-    badge->setStyleSheet(
-        QStringLiteral(
-            "background-color: %1; color: white; font-weight: bold; "
-            "border-radius: 6px; padding: 4px 8px;")
-            .arg(working ? QStringLiteral("#237A4A") : QStringLiteral("#B64236")));
-
-    QLabel *seenLabel = new QLabel(
-        QObject::tr("Last signal: %1").arg(
-            ViewerFormat::lastSeen(server.value(QStringLiteral("last_seen_at")))),
-        card);
-    seenLabel->setObjectName(QStringLiteral("cardMuted"));
-    seenLabel->setWordWrap(true);
-
-    layout->addWidget(nameLabel);
-    layout->addWidget(hostLabel);
-    layout->addWidget(placeLabel);
-    layout->addWidget(typeLabel);
-    layout->addWidget(agentLabel);
-    layout->addSpacing(4);
-    layout->addWidget(badge);
-    layout->addWidget(seenLabel);
-
-    return card;
-}
-
-
-void ViewerWindow::showStatus(const QString &text, bool isError)
-{
-    m_statusLabel->setText(text);
-    m_statusLabel->setStyleSheet(
-        isError
-            ? QStringLiteral("color: #B64236; font-size: 12px;")
-            : QStringLiteral("color: #69675F; font-size: 12px;"));
 }

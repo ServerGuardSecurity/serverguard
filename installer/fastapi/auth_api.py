@@ -63,8 +63,6 @@ CONFIG_FILE = Path("/etc/serverguard/database.env")
 # Wrong passwords for one account from one address (or within a signed-in session).
 # Counted per address: whoever knows a login name must not be able to lock its owner out.
 MAX_FAILED_ATTEMPTS = 5
-# The longest assignment of Maintenance / Support (roles.max_days says the same).
-MAINTENANCE_MAX_DAYS = 30
 LOCK_DURATION_MINUTES = 15
 # Failed sign-ins from one address before it has to wait.
 MAX_FAILED_ATTEMPTS_PER_IP = 20
@@ -471,8 +469,15 @@ def fetch_primary_role_code(cur, user_id: int, is_super_admin: bool) -> str:
     Only valid assignments count; with several roles the one with the lowest
     workspace_rank wins. The client uses it to choose its window, nothing more:
     every request is checked again (rbac.py).
+
+    The Viewer window has no tools at all: whoever also has a custom role with
+    a permission that changes something opens the administrators' window.
     """
-    primary = min(rbac.load_roles(cur, user_id, is_super_admin), key=lambda role: role.rank, default=None)
+    roles = rbac.load_roles(cur, user_id, is_super_admin)
+    if any(role.code == "viewer" for role in roles) and any(
+            role.code != "viewer" and not permission_registry.is_read_only(role.permissions) for role in roles):
+        roles = [role for role in roles if role.code != "viewer"]
+    primary = min(roles, key=lambda role: role.rank, default=None)
     return primary.code if primary else ""
 
 
@@ -1464,7 +1469,7 @@ def create_admin_invitation(
                 )
 
             cur.execute(
-                """SELECT id, name, code FROM roles
+                """SELECT id, name, code, max_days FROM roles
                     WHERE LOWER(code)=LOWER(%s) AND organization_id IS NULL AND archived_at IS NULL
                     LIMIT 1""",
                 (role_code,),
@@ -1489,8 +1494,9 @@ def create_admin_invitation(
                 )
 
             role_is_super_admin = role[2].lower() == "super_admin"
-            if role[2].lower() == "maintenance_support":
-                limit = timedelta(days=MAINTENANCE_MAX_DAYS)
+            # A role with a time limit (a custom role with roles.max_days) needs an end within it.
+            if role[3]:
+                limit = timedelta(days=role[3])
                 if data.role_expires_at is None or not (
                     datetime.now(UTC) < data.role_expires_at <= datetime.now(UTC) + limit
                 ):
@@ -1499,14 +1505,8 @@ def create_admin_invitation(
                         content={
                             "success": False,
                             "code": "expiry_required",
-                            "message": f"Maintenance / Support needs an end within {MAINTENANCE_MAX_DAYS} days.",
+                            "message": f"This role needs an end within {role[3]} days.",
                         },
-                    )
-                if any(scope == "global" for scope in (grant.scope for grant in data.access_grants)):
-                    return JSONResponse(
-                        status_code=422,
-                        content={"success": False, "code": "scope_denied",
-                                 "message": "Maintenance / Support is given access to chosen objects only."},
                     )
 
             grant_rows, grant_error = resolve_access_grants(cur, data.access_grants, role[2].lower())

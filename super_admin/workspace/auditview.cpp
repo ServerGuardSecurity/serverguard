@@ -66,7 +66,8 @@ void AuditView::buildUi()
     user_->setPlaceholderText(QObject::tr("User name"));
     role_ = new QComboBox(this);
     role_->addItem(QObject::tr("Any role"), QString());
-    for (const char* code : {"super_admin", "infrastructure_admin", "security_admin", "ot_admin", "operator", "viewer",
+    // The retired roles stay in the filter: the audit log keeps their history.
+    for (const char* code : {"super_admin", "viewer", "infrastructure_admin", "security_admin", "ot_admin", "operator",
                              "auditor", "maintenance_support"})
         role_->addItem(Workspace::roleName(QString::fromLatin1(code)), QString::fromLatin1(code));
     action_ = new QLineEdit(this);

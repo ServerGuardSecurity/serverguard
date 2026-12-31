@@ -58,6 +58,13 @@ class CentralTest(unittest.TestCase):
     ``connect`` of the tests as superuser."""
 
     MODEL = uuid.UUID("5e7f0000-0000-4000-8000-000000000001")
+    # Since 1.19.0 the six roles of 1.10.0 besides Super Administrator and Viewer
+    # are retired (archived). The access decision does not depend on role codes,
+    # so most tests still use them as ready permission sets: taken out of the
+    # archive they are custom roles with the same permissions and domains. A test
+    # of the real state of 1.19.0 sets this to False.
+    RETIRED_ROLES_AS_CUSTOM = True
+    RETIRED_ROLES = ("security_admin", "infrastructure_admin", "ot_admin", "operator", "maintenance_support", "auditor")
 
     @classmethod
     def setUpClass(cls):
@@ -101,6 +108,9 @@ class CentralTest(unittest.TestCase):
         cls.connect_app = staticmethod(auth_api.get_database_connection)
         with cls.connect() as conn:
             conn.execute(SCHEMA.read_text(encoding="utf-8"))
+            if cls.RETIRED_ROLES_AS_CUSTOM:
+                conn.execute("""UPDATE roles SET archived_at=NULL, archived_by=NULL, archive_reason=NULL
+                                WHERE organization_id IS NULL AND code = ANY(%s)""", (list(cls.RETIRED_ROLES),))
         cls.hash = auth_api.password_hasher.hash(PASSWORD)
         from tests.authenticator import Manufacturer
 
@@ -136,8 +146,8 @@ class CentralTest(unittest.TestCase):
                     (name, name + "@example.com", self.hash, is_super),
                 ).fetchone()
             conn.execute(
-                "INSERT INTO user_roles (user_id, role_id) SELECT %s, id FROM roles WHERE code='infrastructure_admin'",
-                (self.users["olga"][0],),
+                "INSERT INTO user_roles (user_id, role_id) SELECT %s, id FROM roles WHERE code=%s",
+                (self.users["olga"][0], "infrastructure_admin" if self.RETIRED_ROLES_AS_CUSTOM else "viewer"),
             )
 
             conn.execute(

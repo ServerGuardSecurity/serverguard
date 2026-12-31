@@ -1,8 +1,8 @@
 """The Permission Registry against the migrations, the database and the API.
 
 The registry (permission_registry.py) is one place for every permission. These
-tests keep it equal to what the migrations write (permissions, role_permissions
-and the eight roles), to the lists the API still has of its own
+tests keep it equal to what the migrations write (permissions, role_permissions,
+the eight roles of 1.10.0-1.18.0 and the two built-in roles of 1.19.0), to the lists the API still has of its own
 (rbac.READ_ONLY_PERMISSIONS, rbac.LEGACY, roles_api.SECTIONS) and to decision В4:
 a dangerous permission is never given to a system role but the Super Administrator.
 """
@@ -92,7 +92,9 @@ class RegistryTest(unittest.TestCase):
         matrix = matrix_in(MIGRATION.read_text(encoding="utf-8"))
         matrix["super_admin"] = set(permissions_in(MIGRATION.read_text(encoding="utf-8")))  # CROSS JOIN
         self.assertEqual(set(registry.SYSTEM_ROLES_1_10), set(matrix))
-        self.assertEqual(len(registry.SYSTEM_ROLES), 8)
+        self.assertEqual(len(registry.SYSTEM_ROLES_1_18), 8)
+        self.assertEqual(set(registry.SYSTEM_ROLES), {"super_admin", "viewer"})
+        self.assertEqual(set(registry.SYSTEM_ROLES_1_18) - set(registry.SYSTEM_ROLES), registry.RETIRED_ROLES)
         for code, role in registry.SYSTEM_ROLES_1_10.items():
             with self.subTest(code):
                 self.assertEqual(set(role.permissions), matrix[code])
@@ -102,14 +104,17 @@ class RegistryTest(unittest.TestCase):
     def test_domains_ranks_and_limits_of_the_system_roles(self):
         sql = MIGRATION.read_text(encoding="utf-8")
         ranks = dict(re.findall(r"\('([a-z_]+)', (\d+)\)", sql[sql.index("UPDATE roles r SET workspace_rank"):]))
-        for code, role in registry.SYSTEM_ROLES.items():
+        for code, role in registry.SYSTEM_ROLES_1_18.items():
             with self.subTest(code):
                 self.assertEqual(str(role.rank), ranks[code])
-        self.assertEqual(registry.SYSTEM_ROLES["infrastructure_admin"].domain, "it")
-        self.assertEqual(registry.SYSTEM_ROLES["ot_admin"].domain, "ot")
-        self.assertEqual({c for c, r in registry.SYSTEM_ROLES.items() if r.domain != "all"}, {"infrastructure_admin", "ot_admin"})
-        self.assertEqual({c: r.max_days for c, r in registry.SYSTEM_ROLES.items() if r.max_days},
-                         {"maintenance_support": 30})
+        old = registry.SYSTEM_ROLES_1_18
+        self.assertEqual(old["infrastructure_admin"].domain, "it")
+        self.assertEqual(old["ot_admin"].domain, "ot")
+        self.assertEqual({c for c, r in old.items() if r.domain != "all"}, {"infrastructure_admin", "ot_admin"})
+        self.assertEqual({c: r.max_days for c, r in old.items() if r.max_days}, {"maintenance_support": 30})
+        # 1.19.0: both built-in roles act in every domain and have no time limit.
+        self.assertEqual({(c, r.domain, r.max_days) for c, r in registry.SYSTEM_ROLES.items()},
+                         {("super_admin", "all", None), ("viewer", "all", None)})
 
     def test_no_dangerous_permission_for_system_roles_but_the_super_administrator(self):
         """Decision В4."""
@@ -122,7 +127,8 @@ class RegistryTest(unittest.TestCase):
                     self.assertEqual(role.permissions & dangerous, frozenset())
 
     def test_system_roles_have_only_permissions_of_the_database(self):
-        for version, roles in (("1.12.0", registry.SYSTEM_ROLES_1_10), ("1.16.0", registry.SYSTEM_ROLES)):
+        for version, roles in (("1.12.0", registry.SYSTEM_ROLES_1_10), ("1.16.0", registry.SYSTEM_ROLES_1_18),
+                               ("1.19.0", registry.SYSTEM_ROLES)):
             current = {p.code for p in registry.available(version)}
             for role in roles.values():
                 self.assertTrue(role.permissions <= current, role.code)
@@ -139,7 +145,7 @@ class RegistryTest(unittest.TestCase):
         for role, permission in pairs:
             added.setdefault(role, set()).add(permission)
         self.assertEqual(added, {r: set(p) for r, p in registry.ADDED_1_13.items() if p})
-        for code, role in registry.SYSTEM_ROLES.items():
+        for code, role in registry.SYSTEM_ROLES_1_18.items():
             if code != "super_admin":
                 self.assertEqual(role.permissions, registry.SYSTEM_ROLES_1_10[code].permissions | added.get(code, set())
                                  | set(registry.ADDED_1_16[code]))
@@ -153,8 +159,8 @@ class RegistryTest(unittest.TestCase):
                          {"access.bindings.view", "ssh.sessions.view", "databases.view", "servers.operations.view"})
         self.assertEqual(rbac.LEGACY, registry.LEGACY)
         self.assertTrue(registry.is_read_only(registry.SYSTEM_ROLES["viewer"].permissions))
-        self.assertTrue(registry.is_read_only(registry.SYSTEM_ROLES["auditor"].permissions))
-        self.assertFalse(registry.is_read_only(registry.SYSTEM_ROLES["operator"].permissions))
+        self.assertTrue(registry.is_read_only(registry.SYSTEM_ROLES_1_18["auditor"].permissions))
+        self.assertFalse(registry.is_read_only(registry.SYSTEM_ROLES_1_18["operator"].permissions))
         self.assertFalse(registry.is_read_only({"no.such.permission"}))
 
     def test_sections_of_the_desktop_name_registered_permissions(self):
@@ -239,3 +245,49 @@ class Migration116Test(unittest.TestCase):
         dangerous = {p.code for p in registry.PERMISSIONS if p.dangerous}
         for role, permissions in added.items():
             self.assertFalse(permissions & dangerous, role)
+
+
+@pytest.mark.unit
+class Migration119Test(unittest.TestCase):
+    """1.19.0: two built-in roles. The migration says what the registry says."""
+
+    SQL = (INSTALLER / "fastapi/migration_1.19.0_two_roles.sql").read_text(encoding="utf-8")
+
+    def test_viewer_gets_what_the_registry_says(self):
+        start = self.SQL.index("FROM (VALUES ")
+        added = set(re.findall(r"\('([a-z_.]+)'\)", self.SQL[start:self.SQL.index(") AS m(permission)", start)]))
+        self.assertEqual(added, set(registry.ADDED_1_19_VIEWER))
+        self.assertEqual(registry.SYSTEM_ROLES["viewer"].permissions,
+                         registry.SYSTEM_ROLES_1_18["viewer"].permissions | added)
+
+    def test_viewer_only_looks_and_never_sees_how_to_sign_in(self):
+        viewer = registry.SYSTEM_ROLES["viewer"].permissions
+        self.assertTrue(registry.is_read_only(viewer))
+        self.assertNotIn("infrastructure.connection.view", viewer)
+        self.assertFalse(viewer & {p.code for p in registry.PERMISSIONS if p.dangerous})
+        self.assertTrue({"infrastructure.view", "agents.view", "security.events.view", "security.ports.view",
+                         "reports.infrastructure.view"} <= viewer)
+
+    def test_the_six_roles_are_retired(self):
+        start = self.SQL.index("CREATE TEMPORARY TABLE retired_roles")
+        codes = set(re.findall(r"'([a-z_]+)'", self.SQL[start:self.SQL.index(";", start)]))
+        self.assertEqual(codes, set(registry.RETIRED_ROLES))
+        self.assertNotIn("viewer", codes)
+        self.assertNotIn("super_admin", codes)
+
+    def test_a_retired_code_is_no_custom_role(self):
+        for code in registry.RETIRED_ROLES:
+            with self.assertRaises(registry.RoleDefinitionError) as caught:
+                registry.validate_custom_role(code, ["infrastructure.view"])
+            self.assertEqual(caught.exception.code, "retired_role")
+
+    def test_new_installations_and_updates_get_it(self):
+        body = self.SQL[self.SQL.index("UPDATE roles SET description"):]
+        self.assertIn(body.strip(), SCHEMA.read_text(encoding="utf-8"))
+        self.assertIn('("1.19.0", "migration_1.19.0_two_roles.sql")',
+                      (INSTALLER / "fastapi/migrate.py").read_text(encoding="utf-8"))
+
+    def test_nobody_is_made_a_super_administrator(self):
+        """The migration never writes users.is_super_admin nor assigns the role super_admin."""
+        self.assertNotRegex(self.SQL, r"(?i)UPDATE\s+users")
+        self.assertNotRegex(self.SQL, r"(?i)is_super_admin\s*=\s*TRUE")

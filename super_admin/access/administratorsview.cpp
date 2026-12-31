@@ -1,6 +1,7 @@
 #include "administratorsview.h"
 
 #include "super_admin/map/mapcanvas.h"
+#include "common/workspace.h"
 
 #include <QDateTime>
 #include <QFrame>
@@ -48,18 +49,10 @@ struct Role
 // infrastructure_api.py.
 const QList<Role>& roles()
 {
-    const QString manage = QObject::tr("View, manage agents and change the infrastructure");
-    const QString operate = QObject::tr("View and manage agents");
-    const QString view = QObject::tr("View only");
+    // Since 1.19.0 Central has two built-in roles; any other is a custom role.
     static const QList<Role> list = {
         {"super_admin", QObject::tr("Super Administrator"), QObject::tr("Full access to everything")},
-        {"infrastructure_admin", QObject::tr("Infrastructure Admin"), manage},
-        {"ot_admin", QObject::tr("OT Admin"), manage},
-        {"security_admin", QObject::tr("Security Admin"), view},
-        {"operator", QObject::tr("Operator"), operate},
-        {"maintenance_support", QObject::tr("Maintenance Support"), operate},
-        {"auditor", QObject::tr("Auditor"), view},
-        {"viewer", QObject::tr("Viewer"), view},
+        {"viewer", QObject::tr("Viewer"), QObject::tr("View only, inside the access bindings")},
     };
     return list;
 }
@@ -75,7 +68,7 @@ const Role *findRole(const QString& code)
 QString roleName(const QString& code)
 {
     const Role *role = findRole(code);
-    return role ? role->name : code.isEmpty() ? QObject::tr("No role") : code;
+    return role ? role->name : code.isEmpty() ? QObject::tr("No role") : Workspace::roleName(code);
 }
 
 QString roleOf(const QJsonObject& administrator)

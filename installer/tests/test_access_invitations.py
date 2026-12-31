@@ -49,8 +49,10 @@ class InvitationTest(AccessTestBase):
         self.assertEqual(answer.json()["code"], "invalid_binding")
 
     def test_an_inviter_gives_no_more_than_they_have(self):
+        # Everything a Viewer of 1.19.0 has, so the lead may give it (decision В3).
         self.custom_role("team_lead", ["users.invite", "infrastructure.view", "agents.view", "agents.enroll",
-                                       "security.events.view", "reports.infrastructure.view"])
+                                       "security.events.view", "reports.infrastructure.view", "security.ports.view",
+                                       "ssh.sessions.view", "servers.operations.view"])
         self.person("lena", None, ("data_center", "plant"))
         self.request("POST", f"/api/v1/admin/administrators/{self.users['lena'][1]}/roles", self.boss,
                      {"role_code": "team_lead", "reason": "lead"})

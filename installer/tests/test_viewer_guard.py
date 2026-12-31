@@ -79,7 +79,8 @@ class GuardTest(unittest.TestCase):
     def client(self, read_only):
         # The person, then their valid roles (rbac.load_user, rbac.load_roles).
         permissions = ["infrastructure.view", "security.events.view"] + ([] if read_only else ["agents.enroll"])
-        role = ("viewer" if read_only else "operator", "", "all", 80, "a", None, None, permissions)
+        # Since 1.19.0 whoever may change something has a custom role.
+        role = ("viewer" if read_only else "night_shift", "", "all", 80, "a", None, None, permissions)
 
         class Cursor:
             def execute(self, *_):

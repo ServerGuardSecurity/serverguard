@@ -78,9 +78,6 @@ QString roleName(const QString& code, const QString& own)
 {
     const struct { const char *code; const char *name; } names[] = {
         {"super_admin", QT_TRANSLATE_NOOP("QObject", "Super Administrator")},
-        {"infrastructure_admin", QT_TRANSLATE_NOOP("QObject", "Infrastructure Administrator")},
-        {"security_admin", QT_TRANSLATE_NOOP("QObject", "Security Administrator")},
-        {"ot_admin", QT_TRANSLATE_NOOP("QObject", "OT Administrator")},
         {"viewer", QT_TRANSLATE_NOOP("QObject", "Viewer")},
     };
     for (const auto& known : names)

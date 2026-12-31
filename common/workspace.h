@@ -21,7 +21,7 @@ struct Workspace
     };
 
     bool known = false;   // false: Central before 1.10.0, everything is shown as before
-    QString code;         // super_admin, security_admin, ...
+    QString code;         // super_admin, viewer or a custom role
     QString title;
     QString home;         // section opened after signing in
     QSet<QString> sections;
@@ -41,6 +41,8 @@ struct Workspace
 
     // The workspace and role names in the language of the program.
     static QString roleName(const QString& code);
+    // Super Administrator and Viewer: the only roles built into Central since 1.19.0.
+    static bool isBuiltInRole(const QString& code);
     static QString workspaceTitle(const QString& code);
 };
 

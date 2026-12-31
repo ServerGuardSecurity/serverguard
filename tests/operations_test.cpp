@@ -440,10 +440,20 @@ Window *openWindow()
     return nullptr;
 }
 
-// Everybody who was invited gets in with the link, whatever the role is.
+// Everybody who was invited gets in with the link. Since 1.19.0 the Viewer is the
+// only built-in role an invitation gives (it opens the Viewer window); a retired
+// role is refused by Central.
 void testInvitations(const QJsonObject& place)
 {
-    for (const QString& role : {QStringLiteral("infrastructure_admin"), QStringLiteral("operator"), QStringLiteral("viewer")})
+    check(signIn(QStringLiteral("boss")), "a Super Administrator signs in");
+    const ApiClient::Response retired = call(
+        QStringLiteral("/api/v1/admin/invitations"),
+        {{"first_name", "A"}, {"last_name", "B"}, {"username", "new_operator"}, {"email", "operator@example.com"},
+         {"role_code", "operator"},
+         {"access_grants", QJsonArray{QJsonObject{{"scope", "server"}, {"target_id", place.value("server").toString()}}}}},
+        ApiClient::Auth::Session);
+    check(!retired.ok, "a retired role cannot be given");
+    for (const QString& role : {QStringLiteral("viewer")})
     {
         check(signIn(QStringLiteral("boss")), "a Super Administrator invites somebody");
         const QJsonObject grant{{"scope", "server"}, {"target_id", place.value("server").toString()}};

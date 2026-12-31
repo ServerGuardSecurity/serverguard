@@ -3662,32 +3662,8 @@ ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
             <translation>Выберите роль администратора и срок действия приглашения.</translation>
         </message>
         <message>
-            <source>Infrastructure Administrator</source>
-            <translation>Администратор инфраструктуры</translation>
-        </message>
-        <message>
-            <source>Security Administrator</source>
-            <translation>Администратор безопасности</translation>
-        </message>
-        <message>
-            <source>OT Administrator</source>
-            <translation>Администратор OT</translation>
-        </message>
-        <message>
-            <source>Operator</source>
-            <translation>Оператор</translation>
-        </message>
-        <message>
             <source>Viewer</source>
             <translation>Наблюдатель</translation>
-        </message>
-        <message>
-            <source>Auditor</source>
-            <translation>Аудитор</translation>
-        </message>
-        <message>
-            <source>Maintenance / Support</source>
-            <translation>Обслуживание / поддержка</translation>
         </message>
         <message>
             <source>Administrator role</source>
@@ -3957,18 +3933,6 @@ Role: %4</source>
             <translation>Выберите хотя бы один дата-центр, зону, группу или сервер либо включите полный доступ.</translation>
         </message>
         <message>
-            <source>View, manage agents and change the infrastructure</source>
-            <translation>Просмотр, управление агентами и изменение инфраструктуры</translation>
-        </message>
-        <message>
-            <source>View and manage agents</source>
-            <translation>Просмотр и управление агентами</translation>
-        </message>
-        <message>
-            <source>View only</source>
-            <translation>Только просмотр</translation>
-        </message>
-        <message>
             <source>Super Administrator</source>
             <translation>Super Administrator</translation>
         </message>
@@ -3977,20 +3941,8 @@ Role: %4</source>
             <translation>Полный доступ ко всему</translation>
         </message>
         <message>
-            <source>Infrastructure Admin</source>
-            <translation>Администратор инфраструктуры</translation>
-        </message>
-        <message>
-            <source>OT Admin</source>
-            <translation>Администратор OT</translation>
-        </message>
-        <message>
-            <source>Security Admin</source>
-            <translation>Администратор безопасности</translation>
-        </message>
-        <message>
-            <source>Maintenance Support</source>
-            <translation>Обслуживание</translation>
+            <source>View only, inside the access bindings</source>
+            <translation>Только просмотр, в пределах привязок доступа</translation>
         </message>
         <message>
             <source>No role</source>
@@ -7565,6 +7517,14 @@ Registered. Switch the relay of the server on in the Relay section and give it i
             <translation>ServerGuard Central - Просмотр</translation>
         </message>
         <message>
+            <source>Signed in as: %1 · read only</source>
+            <translation>Вход выполнен: %1 · только просмотр</translation>
+        </message>
+        <message>
+            <source>Map</source>
+            <translation>Карта</translation>
+        </message>
+        <message>
             <source>Messages (%1)</source>
             <translation>Уведомления (%1)</translation>
         </message>
@@ -7573,48 +7533,328 @@ Registered. Switch the relay of the server on in the Relay section and give it i
             <translation>Уведомления</translation>
         </message>
         <message>
+            <source>no agent</source>
+            <translation>нет агента</translation>
+        </message>
+        <message>
+            <source>disabled</source>
+            <translation>отключён</translation>
+        </message>
+        <message>
+            <source> (off)</source>
+            <translation> (выкл.)</translation>
+        </message>
+        <message>
+            <source> (error)</source>
+            <translation> (ошибка)</translation>
+        </message>
+        <message>
+            <source>not reported</source>
+            <translation>не сообщались</translation>
+        </message>
+        <message>
+            <source>Servers: %1
+Working: %2
+Not working: %3</source>
+            <translation>Серверов: %1
+Работают: %2
+Не работают: %3</translation>
+        </message>
+        <message>
+            <source>Agents connected: %1
+Without connection: %2
+No agent: %3</source>
+            <translation>Агентов на связи: %1
+Без связи: %2
+Без агента: %3</translation>
+        </message>
+        <message>
+            <source>Last 24 hours
+Critical: %1   High: %2
+All events: %3</source>
+            <translation>За 24 часа
+Критических: %1   Высоких: %2
+Всего событий: %3</translation>
+        </message>
+        <message>
+            <source>Find by name, host, place or system</source>
+            <translation>Поиск по имени, хосту, месту или системе</translation>
+        </message>
+        <message>
+            <source>Operating system</source>
+            <translation>Операционная система</translation>
+        </message>
+        <message>
+            <source>Disk</source>
+            <translation>Диск</translation>
+        </message>
+        <message>
+            <source>Last signal</source>
+            <translation>Последний сигнал</translation>
+        </message>
+        <message>
+            <source>Double-click a server to see its details.</source>
+            <translation>Двойной щелчок по серверу открывает подробности.</translation>
+        </message>
+        <message>
+            <source>working</source>
+            <translation>работает</translation>
+        </message>
+        <message>
+            <source>not working</source>
+            <translation>не работает</translation>
+        </message>
+        <message>
+            <source>Server Details</source>
+            <translation>Сведения о сервере</translation>
+        </message>
+        <message>
+            <source>Events of this server</source>
+            <translation>События этого сервера</translation>
+        </message>
+        <message>
+            <source>Property</source>
+            <translation>Свойство</translation>
+        </message>
+        <message>
+            <source>Value</source>
+            <translation>Значение</translation>
+        </message>
+        <message>
+            <source>Reachable from</source>
+            <translation>Доступен из</translation>
+        </message>
+        <message>
+            <source>Availability</source>
+            <translation>Доступность</translation>
+        </message>
+        <message>
+            <source>Last connection with Central</source>
+            <translation>Последняя связь с Central</translation>
+        </message>
+        <message>
+            <source>Place in the infrastructure</source>
+            <translation>Место в инфраструктуре</translation>
+        </message>
+        <message>
+            <source>Kernel</source>
+            <translation>Ядро</translation>
+        </message>
+        <message>
+            <source>Architecture</source>
+            <translation>Архитектура</translation>
+        </message>
+        <message>
+            <source>Processors</source>
+            <translation>Процессоры</translation>
+        </message>
+        <message>
+            <source>%1 used of %2</source>
+            <translation>занято %1 из %2</translation>
+        </message>
+        <message>
+            <source>Disk %1</source>
+            <translation>Диск %1</translation>
+        </message>
+        <message>
+            <source>Measured</source>
+            <translation>Измерено</translation>
+        </message>
+        <message>
+            <source>ServerGuard agent</source>
+            <translation>Агент ServerGuard</translation>
+        </message>
+        <message>
+            <source>Last telemetry</source>
+            <translation>Последняя телеметрия</translation>
+        </message>
+        <message>
+            <source>on</source>
+            <translation>вкл.</translation>
+        </message>
+        <message>
+            <source>off</source>
+            <translation>выкл.</translation>
+        </message>
+        <message>
+            <source>Measured values</source>
+            <translation>Показатели</translation>
+        </message>
+        <message>
+            <source>Open ports: not in your access for this server.</source>
+            <translation>Открытые порты: для этого сервера не входят в ваш доступ.</translation>
+        </message>
+        <message>
+            <source>Open ports: the agent has not reported them.</source>
+            <translation>Открытые порты: агент о них ещё не сообщил.</translation>
+        </message>
+        <message>
+            <source>Open ports: %1</source>
+            <translation>Открытых портов: %1</translation>
+        </message>
+        <message>
+            <source>All events</source>
+            <translation>Всего событий</translation>
+        </message>
+        <message>
+            <source>Last alarm</source>
+            <translation>Последняя тревога</translation>
+        </message>
+        <message>
+            <source>Open ports</source>
+            <translation>Открытые порты</translation>
+        </message>
+        <message>
+            <source>Monitoring modules</source>
+            <translation>Модули мониторинга</translation>
+        </message>
+        <message>
+            <source>Serious warnings</source>
+            <translation>Серьёзные предупреждения</translation>
+        </message>
+        <message>
+            <source>Critical: %1   High: %2   Medium: %3   All events: %4</source>
+            <translation>Критических: %1   Высоких: %2   Средних: %3   Всего событий: %4</translation>
+        </message>
+        <message>
+            <source>
+Vulnerability scanning: no such module yet.</source>
+            <translation>
+Поиск уязвимостей: такого модуля пока нет.</translation>
+        </message>
+        <message>
+            <source>warning</source>
+            <translation>предупреждение</translation>
+        </message>
+        <message>
+            <source>ok</source>
+            <translation>норма</translation>
+        </message>
+        <message>
+            <source>not visible</source>
+            <translation>не видно</translation>
+        </message>
+        <message>
+            <source>Agents</source>
+            <translation>Агенты</translation>
+        </message>
+        <message>
+            <source>Update</source>
+            <translation>Обновление</translation>
+        </message>
+        <message>
+            <source>Published agent version: %1</source>
+            <translation>Опубликованная версия агента: %1</translation>
+        </message>
+        <message>
+            <source>available</source>
+            <translation>доступно</translation>
+        </message>
+        <message>
+            <source>latest</source>
+            <translation>последняя</translation>
+        </message>
+        <message>
+            <source>Installed versions</source>
+            <translation>Установленные версии</translation>
+        </message>
+        <message>
+            <source>History of updates (last 90 days)</source>
+            <translation>История обновлений (за 90 дней)</translation>
+        </message>
+        <message>
+            <source>Published agent version: %1. Updates are installed by a Super Administrator.</source>
+            <translation>Опубликованная версия агента: %1. Обновления устанавливает Super Administrator.</translation>
+        </message>
+        <message>
+            <source>updated</source>
+            <translation>обновлён</translation>
+        </message>
+        <message>
+            <source>older version</source>
+            <translation>более старая версия</translation>
+        </message>
+        <message>
+            <source>No agent changed its version in this period.</source>
+            <translation>За этот период ни один агент не сменил версию.</translation>
+        </message>
+        <message>
+            <source>Last 90 days</source>
+            <translation>За 90 дней</translation>
+        </message>
+        <message>
+            <source>Serious events</source>
+            <translation>Серьёзные события</translation>
+        </message>
+        <message>
+            <source>Silent servers</source>
+            <translation>Молчащие серверы</translation>
+        </message>
+        <message>
+            <source>Servers: %1   With agent: %2   Reporting: %3   Silent: %4   Never: %5
+Events: %6   Serious events: %7</source>
+            <translation>Серверов: %1   С агентом: %2   На связи: %3   Молчат: %4   Ни разу: %5
+Событий: %6   Серьёзных: %7</translation>
+        </message>
+        <message>
+            <source>Profile</source>
+            <translation>Профиль</translation>
+        </message>
+        <message>
             <source>My sessions</source>
             <translation>Мои сеансы</translation>
         </message>
         <message>
-            <source>Signed in as: %1</source>
-            <translation>Вы вошли как: %1</translation>
+            <source>Language:</source>
+            <translation>Язык:</translation>
+        </message>
+        <message>
+            <source>Account</source>
+            <translation>Учётная запись</translation>
+        </message>
+        <message>
+            <source>E-mail</source>
+            <translation>Эл. почта</translation>
+        </message>
+        <message>
+            <source>read only</source>
+            <translation>только просмотр</translation>
+        </message>
+        <message>
+            <source>may change</source>
+            <translation>может изменять</translation>
+        </message>
+        <message>
+            <source>Visible infrastructure</source>
+            <translation>Видимая инфраструктура</translation>
+        </message>
+        <message>
+            <source>Scope</source>
+            <translation>Область</translation>
+        </message>
+        <message>
+            <source>everything</source>
+            <translation>всё</translation>
+        </message>
+        <message>
+            <source>Exceptions (deny)</source>
+            <translation>Исключения (deny)</translation>
+        </message>
+        <message>
+            <source>Temporary bindings</source>
+            <translation>Временные привязки</translation>
         </message>
         <message>
             <source>Loading servers...</source>
             <translation>Загрузка серверов...</translation>
         </message>
         <message>
-            <source>Server state is unknown (%1)</source>
-            <translation>Состояние серверов неизвестно (%1)</translation>
-        </message>
-        <message>
-            <source>%1   Last update: %2</source>
-            <translation>%1   Последнее обновление: %2</translation>
-        </message>
-        <message>
-            <source>Total: %1     Working: %2     Not working: %3</source>
-            <translation>Всего: %1     Работают: %2     Не работают: %3</translation>
-        </message>
-        <message>
             <source>No servers are available for your account.</source>
             <translation>Для вашей учётной записи нет доступных серверов.</translation>
         </message>
         <message>
-            <source>Type: %1 · Criticality: %2</source>
-            <translation>Тип: %1 · Критичность: %2</translation>
-        </message>
-        <message>
-            <source>Agent: %1</source>
-            <translation>Агент: %1</translation>
-        </message>
-        <message>
             <source>NOT WORKING</source>
             <translation>НЕ РАБОТАЕТ</translation>
-        </message>
-        <message>
-            <source>Last signal: %1</source>
-            <translation>Последний сигнал: %1</translation>
         </message>
         <message>
             <source>SSH key</source>
@@ -8357,16 +8597,96 @@ The password of the user %2 on the server is needed, not the one of ServerGuard.
             <translation> Многие серверы вообще не пускают root по паролю: используйте SSH-ключ или другого пользователя.</translation>
         </message>
         <message>
-            <source>Connection map</source>
-            <translation>Карта соединений</translation>
-        </message>
-        <message>
             <source>Working: %1 of %2</source>
             <translation>Работает: %1 из %2</translation>
         </message>
         <message>
+            <source>not collected</source>
+            <translation>не собирается</translation>
+        </message>
+        <message>
+            <source>not collected by this agent</source>
+            <translation>этот агент не собирает</translation>
+        </message>
+        <message>
+            <source>No values in this period</source>
+            <translation>Нет значений за этот период</translation>
+        </message>
+        <message>
+            <source>Not collected by the agent of this server</source>
+            <translation>Агент этого сервера это не собирает</translation>
+        </message>
+        <message>
             <source>Monitoring</source>
             <translation>Мониторинг</translation>
+        </message>
+        <message>
+            <source>Last 6 hours</source>
+            <translation>За 6 часов</translation>
+        </message>
+        <message>
+            <source>Processor load</source>
+            <translation>Загрузка процессора</translation>
+        </message>
+        <message>
+            <source>Memory used</source>
+            <translation>Занятая память</translation>
+        </message>
+        <message>
+            <source>Disk used</source>
+            <translation>Занятый диск</translation>
+        </message>
+        <message>
+            <source>Processes</source>
+            <translation>Процессы</translation>
+        </message>
+        <message>
+            <source>Measured: %1</source>
+            <translation>Измерено: %1</translation>
+        </message>
+        <message>
+            <source>Memory: %1</source>
+            <translation>Память: %1</translation>
+        </message>
+        <message>
+            <source>Disk %1: %2</source>
+            <translation>Диск %1: %2</translation>
+        </message>
+        <message>
+            <source>Processor load: %1</source>
+            <translation>Загрузка процессора: %1</translation>
+        </message>
+        <message>
+            <source>see the chart</source>
+            <translation>см. график</translation>
+        </message>
+        <message>
+            <source>Network activity: %1</source>
+            <translation>Сетевая активность: %1</translation>
+        </message>
+        <message>
+            <source>collected</source>
+            <translation>собирается</translation>
+        </message>
+        <message>
+            <source>Processes: %1</source>
+            <translation>Процессы: %1</translation>
+        </message>
+        <message>
+            <source>File systems: %1</source>
+            <translation>Файловые системы: %1</translation>
+        </message>
+        <message>
+            <source>System services: %1</source>
+            <translation>Системные службы: %1</translation>
+        </message>
+        <message>
+            <source>ServerGuard agent: %1, version %2, last heartbeat %3</source>
+            <translation>Агент ServerGuard: %1, версия %2, последний сигнал %3</translation>
+        </message>
+        <message>
+            <source>no connection</source>
+            <translation>нет связи</translation>
         </message>
         <message>
             <source>WORKING</source>
@@ -8759,20 +9079,40 @@ Not sent to: %1.</source>
             <translation>Связка ключей пользователя не ответила вовремя. Разблокируйте связку и повторите.</translation>
         </message>
         <message>
-            <source>Security Operations</source>
-            <translation>Центр безопасности</translation>
-        </message>
-        <message>
-            <source>OT Infrastructure</source>
-            <translation>Инфраструктура АСУТП</translation>
-        </message>
-        <message>
-            <source>Operations Center</source>
-            <translation>Оперативный центр</translation>
-        </message>
-        <message>
             <source>Audit</source>
             <translation>Аудит</translation>
+        </message>
+        <message>
+            <source>Infrastructure Administrator (retired)</source>
+            <translation>Администратор инфраструктуры (роль выведена)</translation>
+        </message>
+        <message>
+            <source>Security Administrator (retired)</source>
+            <translation>Администратор безопасности (роль выведена)</translation>
+        </message>
+        <message>
+            <source>OT Administrator (retired)</source>
+            <translation>Администратор OT (роль выведена)</translation>
+        </message>
+        <message>
+            <source>Operator (retired)</source>
+            <translation>Оператор (роль выведена)</translation>
+        </message>
+        <message>
+            <source>Auditor (retired)</source>
+            <translation>Аудитор (роль выведена)</translation>
+        </message>
+        <message>
+            <source>Maintenance / Support (retired)</source>
+            <translation>Обслуживание / поддержка (роль выведена)</translation>
+        </message>
+        <message>
+            <source>Observation</source>
+            <translation>Наблюдение</translation>
+        </message>
+        <message>
+            <source>Workspace</source>
+            <translation>Рабочее место</translation>
         </message>
         <message>
             <source>Insufficient permissions.</source>
@@ -10613,6 +10953,94 @@ Not sent to: %1.</source>
         <message>
             <source>Finished with exit code %1.</source>
             <translation>Завершено с кодом %1.</translation>
+        </message>
+        <message>
+            <source>Agents and system</source>
+            <translation>Агенты и система</translation>
+        </message>
+        <message>
+            <source>Any source</source>
+            <translation>Любой источник</translation>
+        </message>
+        <message>
+            <source>Agent of the server</source>
+            <translation>Агент сервера</translation>
+        </message>
+        <message>
+            <source>Central</source>
+            <translation>Central</translation>
+        </message>
+        <message>
+            <source>Neighbour agents</source>
+            <translation>Соседние агенты</translation>
+        </message>
+        <message>
+            <source>Last 7 days</source>
+            <translation>За 7 дней</translation>
+        </message>
+        <message>
+            <source>Dates...</source>
+            <translation>Даты...</translation>
+        </message>
+        <message>
+            <source>Text in the title or type</source>
+            <translation>Текст в заголовке или типе</translation>
+        </message>
+        <message>
+            <source>Category:</source>
+            <translation>Категория:</translation>
+        </message>
+        <message>
+            <source>Severity:</source>
+            <translation>Критичность:</translation>
+        </message>
+        <message>
+            <source>Source:</source>
+            <translation>Источник:</translation>
+        </message>
+        <message>
+            <source>Period:</source>
+            <translation>Период:</translation>
+        </message>
+        <message>
+            <source>From:</source>
+            <translation>С:</translation>
+        </message>
+        <message>
+            <source>To:</source>
+            <translation>По:</translation>
+        </message>
+        <message>
+            <source>Choose an event to see it in full.</source>
+            <translation>Выберите событие, чтобы увидеть его полностью.</translation>
+        </message>
+        <message>
+            <source>Newer</source>
+            <translation>Новее</translation>
+        </message>
+        <message>
+            <source>Older</source>
+            <translation>Старее</translation>
+        </message>
+        <message>
+            <source>Page %1 of %2 (%3 events)</source>
+            <translation>Страница %1 из %2 (событий: %3)</translation>
+        </message>
+        <message>
+            <source>Source: %1 (%2)</source>
+            <translation>Источник: %1 (%2)</translation>
+        </message>
+        <message>
+            <source>Event: %1</source>
+            <translation>Событие: %1</translation>
+        </message>
+        <message>
+            <source>Details:</source>
+            <translation>Подробности:</translation>
+        </message>
+        <message>
+            <source>Central did not answer.</source>
+            <translation>Central не ответил.</translation>
         </message>
     </context>
     <context>

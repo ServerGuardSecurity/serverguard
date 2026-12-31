@@ -506,7 +506,8 @@ class ConnectionMap:
 
 
 def describe_map(
-    nodes: list[Node], settings: MapSettings, visible: Callable[[int], bool], now: float | None = None
+    nodes: list[Node], settings: MapSettings, visible: Callable[[int], bool], now: float | None = None,
+    address_visible: Callable[[int], bool] | None = None,
 ) -> list[dict[str, Any]]:
     """Nodes for the client, parents first. Central is not included.
 
@@ -602,7 +603,7 @@ def describe_map(
                 "hidden": False,
                 "name": node.name,
                 "hostname": node.hostname,
-                "ip": node.address,
+                "ip": node.address if address_visible is None or address_visible(server_id) else None,
                 "status": status,
                 "link": {"state": state, "reason": reason},
                 "relayed": relayed,
@@ -648,7 +649,8 @@ def register_connection_map_routes(
             nodes, now = load_nodes(cur, settings, connections.uptime())
         return {
             "success": True,
-            "nodes": describe_map(nodes, settings, access.server_ok, now),
+            "nodes": describe_map(nodes, settings, access.server_ok, now,
+                                  lambda server: access.allows("infrastructure.connection.view", "server", server)),
             "can_manage": access.full and access.can("map.configure"),
         }
 

@@ -58,7 +58,12 @@ class ViewerRoleTest(CentralTest):
         for person in people.values():
             self.assertEqual(set(person), {"name", "role_code", "role_name", "everything", "scopes"})
         self.assertNotIn("@example.com", answer.text)
+        # 1.19.0: the viewer API answers whoever may look, each object checked as everywhere.
         self.role("operator")
+        self.assertEqual(self.get("/api/v1/viewer/administrators", token).status_code, 200)
+        with self.connect() as conn:
+            conn.execute("UPDATE user_roles SET revoked_at=NOW(), revoke_reason='test' WHERE revoked_at IS NULL "
+                         "AND user_id=%s", (self.users["olga"][0],))
         self.assertEqual(self.get("/api/v1/viewer/administrators", token).status_code, 403)
 
     def test_expired_role_shows_nothing_and_changes_nothing(self):

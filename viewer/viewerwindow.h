@@ -4,67 +4,69 @@
 #include "common/apiclient.h"
 #include "common/secureconfig.h"
 
-#include <QJsonArray>
+#include <QHash>
 #include <QJsonObject>
 #include <QMainWindow>
 #include <QString>
+#include <QStringList>
 
-class QGridLayout;
 class QLabel;
+class QListWidget;
 class QPushButton;
-class QTabWidget;
-class QTimer;
+class QStackedWidget;
 class QWidget;
 class ConnectionMapView;
-class InfrastructureView;
+class EventsPage;
+class MonitoringPage;
 class NotificationCenter;
 class NotificationsView;
-class ResponsibleView;
+class ServerDetailsPage;
 
+// The window of a Viewer: observation of the infrastructure in the access of
+// the account, never administration. Its own window, not MainWindow: it has no
+// administrative tools at all. Sections (Central decides which, from the
+// permissions: /api/v1/auth/workspace, "viewer_sections"):
+// Overview, Servers, Server Details, Events, Monitoring, Security, Map, Agents,
+// Updates, Reports, Profile.
 class ViewerWindow : public QMainWindow
 {
     Q_OBJECT
 
 public:
-    explicit ViewerWindow(
-        const CentralConfig &config,
-        const QString &username,
-        QWidget *parent = nullptr
-        );
+    explicit ViewerWindow(const CentralConfig &config, const QString &username, QWidget *parent = nullptr);
+
+    // Sections in the menu, in order (for the tests).
+    QStringList sections() const;
+    // Show only these sections (codes as Central sends them).
+    void applySections(const QStringList &allowed);
+    void openSection(const QString &code);
 
 private:
     void setupUi();
-    QWidget *createServersTab();
-    void createMapTab();
+    void addSection(const QString &code, const QString &title, QWidget *page);
+    void loadWorkspace();
     void refresh();
     void applyStyle();
-
-    void loadServers();
-    void handleServers(const ApiClient::Response &response);
-    void showServers(const QJsonArray &servers);
-    QWidget *createServerCard(const QJsonObject &server);
-    void showStatus(const QString &text, bool isError);
     void startNotifications();
     void openNotifications(const QString &id = QString());
+    void openServer(const QString &publicId);
 
     CentralConfig m_config;
     QString m_username;
     ApiClient *m_api = nullptr;
-    bool m_requestInProgress = false;
 
-    QLabel *m_summaryLabel = nullptr;
-    QLabel *m_statusLabel = nullptr;
+    QLabel *m_subtitle = nullptr;
     QPushButton *m_refreshButton = nullptr;
     QPushButton *m_notificationsButton = nullptr;
+    QListWidget *m_menu = nullptr;
+    QStackedWidget *m_pages = nullptr;
+    QHash<QString, QWidget *> m_byCode;
     NotificationCenter *m_notificationCenter = nullptr;
     NotificationsView *m_notificationsView = nullptr;
-    QWidget *m_cardsContainer = nullptr;
-    QGridLayout *m_cardsLayout = nullptr;
-    QTimer *m_refreshTimer = nullptr;
-    QTabWidget *m_tabs = nullptr;
     ConnectionMapView *m_map = nullptr;
-    InfrastructureView *m_infrastructure = nullptr;
-    ResponsibleView *m_responsible = nullptr;
+    ServerDetailsPage *m_details = nullptr;
+    EventsPage *m_events = nullptr;
+    MonitoringPage *m_monitoring = nullptr;
 };
 
 #endif // VIEWERWINDOW_H

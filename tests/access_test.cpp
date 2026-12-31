@@ -127,20 +127,22 @@ private slots:
         data.email = "anna@example.com";
         data.reason = "new team";
         QVERIFY(data.problems().contains(QObject::tr("Choose at least one role.")));
-        AdministratorWizard::RoleChoice operatorRole{"operator", QDateTime(), {{"data_center", "dc-1", "Plant"}}};
-        AdministratorWizard::RoleChoice support{"maintenance_support", QDateTime::currentDateTime().addDays(10),
+        // The Viewer and a custom role of the company (the built-in roles since 1.19.0
+        // are only Super Administrator and Viewer).
+        AdministratorWizard::RoleChoice viewerRole{"viewer", QDateTime(), {{"data_center", "dc-1", "Plant"}}};
+        AdministratorWizard::RoleChoice support{"night_support", QDateTime::currentDateTime().addDays(10),
                                                 {{"server", "s-1", "srv"}}};
-        data.roles = {operatorRole, support};
+        data.roles = {viewerRole, support};
         data.denies = {{"server", "s-2", "db"}};
         QVERIFY(data.problems().isEmpty());
         const QJsonObject body = data.toJson();
-        QCOMPARE(body.value("role_code").toString(), QString("operator"));
+        QCOMPARE(body.value("role_code").toString(), QString("viewer"));
         QCOMPARE(body.value("access_grants").toArray().first().toObject().value("scope").toString(),
                  QString("data_center"));
         QVERIFY(!body.contains("role_expires_at"));
         const QJsonArray more = body.value("additional_roles").toArray();
         QCOMPARE(more.size(), 1);
-        QCOMPARE(more.first().toObject().value("role_code").toString(), QString("maintenance_support"));
+        QCOMPARE(more.first().toObject().value("role_code").toString(), QString("night_support"));
         QVERIFY(more.first().toObject().contains("expires_at"));
         QCOMPARE(body.value("denies").toArray().first().toObject().value("target_id").toString(), QString("s-2"));
         QCOMPARE(body.value("expires_in_minutes").toInt(), 15);

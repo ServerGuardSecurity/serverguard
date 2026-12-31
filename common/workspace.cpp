@@ -55,40 +55,36 @@ QString Workspace::roleName(const QString& code)
 {
     if (code == "super_admin"_s)
         return QObject::tr("Super Administrator");
-    if (code == "infrastructure_admin"_s)
-        return QObject::tr("Infrastructure Administrator");
-    if (code == "security_admin"_s)
-        return QObject::tr("Security Administrator");
-    if (code == "ot_admin"_s)
-        return QObject::tr("OT Administrator");
-    if (code == "operator"_s)
-        return QObject::tr("Operator");
     if (code == "viewer"_s)
         return QObject::tr("Viewer");
+    // Roles retired in 1.19.0: they appear only in the history (assignments, audit).
+    if (code == "infrastructure_admin"_s)
+        return QObject::tr("Infrastructure Administrator (retired)");
+    if (code == "security_admin"_s)
+        return QObject::tr("Security Administrator (retired)");
+    if (code == "ot_admin"_s)
+        return QObject::tr("OT Administrator (retired)");
+    if (code == "operator"_s)
+        return QObject::tr("Operator (retired)");
     if (code == "auditor"_s)
-        return QObject::tr("Auditor");
+        return QObject::tr("Auditor (retired)");
     if (code == "maintenance_support"_s)
-        return QObject::tr("Maintenance / Support");
-    return code;
+        return QObject::tr("Maintenance / Support (retired)");
+    return code;  // a custom role: Central sends its name where it matters
+}
+
+bool Workspace::isBuiltInRole(const QString& code)
+{
+    return code == "super_admin"_s || code == "viewer"_s;
 }
 
 QString Workspace::workspaceTitle(const QString& code)
 {
     if (code == "super_admin"_s)
         return QObject::tr("Administration");
-    if (code == "infrastructure_admin"_s)
-        return QObject::tr("Infrastructure");
-    if (code == "security_admin"_s)
-        return QObject::tr("Security Operations");
-    if (code == "ot_admin"_s)
-        return QObject::tr("OT Infrastructure");
-    if (code == "operator"_s)
-        return QObject::tr("Operations Center");
-    if (code == "maintenance_support"_s)
-        return QObject::tr("Maintenance");
-    if (code == "auditor"_s)
-        return QObject::tr("Audit");
-    return QObject::tr("Overview");
+    if (code == "viewer"_s)
+        return QObject::tr("Observation");
+    return QObject::tr("Workspace");
 }
 
 QString refusalText(const QString& code)

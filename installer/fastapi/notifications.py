@@ -86,20 +86,20 @@ EVENT_CATEGORIES: dict[str, str] = {
     "agent_module_ok": "system",
 }
 
-# A viewer never gets security and administration messages.
-VIEWER_CATEGORIES = {"connections", "servers", "controllers"}
-# What each role is told about. Several roles: everything of each of them.
-# Where (which servers) is decided by the access of the recipient, so an OT
-# Administrator hears only of OT servers.
+# A Viewer is told about its servers, their agents and their security, never
+# about administration. Where (which servers) is decided by the access of the
+# recipient.
+VIEWER_CATEGORIES = {"connections", "servers", "controllers", "security", "system"}
 ROLE_CATEGORIES: dict[str, set[str]] = {
     "super_admin": set(CATEGORIES),
-    "infrastructure_admin": {"connections", "servers", "controllers", "security", "system"},
-    "security_admin": {"security", "administration", "system"},
-    "ot_admin": {"connections", "servers", "controllers", "security", "system"},
-    "operator": {"connections", "servers", "controllers", "security", "system"},
-    "maintenance_support": {"connections", "servers", "system"},
-    "auditor": {"administration", "security"},
     "viewer": VIEWER_CATEGORIES,
+}
+# A custom role: the categories its permissions let it read.
+PERMISSION_CATEGORIES: dict[str, set[str]] = {
+    "infrastructure.view": {"connections", "servers", "controllers"},
+    "agents.view": {"system"},
+    "security.events.view": {"security"},
+    "users.view": {"administration"},
 }
 EVENT_CATEGORIES.update({
     "incident_registered": "security",
@@ -115,8 +115,14 @@ EVENT_CATEGORIES.update({
 })
 
 
+def _role_categories(role) -> set[str]:
+    if role.code in ROLE_CATEGORIES:
+        return ROLE_CATEGORIES[role.code]
+    return set().union(*(PERMISSION_CATEGORIES.get(code, set()) for code in role.permissions))
+
+
 def categories_of(access: Access) -> set[str]:
-    return set().union(*(ROLE_CATEGORIES.get(role.code, set()) for role in access.roles)) if access.roles else set()
+    return set().union(*(_role_categories(role) for role in access.roles)) if access.roles else set()
 
 
 # ==========================================================================

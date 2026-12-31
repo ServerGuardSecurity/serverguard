@@ -64,8 +64,12 @@ class RecipientsTest(unittest.TestCase):
         self.assertEqual(self.decide(user(view=False), critical), (False, None))
         # Events without a server are only for users who see everything.
         self.assertEqual(self.decide(user(servers={1}), event("login_failed", "critical", None)), (False, None))
+        # 1.19.0: a Viewer is told about the security of its own servers, never about administration.
         viewer = user(servers={1}, categories=n.VIEWER_CATEGORIES)
-        self.assertEqual(self.decide(viewer, event("ssh_key_added", "critical")), (False, None))
+        self.assertEqual(self.decide(viewer, event("ssh_key_added", "critical")), (True, "pending"))
+        self.assertEqual(self.decide(user(servers={2}, categories=n.VIEWER_CATEGORIES),
+                                     event("ssh_key_added", "critical")), (False, None))
+        self.assertEqual(self.decide(viewer, event("administrator_created", "critical")), (False, None))
         self.assertEqual(self.decide(viewer, critical), (True, "pending"))
 
     def test_mandatory_critical_cannot_be_switched_off(self):

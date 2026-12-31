@@ -22,9 +22,11 @@ only) stays what the API reads on every request. The tests keep the registry,
 the migrations, rbac.READ_ONLY_PERMISSIONS and roles_api.SECTIONS equal
 (installer/tests/test_permission_registry.py).
 
-SYSTEM_ROLES is the permission matrix of the eight system roles as the
-migrations write it (SYSTEM_ROLES_1_10 as of 1.10.0, plus ADDED_1_13): it is the
-regression matrix of access control.
+SYSTEM_ROLES is the permission matrix of the two built-in roles of 1.19.0
+(Super Administrator and Viewer): it is the regression matrix of access
+control. SYSTEM_ROLES_1_18 keeps the eight roles of 1.10.0-1.18.0 as history,
+for the tests of the older migrations; RETIRED_ROLES names the six that 1.19.0
+retired.
 """
 
 from __future__ import annotations
@@ -40,7 +42,7 @@ ALL_LEVELS = SERVER_LEVELS + DATABASE_LEVELS
 PLATFORM = ("global",)
 
 RISKS = ("low", "medium", "high", "critical")
-CURRENT_SCHEMA = "1.16.0"
+CURRENT_SCHEMA = "1.19.0"
 
 
 def _version(value: str) -> tuple[int, ...]:
@@ -269,7 +271,9 @@ ADDED_1_16: dict[str, tuple[str, ...]] = {
     "viewer": (),
 }
 
-SYSTEM_ROLES: dict[str, SystemRole] = {
+# Before 1.19.0: the matrix of the eight system roles as migrations 1.10.0,
+# 1.13.0 and 1.16.0 wrote it. History: the tests check those migrations with it.
+SYSTEM_ROLES_1_18: dict[str, SystemRole] = {
     code: SystemRole(
         role.code,
         role.name,
@@ -281,6 +285,26 @@ SYSTEM_ROLES: dict[str, SystemRole] = {
         else role.permissions | frozenset(ADDED_1_13[code]) | frozenset(ADDED_1_16[code]),
     )
     for code, role in SYSTEM_ROLES_1_10.items()
+}
+
+# Migration 1.19.0: only two built-in roles. These six are retired: archived
+# custom roles nobody can be given again, and no custom role may take their code.
+RETIRED_ROLES: frozenset[str] = frozenset(
+    {"security_admin", "infrastructure_admin", "ot_admin", "operator", "maintenance_support", "auditor"}
+)
+
+# What 1.19.0 gives the Viewer: an observer of the servers in its scope. Only
+# permissions that change nothing; never infrastructure.connection.view.
+ADDED_1_19_VIEWER: tuple[str, ...] = ("security.ports.view", "ssh.sessions.view", "servers.operations.view")
+
+# The built-in roles of today. The Super Administrator is made by the column
+# users.is_super_admin only (a protected operation), never by an assignment.
+SYSTEM_ROLES: dict[str, SystemRole] = {
+    "super_admin": SYSTEM_ROLES_1_18["super_admin"],
+    "viewer": SystemRole(
+        "viewer", "Viewer", "all", 80, None,
+        SYSTEM_ROLES_1_18["viewer"].permissions | frozenset(ADDED_1_19_VIEWER),
+    ),
 }
 
 # ---------------------------------------------------------------------------
@@ -334,6 +358,8 @@ def validate_custom_role(code: str, permissions: Iterable[str], domain: str = "a
         raise RoleDefinitionError("invalid_role_code", "Use 3-64 lower-case letters, digits and underscores.")
     if code in SYSTEM_ROLES:
         raise RoleDefinitionError("system_role", "A system role cannot be redefined.")
+    if code in RETIRED_ROLES:
+        raise RoleDefinitionError("retired_role", "This code belonged to a role retired in 1.19.0.")
     if domain not in ("all", "it", "ot"):
         raise RoleDefinitionError("invalid_domain", "The domain is all, it or ot.")
     if max_days is not None and not 1 <= max_days <= 365:

@@ -20,21 +20,9 @@ QString roleName(const QString &code, const QString &fallback)
 {
     if (code == QLatin1String("super_admin"))
         return QObject::tr("Super Administrator");
-    if (code == QLatin1String("infrastructure_admin"))
-        return QObject::tr("Infrastructure Admin");
-    if (code == QLatin1String("ot_admin"))
-        return QObject::tr("OT Admin");
-    if (code == QLatin1String("security_admin"))
-        return QObject::tr("Security Admin");
-    if (code == QLatin1String("operator"))
-        return QObject::tr("Operator");
-    if (code == QLatin1String("maintenance_support"))
-        return QObject::tr("Maintenance Support");
-    if (code == QLatin1String("auditor"))
-        return QObject::tr("Auditor");
     if (code == QLatin1String("viewer"))
         return QObject::tr("Viewer");
-    return fallback;
+    return fallback;  // a custom role: the name Central gave it
 }
 
 QString scopeText(const QJsonObject &scope)

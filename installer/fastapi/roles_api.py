@@ -3,7 +3,7 @@
 of roles, and their management by a Super Administrator.
 
   GET  /api/v1/auth/workspace                         own roles, permissions, sections
-  GET  /api/v1/admin/roles                            the eight roles and their permissions
+  GET  /api/v1/admin/roles                            built-in and custom roles, their permissions
   GET  /api/v1/admin/users                            administrators with roles, status, activity
   GET  /api/v1/admin/administrators/{id}/roles        every assignment, valid and past
   POST /api/v1/admin/administrators/{id}/roles        assign a role (start, end, reason)
@@ -56,17 +56,27 @@ SECTIONS: list[tuple[str, tuple[str, ...]]] = [
     ("settings", ()),
 ]
 
-# The workspace of each role: its name and the section it opens with.
+# The workspace of each built-in role: its name and the section it opens with.
+# A custom role opens the first section its permissions allow.
 WORKSPACES: dict[str, tuple[str, str]] = {
     "super_admin": ("Administration", "overview"),
-    "infrastructure_admin": ("Infrastructure", "overview"),
-    "security_admin": ("Security Operations", "incidents"),
-    "ot_admin": ("OT Infrastructure", "overview"),
-    "operator": ("Operations Center", "overview"),
-    "maintenance_support": ("Maintenance", "maintenance"),
-    "auditor": ("Audit", "audit"),
-    "viewer": ("Overview", "overview"),
+    "viewer": ("Observation", "overview"),
 }
+
+# The sections of the Viewer's own window (ViewerWindow), and what opens them.
+# Server Details belongs to "servers"; "profile" needs nothing.
+VIEWER_SECTIONS: list[tuple[str, tuple[str, ...]]] = [
+    ("overview", ("infrastructure.view",)),
+    ("servers", ("infrastructure.view",)),
+    ("events", ("security.events.view",)),
+    ("monitoring", ("infrastructure.view",)),
+    ("security", ("security.events.view", "security.ports.view")),
+    ("map", ("infrastructure.view",)),
+    ("agents", ("agents.view",)),
+    ("updates", ("agents.view",)),
+    ("reports", ("reports.infrastructure.view",)),
+    ("profile", ()),
+]
 
 
 class Refused(Exception):
@@ -93,20 +103,19 @@ def _moment(value: datetime | None) -> str | None:
     return value.isoformat(timespec="seconds") if value else None
 
 
-# What a workspace leaves out although the permissions would open it: the
-# support staff work on their tasks, not with the map of the enterprise.
-HIDDEN: dict[str, set[str]] = {"maintenance_support": {"map", "assets"}}
-
-
 def sections_of(access: rbac.Access) -> list[str]:
     """Sections that one of the roles opens; each role through its own permissions."""
     shown = set()
     for role in access.roles:
         for name, needs in SECTIONS:
-            if name not in HIDDEN.get(role.code, set()) and (not needs or needs[0] == "" or
-                                                            any(code in role.permissions for code in needs)):
+            if not needs or needs[0] == "" or any(code in role.permissions for code in needs):
                 shown.add(name)
     return [name for name, _ in SECTIONS if name in shown]
+
+
+def viewer_sections_of(access: rbac.Access) -> list[str]:
+    """Sections of the Viewer window this person may open."""
+    return [name for name, needs in VIEWER_SECTIONS if not needs or any(access.can(code) for code in needs)]
 
 
 def workspace_of(access: rbac.Access) -> dict[str, Any]:
@@ -218,6 +227,7 @@ def register_role_routes(
             "permissions": sorted(access.permissions),
             "scope": access.summary(),
             "sections": sections_of(access),
+            "viewer_sections": viewer_sections_of(access),
             "read_only": rbac.is_read_only(access),
             "no_role_reason": ended,
         }
