@@ -1,0 +1,2045 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ServerGuard — полная инструкция пользователя</title>
+<style>
+:root{
+  --bg:#F0EFEA; --paper:#FFFFFF; --ink:#292A26; --muted:#6F6B63; --line:#DEDAD1; --soft:#F7F6F2;
+  --accent:#D66C35; --accent-soft:#FCE7D6; --accent-ink:#753D20;
+  --ok:#2F7D4F; --ok-soft:#E1F1E6; --warn:#A86A12; --warn-soft:#FBEFD6; --bad:#B23A30; --bad-soft:#F8E0DD;
+  --info:#2B5F8A; --info-soft:#E0ECF6;
+  --mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Segoe UI",system-ui,-apple-system,"Noto Sans",sans-serif}
+a{color:var(--accent-ink)}
+code,kbd{font-family:var(--mono);font-size:.88em}
+code{background:#ECEAE3;padding:1px 5px;border-radius:4px}
+kbd{background:#fff;border:1px solid var(--line);border-bottom-width:2px;padding:1px 6px;border-radius:4px}
+
+/* ---------- layout ---------- */
+.layout{display:grid;grid-template-columns:300px minmax(0,1fr);min-height:100vh}
+nav.toc{position:sticky;top:0;height:100vh;overflow:auto;background:var(--ink);color:#E9E6DD;padding:20px 14px 40px}
+nav.toc .brand{font-weight:800;letter-spacing:.08em;font-size:18px;color:#fff}
+nav.toc .brand b{color:var(--accent)}
+nav.toc .sub{font-size:11px;letter-spacing:.14em;color:#99948B;margin-bottom:14px}
+nav.toc input{width:100%;padding:8px 10px;border-radius:8px;border:1px solid #44453F;background:#33342F;color:#fff;margin-bottom:12px}
+nav.toc .grp{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#99948B;margin:16px 6px 4px}
+nav.toc a{display:block;color:#E9E6DD;text-decoration:none;padding:4px 8px;border-radius:6px;font-size:14px}
+nav.toc a:hover{background:#3A3B35}
+nav.toc a.active{background:var(--accent);color:#fff}
+nav.toc a.l2{padding-left:22px;font-size:13px;color:#C9C6BA}
+main{padding:28px 44px 120px;max-width:1180px}
+.hero{background:var(--ink);color:#fff;border-radius:18px;padding:34px 36px;margin-bottom:26px;position:relative;overflow:hidden}
+.hero h1{margin:0 0 6px;font-size:34px}
+.hero p{margin:0;color:#DEDAD1;max-width:760px}
+.hero .tag{display:inline-block;background:var(--accent);color:#fff;border-radius:99px;padding:3px 12px;font-size:12px;letter-spacing:.1em;margin-bottom:12px}
+section.chapter{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:28px 32px;margin:0 0 26px}
+section.chapter>h2{margin:0 0 4px;font-size:26px;display:flex;gap:12px;align-items:center}
+section.chapter>h2 .num{background:var(--accent);color:#fff;border-radius:10px;min-width:40px;height:40px;display:inline-grid;place-items:center;font-size:18px}
+.lead{color:var(--muted);margin:0 0 18px}
+h3{font-size:19px;margin:28px 0 8px;padding-top:8px;border-top:1px dashed var(--line)}
+h4{font-size:16px;margin:18px 0 6px}
+.where{font-size:13px;color:var(--muted);background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:6px 10px;display:inline-block;margin-bottom:12px}
+.where b{color:var(--ink)}
+table{border-collapse:collapse;width:100%;margin:10px 0 16px;font-size:14px}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:var(--soft);font-weight:600}
+.box{border-radius:12px;padding:12px 16px;margin:14px 0;border:1px solid}
+.box.tip{background:var(--ok-soft);border-color:#B9DCC5}
+.box.warn{background:var(--warn-soft);border-color:#EBCF97}
+.box.danger{background:var(--bad-soft);border-color:#E9B3AC}
+.box.info{background:var(--info-soft);border-color:#B6CFE5}
+.box.example{background:var(--accent-soft);border-color:#F0C29F}
+.box>b:first-child{display:block;margin-bottom:4px}
+ol.steps{counter-reset:s;list-style:none;padding:0;margin:10px 0}
+ol.steps>li{counter-increment:s;position:relative;padding:6px 0 10px 46px;border-left:2px solid var(--line);margin-left:16px}
+ol.steps>li::before{content:counter(s);position:absolute;left:-16px;top:4px;width:30px;height:30px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px}
+ol.steps>li:last-child{border-left-color:transparent}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:1000px){.layout{grid-template-columns:1fr}nav.toc{position:relative;height:auto}.cols{grid-template-columns:1fr}main{padding:18px}}
+
+/* ---------- UI mockups ---------- */
+.fig{margin:18px 0 8px}
+.fig figcaption{font-size:13px;color:var(--muted);margin-top:6px}
+.mock{position:relative;background:#F0EFEA;border:1px solid #C9C6BA;border-radius:12px;box-shadow:0 8px 24px rgba(41,42,38,.12);overflow:visible;font-size:13px}
+.mock .tb{background:#E2E0D8;border-radius:12px 12px 0 0;padding:7px 12px;display:flex;align-items:center;gap:8px;color:#4B4A44;font-size:12px;border-bottom:1px solid #C9C6BA}
+.mock .tb i{width:11px;height:11px;border-radius:50%;background:#C9C3B9;display:inline-block}
+.mock .tb i:first-child{background:#E46A5B}.mock .tb i:nth-child(2){background:#E7B442}.mock .tb i:nth-child(3){background:#6BBF6E}
+.mock .body{padding:14px;border-radius:0 0 12px 12px}
+.ui-top{display:flex;align-items:center;gap:4px;background:var(--ink);padding:8px 10px;border-radius:8px;flex-wrap:wrap}
+.ui-top .logo{color:#fff;font-weight:800;letter-spacing:.06em;margin-right:10px;font-size:13px;line-height:1.1}
+.ui-top .logo small{display:block;color:#99948B;font-size:9px;letter-spacing:.14em;font-weight:600}
+.ui-top .nb{color:#E9E6DD;padding:6px 9px;border-radius:7px;font-size:12px;white-space:nowrap}
+.ui-top .nb.on{background:var(--accent);color:#fff}
+.ui-top .sp{flex:1}
+.ui-btn{display:inline-block;background:#fff;border:1px solid #BDB9AC;border-radius:7px;padding:5px 11px;font-size:12px;color:var(--ink);white-space:nowrap}
+.ui-btn.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.ui-btn.dark{background:var(--ink);border-color:var(--ink);color:#fff}
+.ui-btn.red{background:#fff;border-color:#D9A39C;color:var(--bad)}
+.ui-in{display:block;background:#fff;border:1px solid #C9C6BA;border-radius:7px;padding:6px 9px;color:#99948B;font-size:12px;min-height:30px}
+.ui-in.f{color:var(--ink)}
+.ui-sel{display:inline-block;background:#fff;border:1px solid #C9C6BA;border-radius:7px;padding:5px 26px 5px 9px;font-size:12px;position:relative}
+.ui-sel::after{content:"▾";position:absolute;right:8px;color:#99948B}
+.ui-lbl{font-size:11px;color:#6F6B63;margin:8px 0 3px;display:block}
+.ui-card{background:#fff;border:1px solid #DEDAD1;border-radius:10px;padding:10px 12px}
+.ui-tabs{display:flex;gap:2px;border-bottom:1px solid #C9C6BA;margin-bottom:10px;flex-wrap:wrap}
+.ui-tabs span{padding:6px 11px;border-radius:7px 7px 0 0;font-size:12px;color:#4B4A44}
+.ui-tabs span.on{background:#fff;border:1px solid #C9C6BA;border-bottom-color:#fff;margin-bottom:-1px;color:var(--ink);font-weight:600}
+.ui-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.ui-t{width:100%;border-collapse:collapse;background:#fff;font-size:11.5px;margin:0}
+.ui-t th{background:#E7E5DE;font-weight:600;padding:4px 7px;border:1px solid #DEDAD1}
+.ui-t td{padding:4px 7px;border:1px solid #EAE7DF}
+.ui-t tr.sel td{background:var(--accent-soft)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:middle}
+.g{background:#3E9B5F}.r{background:#C8463B}.y{background:#E0A526}.gr{background:#A7A396}.b{background:#3D7DB8}
+.chip{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:600}
+.chip.g{background:var(--ok-soft);color:var(--ok)}.chip.r{background:var(--bad-soft);color:var(--bad)}.chip.y{background:var(--warn-soft);color:var(--warn)}.chip.gr{background:#ECEAE3;color:#6F6B63}.chip.b{background:var(--info-soft);color:var(--info)}
+.bar{height:7px;background:#E7E5DE;border-radius:9px;overflow:hidden;margin:3px 0 6px}
+.bar>i{display:block;height:100%;background:var(--accent)}
+.bar.ok>i{background:#3E9B5F}.bar.bad>i{background:#C8463B}
+.split{display:grid;grid-template-columns:1.5fr 1fr;gap:10px}
+.split3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.mono{font-family:var(--mono);font-size:11.5px}
+.console{background:#1E1F1B;color:#D7D3C8;border-radius:8px;padding:10px 12px;font-family:var(--mono);font-size:11.5px;line-height:1.5;white-space:pre-wrap}
+.console .ok{color:#86D19C}.console .er{color:#F08A7E}.console .hd{color:#F2B183}
+
+/* numbered pins with pointers */
+.pin{position:absolute;z-index:5;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-weight:800;font-size:13px;display:grid;place-items:center;box-shadow:0 0 0 3px #fff,0 3px 8px rgba(0,0,0,.25)}
+.pin::after{content:"";position:absolute;border:7px solid transparent}
+.pin.d::after{top:22px;left:6px;border-top-color:var(--accent)}
+.pin.u::after{bottom:22px;left:6px;border-bottom-color:var(--accent)}
+.pin.l::after{right:22px;top:6px;border-right-color:var(--accent)}
+.pin.r::after{left:22px;top:6px;border-left-color:var(--accent)}
+.rel{position:relative}
+.pin.inl{position:relative;display:inline-grid;vertical-align:middle;margin-left:16px;left:auto;top:auto}
+.legend{list-style:none;padding:0;margin:12px 0 4px;display:grid;grid-template-columns:1fr 1fr;gap:6px 22px}
+.legend.one{grid-template-columns:1fr}
+.legend li{position:relative;padding-left:36px;min-height:26px}
+.legend li .n{position:absolute;left:0;top:0;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-weight:800;font-size:13px;display:grid;place-items:center}
+@media (max-width:1000px){.legend{grid-template-columns:1fr}.split,.split3{grid-template-columns:1fr}}
+
+/* diagrams */
+svg.dg{width:100%;height:auto;display:block;margin:12px 0}
+svg.dg text{font-family:"Segoe UI",system-ui,sans-serif}
+.kbdlist td:first-child{white-space:nowrap}
+.back{position:fixed;right:22px;bottom:22px;background:var(--ink);color:#fff;border-radius:50%;width:44px;height:44px;display:grid;place-items:center;text-decoration:none;font-size:20px;box-shadow:0 6px 16px rgba(0,0,0,.25)}
+.hidden-by-search{display:none!important}
+@media print{nav.toc,.back{display:none}.layout{display:block}section.chapter{break-inside:avoid-page}}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav class="toc" id="toc">
+  <div class="brand">SERVERGUARD<b>.</b></div>
+  <div class="sub">ИНСТРУКЦИЯ ПОЛЬЗОВАТЕЛЯ</div>
+  <input id="tocSearch" type="search" placeholder="Найти раздел или кнопку…" aria-label="Поиск по инструкции">
+  <div class="grp">Начало</div>
+  <a href="#how">Как читать инструкцию</a>
+  <a href="#system">Из чего состоит ServerGuard</a>
+  <a href="#start">Стартовое окно</a>
+  <a href="#install">Установка Central</a>
+  <a href="#superadmin">Первый Super Administrator</a>
+  <a href="#login">Вход, приглашение, смена пароля</a>
+  <div class="grp">Главное окно</div>
+  <a href="#main">Верхняя панель и рабочие места</a>
+  <a href="#overview">Обзор</a>
+  <a href="#events">События</a>
+  <a href="#assets">Активы</a>
+  <a class="l2" href="#assets-add">Добавление объектов</a>
+  <a class="l2" href="#server">Окно сервера</a>
+  <a class="l2" href="#agent-control">Управление агентом</a>
+  <a class="l2" href="#ports">Порты</a>
+  <a class="l2" href="#agent-install">Установка агента</a>
+  <a class="l2" href="#terminal">SSH-терминал</a>
+  <a class="l2" href="#srvops">Операции на сервере</a>
+  <a href="#networks">Сети</a>
+  <a href="#map">Карта</a>
+  <a href="#access">Доступ</a>
+  <a class="l2" href="#acc-admins">Администраторы и области</a>
+  <a class="l2" href="#acc-roles">Роли и их история</a>
+  <a class="l2" href="#acc-custom">Роли и разрешения</a>
+  <a class="l2" href="#acc-bind">Области и исключения</a>
+  <a class="l2" href="#acc-ssh">SSH-сессии</a>
+  <a class="l2" href="#acc-ops">Операции на серверах</a>
+  <a class="l2" href="#acc-temp">Временный доступ</a>
+  <a class="l2" href="#acc-db">Базы данных</a>
+  <a class="l2" href="#acc-bastion">Bastion-хосты</a>
+  <a href="#operations">Операции и ключи безопасности</a>
+  <a href="#security">Безопасность</a>
+  <a href="#maintenance">Обслуживание</a>
+  <a href="#reports">Отчёты</a>
+  <a href="#relay">Резервная доставка</a>
+  <a href="#audit">Аудит</a>
+  <a href="#settings">Настройки</a>
+  <a href="#notifications">Уведомления</a>
+  <a href="#updates">Обновления</a>
+  <a href="#logout">Выйти</a>
+  <div class="grp">Дополнительно</div>
+  <a href="#viewer">Окно наблюдателя</a>
+  <a href="#confirm">Подтверждения и SSH-ключи</a>
+  <a href="#scenarios">Сценарии на примерах</a>
+  <a href="#errors">Ошибки и что делать</a>
+  <a href="#glossary">Словарь терминов</a>
+</nav>
+<main>
+<div class="hero">
+  <span class="tag">SERVERGUARD CENTRAL · DESKTOP</span>
+  <h1>Полная инструкция пользователя</h1>
+  <p>Каждое окно, каждая вкладка и каждая кнопка программы ServerGuard: что она показывает, что делает, когда её нажимать и что будет после. Схемы окон с номерами, стрелками и примерами на условной инфраструктуре.</p>
+</div>
+
+<!-- ================= HOW ================= -->
+<section class="chapter" id="how">
+  <h2><span class="num">0</span>Как читать инструкцию</h2>
+  <p class="lead">Инструкция идёт в том порядке, в котором вы встретите окна: установка → вход → главное окно → разделы слева направо по верхней панели.</p>
+  <table>
+    <tr><th style="width:190px">Обозначение</th><th>Что значит</th></tr>
+    <tr><td><span class="pin" style="position:static;display:inline-grid">1</span></td><td>Номер на схеме окна. Расшифровка — в списке под схемой с тем же номером. Хвостик кружка показывает на элемент, о котором речь.</td></tr>
+    <tr><td><span class="ui-btn pri">Кнопка</span> <span class="ui-btn">Кнопка</span></td><td>Кнопки программы. Оранжевая — главная кнопка окна.</td></tr>
+    <tr><td><span class="where"><b>Где:</b> Доступ → Роли</span></td><td>Путь до места в программе: раздел на верхней панели → вкладка → кнопка.</td></tr>
+    <tr><td><div class="box example" style="margin:0;padding:4px 8px">Пример</div></td><td>Разбор на условных данных: дата-центр <b>Kyiv-DC</b>, сеть <b>Prod-IT</b>, группа <b>Web</b>, серверы <b>web-01</b>, <b>db-01</b>, администраторы <b>Ольга</b> (Super Administrator) и <b>Иван</b> (оператор).</td></tr>
+    <tr><td><div class="box tip" style="margin:0;padding:4px 8px">Совет</div></td><td>Как сделать быстрее или удобнее.</td></tr>
+    <tr><td><div class="box warn" style="margin:0;padding:4px 8px">Внимание</div></td><td>Что легко сделать неправильно.</td></tr>
+    <tr><td><div class="box danger" style="margin:0;padding:4px 8px">Опасно</div></td><td>Действие, которое нельзя отменить или которое отключает защиту.</td></tr>
+  </table>
+  <div class="box info"><b>Главное правило программы</b>Кнопки в Desktop только отражают ответ Central. Если кнопки не видно или она серая — у вашей роли нет на это права. Скрытая кнопка ничего не защищает: каждое действие Central проверяет заново на своей стороне, и если права нет — внизу страницы появится строка с причиной отказа («Недостаточно прав», «Область доступа не разрешена», «Срок действия роли истёк»…).</div>
+  <p>Схемы окон в инструкции нарисованы упрощённо: расположение и названия элементов — как в программе, а данные — условные. Язык программы переключается кнопкой 🌐 в стартовом окне; инструкция написана для русского интерфейса.</p>
+</section>
+
+<!-- ================= SYSTEM ================= -->
+<section class="chapter" id="system">
+  <h2><span class="num">1</span>Из чего состоит ServerGuard</h2>
+  <p class="lead">Три программы, которые работают вместе. Понимать, кто за что отвечает, нужно, чтобы правильно читать статусы «на связи / не на связи» и ошибки.</p>
+  <svg class="dg" viewBox="0 0 1000 400" role="img" aria-label="Схема: Desktop, Central и агенты">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#D66C35"/></marker>
+      <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#292A26"/></marker>
+      <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2B5F8A"/></marker>
+    </defs>
+    <!-- desktop -->
+    <rect x="20" y="120" width="230" height="140" rx="14" fill="#292A26"/>
+    <text x="135" y="150" fill="#fff" font-size="18" font-weight="700" text-anchor="middle">ServerGuard Desktop</text>
+    <text x="135" y="174" fill="#C9C6BA" font-size="13" text-anchor="middle">эта программа</text>
+    <text x="135" y="198" fill="#C9C6BA" font-size="13" text-anchor="middle">компьютер администратора</text>
+    <text x="135" y="222" fill="#C9C6BA" font-size="13" text-anchor="middle">Windows / Linux</text>
+    <text x="135" y="246" fill="#F2B183" font-size="12" text-anchor="middle">хранит SSH-ключ и настройки</text>
+    <!-- central -->
+    <rect x="385" y="100" width="250" height="180" rx="14" fill="#fff" stroke="#D66C35" stroke-width="3"/>
+    <text x="510" y="132" fill="#292A26" font-size="18" font-weight="700" text-anchor="middle">ServerGuard Central</text>
+    <text x="510" y="156" fill="#6F6B63" font-size="13" text-anchor="middle">Ubuntu Server, HTTPS :8000</text>
+    <rect x="410" y="170" width="200" height="30" rx="7" fill="#FCE7D6"/><text x="510" y="190" font-size="13" text-anchor="middle" fill="#753D20">API: права, журнал, правила</text>
+    <rect x="410" y="208" width="200" height="30" rx="7" fill="#FCE7D6"/><text x="510" y="228" font-size="13" text-anchor="middle" fill="#753D20">PostgreSQL: все данные</text>
+    <text x="510" y="262" fill="#6F6B63" font-size="12" text-anchor="middle">уведомления, почта, аудит</text>
+    <!-- agents -->
+    <g>
+      <rect x="770" y="30" width="210" height="80" rx="12" fill="#fff" stroke="#C9C6BA"/>
+      <text x="875" y="62" font-size="15" font-weight="700" text-anchor="middle">web-01 + агент</text>
+      <text x="875" y="86" font-size="12" fill="#6F6B63" text-anchor="middle">heartbeat, телеметрия, события</text>
+      <rect x="770" y="150" width="210" height="80" rx="12" fill="#fff" stroke="#C9C6BA"/>
+      <text x="875" y="182" font-size="15" font-weight="700" text-anchor="middle">db-01 + агент</text>
+      <text x="875" y="206" font-size="12" fill="#6F6B63" text-anchor="middle">порты, SSH-входы, ключи</text>
+      <rect x="770" y="270" width="210" height="80" rx="12" fill="#fff" stroke="#C9C6BA"/>
+      <text x="875" y="302" font-size="15" font-weight="700" text-anchor="middle">ot-gw-01 + агент</text>
+      <text x="875" y="326" font-size="12" fill="#6F6B63" text-anchor="middle">через соседей (Relay)</text>
+    </g>
+    <!-- arrows -->
+    <line x1="252" y1="170" x2="380" y2="170" stroke="#D66C35" stroke-width="3" marker-end="url(#ar)"/>
+    <text x="316" y="160" font-size="12" text-anchor="middle" fill="#753D20">HTTPS-запросы</text>
+    <line x1="380" y1="210" x2="254" y2="210" stroke="#D66C35" stroke-width="3" marker-end="url(#ar)"/>
+    <text x="316" y="230" font-size="12" text-anchor="middle" fill="#753D20">данные, уведомления</text>
+    <line x1="766" y1="72" x2="640" y2="150" stroke="#292A26" stroke-width="2.5" marker-end="url(#ag)"/>
+    <line x1="766" y1="190" x2="640" y2="190" stroke="#292A26" stroke-width="2.5" marker-end="url(#ag)"/>
+    <path d="M770 310 C 720 310, 720 250, 770 225" fill="none" stroke="#2B5F8A" stroke-width="2.5" stroke-dasharray="6 5" marker-end="url(#ab)"/>
+    <text x="700" y="292" font-size="11" fill="#2B5F8A">через соседа</text>
+    <!-- ssh -->
+    <path d="M135 262 C 135 360, 600 370, 766 330" fill="none" stroke="#292A26" stroke-width="2" stroke-dasharray="3 6" marker-end="url(#ag)"/>
+    <text x="440" y="390" font-size="12" text-anchor="middle" fill="#292A26">SSH напрямую: установка агента, терминал, операции (Central сессию не видит)</text>
+  </svg>
+  <table>
+    <tr><th>Программа</th><th>Где работает</th><th>За что отвечает</th></tr>
+    <tr><td><b>Desktop</b> (эта программа)</td><td>Ваш компьютер</td><td>Показывает данные Central, отправляет ваши команды, сама подключается к серверам по SSH (установка агента, терминал, обновление Central). Хранит зашифрованные настройки и SSH-ключ этого компьютера.</td></tr>
+    <tr><td><b>Central</b></td><td>Отдельный сервер Ubuntu, порт <code>8000</code></td><td>Сердце системы: учётные записи, роли и права, инфраструктура, события, уведомления, аудит, защищённые операции. Проверяет <i>каждый</i> запрос.</td></tr>
+    <tr><td><b>Agent</b> (агент)</td><td>Каждый управляемый Linux-сервер, служба <code>serverguard-agent</code></td><td>Шлёт в Central сигналы «я жив» (heartbeat), телеметрию (память, диск, ОС) и события безопасности: входы по SSH, новые порты, изменения ключей и пользователей.</td></tr>
+  </table>
+  <div class="box tip"><b>Как понимать «на связи»</b>Сервер «на связи» — значит Central регулярно получает сигналы его агента. Если агент молчит дольше заданного времени (см. <a href="#map">Настройки карты</a>), сервер становится «не на связи», а в <a href="#events">Событиях</a> появляется «Сервер недоступен».</div>
+</section>
+
+<!-- ================= START ================= -->
+<section class="chapter" id="start">
+  <h2><span class="num">2</span>Стартовое окно</h2>
+  <p class="lead">Первое, что вы видите после запуска программы, пока она ещё не знает, к какому Central подключаться (или когда вы вышли из учётной записи).</p>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>ServerGuard Central</div>
+      <div class="body" style="display:grid;grid-template-columns:1fr 1fr;gap:14px;background:#F0EFEA">
+        <div style="background:var(--ink);color:#fff;border-radius:10px;padding:18px">
+          <div style="font-weight:800;letter-spacing:.06em">SERVERGUARD.</div>
+          <div style="font-size:10px;color:#99948B;letter-spacing:.14em">БЕЗОПАСНОСТЬ ИНФРАСТРУКТУРЫ</div>
+          <div style="font-size:22px;font-weight:700;margin:22px 0 8px;line-height:1.2">Инфраструктура<br>под контролем.</div>
+          <div style="color:#C9C6BA;font-size:12px">Единая платформа для централизованного управления серверами, мониторинга инфраструктуры и безопасности доступа.</div>
+        </div>
+        <div class="ui-card rel" style="padding:18px">
+          <span class="pin l" style="right:-12px;top:6px">5</span>
+          <div style="text-align:right;font-size:16px">🌐</div>
+          <div style="font-size:10px;color:#6F6B63;letter-spacing:.12em">ПЛАТФОРМА ЦЕНТРАЛЬНОГО УПРАВЛЕНИЯ</div>
+          <div style="font-size:18px;font-weight:700;margin:6px 0 2px">Добро пожаловать в ServerGuard</div>
+          <div style="color:#6F6B63;font-size:12px;margin-bottom:12px">Выберите, как вы хотите войти в платформу.</div>
+          <div class="rel" style="margin-bottom:8px"><span class="ui-btn pri" style="display:block;text-align:center;padding:9px">Войти в учётную запись</span><span class="pin l" style="right:-40px;top:3px">1</span></div>
+          <div class="rel" style="margin-bottom:8px"><span class="ui-btn" style="display:block;text-align:center;padding:9px">Создать учётную запись</span><span class="pin l" style="right:-40px;top:3px">2</span></div>
+          <div class="rel"><span class="ui-btn" style="display:block;text-align:center;padding:9px">Регистрация по приглашению</span><span class="pin l" style="right:-40px;top:3px">3</span></div>
+          <div style="font-size:11px;color:#99948B;margin-top:14px" class="rel">Система безопасности ServerGuard Central<span class="pin u" style="left:30px;top:24px">4</span></div>
+        </div>
+      </div>
+    </div>
+    <figcaption>Стартовое окно</figcaption>
+  </figure>
+  <ul class="legend" style="margin-top:28px">
+    <li><span class="n">1</span><b>Войти в учётную запись</b> — обычный вход, если программа уже знает ваш Central (файл настроек <code>central_config.dat</code> есть на компьютере). Открывает <a href="#login">окно входа</a>.</li>
+    <li><span class="n">2</span><b>Создать учётную запись</b> — <i>первая установка</i> Central на чистый сервер и создание первого главного администратора. Нужен доступ root к серверу по SSH. Открывает окно <a href="#install">«Регистрация VPS»</a>.</li>
+    <li><span class="n">3</span><b>Регистрация по приглашению</b> — если вам прислали ссылку вида <code>serverguard://invite?...</code> и временный пароль. Открывает <a href="#invite">окно приглашения</a>.</li>
+    <li><span class="n">4</span>Строка состояния: здесь появляются сообщения об ошибках (например, «Файл central_config.dat не найден»).</li>
+    <li><span class="n">5</span><b>🌐 Язык</b> — переключение русский / английский. Программа спросит: «Чтобы сменить язык, программа перезапустится, и нужно будет войти снова. Перезапустить сейчас?»</li>
+  </ul>
+  <div class="box example"><b>Какую кнопку выбрать</b>
+    <table style="margin:4px 0 0">
+      <tr><th>Ситуация</th><th>Кнопка</th></tr>
+      <tr><td>Вы впервые ставите ServerGuard в компании и у вас есть чистый сервер Ubuntu</td><td>«Создать учётную запись»</td></tr>
+      <tr><td>Ольга (Super Administrator) прислала вам ссылку и временный пароль</td><td>«Регистрация по приглашению»</td></tr>
+      <tr><td>Вы уже работали с программой на этом компьютере</td><td>«Войти в учётную запись»</td></tr>
+    </table>
+  </div>
+</section>
+
+<!-- ================= INSTALL ================= -->
+<section class="chapter" id="install">
+  <h2><span class="num">3</span>Установка Central («Регистрация VPS»)</h2>
+  <p class="lead">Окно ставит ServerGuard Central на ваш сервер полностью автоматически: программа сама подключается по SSH, загружает установщик и проверяет каждый этап.</p>
+  <div class="where"><b>Где:</b> Стартовое окно → Создать учётную запись</div>
+  <div class="box warn"><b>Требования к серверу (показаны и в самом окне)</b>
+    • Ubuntu Server 24.04 или 26.04.<br>• Доступ по SSH под <b>root</b> с паролем или ключом.<br>• TCP-порт <b>8000</b> открыт в файрволе хостинг-провайдера (в «группе безопасности»).<br>• Рядом с программой лежит папка <code>installer</code> (она входит в архив программы). Иначе — переменная окружения <code>SERVERGUARD_INSTALLER_DIR</code>.</div>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>ServerGuard Central - Регистрация VPS</div>
+      <div class="body">
+        <div class="ui-card" style="max-width:520px;margin:auto;padding:18px">
+          <div style="font-size:10px;color:#6F6B63;letter-spacing:.12em">РЕГИСТРАЦИЯ VPS-СЕРВЕРА</div>
+          <div style="font-size:18px;font-weight:700">Подключитесь к своему VPS</div>
+          <div style="color:#6F6B63;font-size:12px">Введите данные SSH сервера, который хотите зарегистрировать.</div>
+          <div class="rel"><span class="ui-lbl">IP-адрес / имя хоста</span><span class="ui-in f">203.0.113.10</span><span class="pin l" style="right:-38px;top:24px">1</span></div>
+          <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px" class="rel">
+            <div><span class="ui-lbl">Пользователь SSH</span><span class="ui-in f">root</span></div>
+            <div><span class="ui-lbl">Порт SSH</span><span class="ui-in f">22</span></div>
+            <span class="pin l" style="right:-38px;top:24px">2</span>
+          </div>
+          <div class="rel"><span class="ui-lbl">Входить с помощью</span><span class="ui-sel">Пароль</span><span class="pin l" style="right:-38px;top:22px">3</span></div>
+          <div class="rel"><span class="ui-lbl">Пароль SSH</span><span class="ui-in">••••••••••</span><span class="pin l" style="right:-38px;top:24px">4</span></div>
+          <div class="rel" style="margin-top:12px"><span class="ui-btn pri" style="display:block;text-align:center;padding:9px">Подключить и зарегистрировать</span><span class="pin l" style="right:-38px;top:4px">5</span></div>
+        </div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend">
+    <li><span class="n">1</span><b>IP-адрес / имя хоста</b> — внешний адрес будущего Central, например <code>203.0.113.10</code> или <code>central.example.com</code>.</li>
+    <li><span class="n">2</span><b>Пользователь SSH</b> — должен быть <code>root</code> («Для этого этапа установки подключитесь под пользователем root»). <b>Порт SSH</b> — обычно 22.</li>
+    <li><span class="n">3</span><b>Входить с помощью</b>: «Пароль» или «Файл SSH-ключа». Для ключа появляется поле пути и кнопка <span class="ui-btn">Обзор...</span>. Ключ PuTTY (.ppk) не подходит — экспортируйте его в формат OpenSSH.</li>
+    <li><span class="n">4</span><b>Пароль SSH</b> — пароль пользователя root <i>на самом сервере</i>. Программа его не сохраняет.</li>
+    <li><span class="n">5</span><b>Подключить и зарегистрировать</b> — запускает установку. Открывается окно консоли с ходом установки. Пока она идёт, закрыть окно нельзя («Идёт установка. Дождитесь окончания установки»).</li>
+  </ul>
+
+  <h3>Что происходит после нажатия — этапы установки</h3>
+  <p>Перед первым подключением программа покажет отпечаток SSH-ключа сервера (окно «Новый SSH-сервер»). Сверьте его с панелью хостинга или командой на сервере <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code> и нажмите <span class="ui-btn">Отпечаток верный</span>. Пароль отправляется <i>только после</i> этого подтверждения.</p>
+  <svg class="dg" viewBox="0 0 1000 170" role="img" aria-label="Этапы установки Central">
+    <g font-size="12" text-anchor="middle">
+      <g><rect x="5" y="40" width="105" height="70" rx="10" fill="#292A26"/><text x="57" y="68" fill="#fff" font-weight="700">1. Проверка</text><text x="57" y="86" fill="#C9C6BA">системы</text></g>
+      <g><rect x="130" y="40" width="105" height="70" rx="10" fill="#292A26"/><text x="182" y="68" fill="#fff" font-weight="700">2. Обновления</text><text x="182" y="86" fill="#C9C6BA">Ubuntu + бэкап</text></g>
+      <g><rect x="255" y="40" width="105" height="70" rx="10" fill="#292A26"/><text x="307" y="68" fill="#fff" font-weight="700">3. Время</text><text x="307" y="86" fill="#C9C6BA">UTC и NTP</text></g>
+      <g><rect x="380" y="40" width="105" height="70" rx="10" fill="#292A26"/><text x="432" y="68" fill="#fff" font-weight="700">4. Пользователь</text><text x="432" y="86" fill="#C9C6BA">и папки</text></g>
+      <g><rect x="505" y="40" width="105" height="70" rx="10" fill="#292A26"/><text x="557" y="68" fill="#fff" font-weight="700">5. PostgreSQL</text><text x="557" y="86" fill="#C9C6BA">4 шага</text></g>
+      <g><rect x="630" y="40" width="105" height="70" rx="10" fill="#292A26"/><text x="682" y="68" fill="#fff" font-weight="700">6. Итоговая</text><text x="682" y="86" fill="#C9C6BA">проверка</text></g>
+      <g><rect x="755" y="40" width="105" height="70" rx="10" fill="#292A26"/><text x="807" y="68" fill="#fff" font-weight="700">7. Файлы</text><text x="807" y="86" fill="#C9C6BA">FastAPI</text></g>
+      <g><rect x="880" y="40" width="115" height="70" rx="10" fill="#D66C35"/><text x="937" y="68" fill="#fff" font-weight="700">8. HTTPS/SSL</text><text x="937" y="86" fill="#fff">nginx :8000</text></g>
+    </g>
+    <g stroke="#D66C35" stroke-width="2.5" marker-end="url(#ar)">
+      <line x1="111" y1="75" x2="127" y2="75"/><line x1="236" y1="75" x2="252" y2="75"/><line x1="361" y1="75" x2="377" y2="75"/><line x1="486" y1="75" x2="502" y2="75"/><line x1="611" y1="75" x2="627" y2="75"/><line x1="736" y1="75" x2="752" y2="75"/><line x1="861" y1="75" x2="877" y2="75"/>
+    </g>
+    <text x="500" y="145" font-size="13" text-anchor="middle" fill="#6F6B63">Каждый этап сначала проверяется, затем выполняется, затем проверяется снова. При ошибке установка останавливается и показывает, на каком этапе.</text>
+  </svg>
+  <figure class="fig">
+    <div class="console"><span class="hd">SERVERGUARD CENTRAL - ПРОВЕРКА СИСТЕМЫ</span>
+Загрузка system_check.py на VPS...
+system_check.py: загружено.
+Запуск: python3 system_check.py
+<span class="ok">ПРОВЕРКА ПРОЙДЕНА. Код завершения: 0</span>
+<span class="hd">SERVERGUARD CENTRAL - УСТАНОВКА POSTGRESQL</span>
+[1/4] Установка PostgreSQL.
+[2/4] Настройка службы PostgreSQL.
+[3/4] Настройка безопасности PostgreSQL.  Режим: --apply
+[4/4] Настройка базы данных PostgreSQL.
+<span class="ok">УСТАНОВКА POSTGRESQL ЗАВЕРШЕНА.</span>
+...
+Установка FastAPI на VPS проверена. Nginx слушает порт 8000, Auth API слушает 127.0.0.1:8001.
+<span class="ok">SERVERGUARD CENTRAL - ЭТАП УСТАНОВКИ 1 ЗАВЕРШЁН</span></div>
+    <figcaption>Окно консоли установщика (пример вывода). В конце — «Процесс завершён с кодом: 0».</figcaption>
+  </figure>
+  <p>Когда все этапы пройдены, появляется сообщение «Этап установки 1 завершён» и сразу открывается окно <a href="#superadmin">создания Super Administrator</a>.</p>
+  <div class="box warn"><b>Окно «Порт закрыт»</b>Если в конце программа пишет «ServerGuard Central установлен, но TCP-порт 8000 на … недоступен с этого компьютера» — Central работает, но провайдер блокирует порт. Откройте 8000/TCP в панели хостинга. До этого никто не сможет войти, а агенты — подключиться.</div>
+  <h4>Возможные ошибки установки</h4>
+  <table>
+    <tr><th>Сообщение</th><th>Причина и что делать</th></tr>
+    <tr><td>Не найдены нужные файлы установки</td><td>Нет папки <code>installer</code> рядом с программой. Распакуйте архив программы полностью.</td></tr>
+    <tr><td>Нужен доступ root</td><td>В поле пользователя указан не root. Первая установка выполняется только под root.</td></tr>
+    <tr><td>Сервер не принял ключ SSH</td><td>Открытой части ключа нет в <code>~/.ssh/authorized_keys</code> пользователя root.</td></tr>
+    <tr><td>Ключ SSH сервера изменился</td><td>Сервер переустановлен или адрес отдан другому серверу. Сверьте отпечаток в консоли сервера; см. <a href="#hostkey">ключ сервера изменился</a>.</td></tr>
+    <tr><td>Проверка … не пройдена</td><td>Подробности — в окне консоли над сообщением. Исправьте причину на сервере и нажмите кнопку снова: этапы, которые уже выполнены, проходят быстро.</td></tr>
+    <tr><td>Время выполнения скрипта Python истекло (40 минут)</td><td>Очень медленная сеть или зеркало пакетов. Повторите позже.</td></tr>
+  </table>
+</section>
+
+<!-- ================= SUPER ADMIN ================= -->
+<section class="chapter" id="superadmin">
+  <h2><span class="num">4</span>Создание первого Super Administrator</h2>
+  <p class="lead">Super Administrator — главная учётная запись с полным доступом. Создаётся один раз сразу после установки Central.</p>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>ServerGuard - Регистрация администратора</div>
+      <div class="body">
+        <div class="ui-card" style="max-width:540px;margin:auto;padding:18px">
+          <div style="font-size:10px;color:#6F6B63;letter-spacing:.12em">ПЕРВАЯ НАСТРОЙКА / АДМИНИСТРАТОР</div>
+          <div style="font-size:18px;font-weight:700">Создание администратора</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px" class="rel">
+            <div><span class="ui-lbl">Имя</span><span class="ui-in f">Ольга</span></div>
+            <div><span class="ui-lbl">Фамилия</span><span class="ui-in f">Коваленко</span></div>
+            <span class="pin l" style="right:-38px;top:24px">1</span>
+          </div>
+          <div class="rel"><span class="ui-lbl">Электронная почта</span><span class="ui-in f">olga@example.com</span><span class="pin l" style="right:-38px;top:24px">2</span></div>
+          <div class="rel"><span class="ui-lbl">Логин</span><span class="ui-in f">olga.k</span><span class="pin l" style="right:-38px;top:24px">3</span></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px" class="rel">
+            <div><span class="ui-lbl">Пароль</span><span class="ui-in">Не менее 12 символов</span></div>
+            <div><span class="ui-lbl">Повтор пароля</span><span class="ui-in">••••••••••••</span></div>
+            <span class="pin l" style="right:-38px;top:24px">4</span>
+          </div>
+          <div class="rel" style="margin-top:8px;font-size:12px">☐ Сохранить сеанс SSH на этом устройстве<span class="pin l" style="right:-38px;top:-3px">5</span></div>
+          <div class="rel" style="margin-top:12px"><span class="ui-btn pri" style="display:block;text-align:center;padding:9px">Зарегистрировать Super Administrator</span><span class="pin l" style="right:-38px;top:4px">6</span></div>
+        </div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend">
+    <li><span class="n">1</span><b>Имя, Фамилия</b> — обязательны, видны другим администраторам и в журналах.</li>
+    <li><span class="n">2</span><b>Электронная почта</b> — должна быть правильным адресом; на неё могут приходить уведомления.</li>
+    <li><span class="n">3</span><b>Логин</b> — 3–64 символа: буквы, цифры, подчёркивание, точка, дефис. Им вы будете входить.</li>
+    <li><span class="n">4</span><b>Пароль</b> — не менее 12 символов, оба поля должны совпадать.</li>
+    <li><span class="n">5</span><b>Сохранить сеанс SSH на этом устройстве</b> — запомнить данные подключения к серверу (пароль защищается шифрованием системы).</li>
+    <li><span class="n">6</span><b>Зарегистрировать Super Administrator</b> — создаёт учётную запись на Central (данные идут по SSH, не через командную строку) и загружает с сервера настройки Central (адрес и отпечаток сертификата). Они сохраняются на компьютере в зашифрованном виде.</li>
+  </ul>
+  <div class="box danger"><b>Не повторяйте первую регистрацию</b>Если программа ответила «Администратор создан, но настройки не загружены» — нажмите ту же кнопку ещё раз: она только повторит загрузку настроек. Создавать второго «первого» администратора не нужно — остальные администраторы приглашаются из раздела <a href="#acc-admins">Доступ</a>.</div>
+  <p>После сообщения «Регистрация выполнена. Настройки Central загружены и зашифрованы» откроется окно входа.</p>
+</section>
+
+<!-- ================= LOGIN ================= -->
+<section class="chapter" id="login">
+  <h2><span class="num">5</span>Вход, приглашение и смена пароля</h2>
+  <h3 id="loginwin">Окно входа</h3>
+  <div class="where"><b>Где:</b> Стартовое окно → Войти в учётную запись (или при запуске, если Central уже настроен)</div>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>ServerGuard - Безопасный вход</div>
+      <div class="body" style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+        <div style="background:var(--ink);color:#fff;border-radius:10px;padding:18px">
+          <div style="font-weight:800">SERVERGUARD.</div>
+          <div style="font-size:22px;font-weight:700;margin:22px 0 8px;line-height:1.2">Управляйте своей<br>инфраструктурой.</div>
+        </div>
+        <div class="ui-card" style="padding:18px">
+          <div style="font-size:10px;color:#6F6B63;letter-spacing:.12em">БЕЗОПАСНЫЙ ВХОД</div>
+          <div style="font-size:18px;font-weight:700">С возвращением</div>
+          <div class="rel"><span class="ui-lbl">Логин администратора</span><span class="ui-in f">olga.k</span><span class="pin l" style="right:-30px;top:24px">1</span></div>
+          <div class="rel"><span class="ui-lbl">Пароль администратора</span><span class="ui-in">••••••••••••</span><span class="pin l" style="right:-30px;top:24px">2</span></div>
+          <div class="rel" style="margin-top:12px"><span class="ui-btn pri" style="display:block;text-align:center;padding:9px">Войти</span><span class="pin l" style="right:-30px;top:4px">3</span></div>
+          <div class="rel" style="font-size:11px;color:#3E9B5F;margin-top:8px">● Сервер Central настроен.<span class="pin u" style="left:150px;top:22px">4</span></div>
+        </div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend" style="margin-top:28px">
+    <li><span class="n">1</span><b>Логин</b> — логин ServerGuard (не логин Linux).</li>
+    <li><span class="n">2</span><b>Пароль</b> — пароль ServerGuard.</li>
+    <li><span class="n">3</span><b>Войти</b> — во время входа на кнопке «Подключение...». После входа откроется главное окно вашего <a href="#main">рабочего места</a> или <a href="#viewer">окно наблюдателя</a>.</li>
+    <li><span class="n">4</span>Состояние подключения к Central: «Ожидание подключения», «Сервер Central настроен.», «Вход выполнен.» или текст ошибки.</li>
+  </ul>
+  <div class="box info"><b>Как работает сеанс</b>После входа программа держит сеанс до 12 часов и сама продлевает его в фоне. Если администратор завершит ваш сеанс или срок выйдет — появится окно входа с причиной «Сессия завершена. Войдите снова». Все ваши компьютеры с активным входом видны в <a href="#settings">Настройки → Общие → Сеансы</a>.</div>
+  <div class="box warn"><b>«Незащищённая конфигурация»</b>Если файл <code>central_config.dat</code> положили вручную (он не зашифрован), программа покажет адрес Central и отпечаток сертификата и спросит, доверять ли им. Сверьте их с администратором Central перед тем, как нажать «Да».</div>
+
+  <h3 id="invite">Регистрация по приглашению</h3>
+  <div class="where"><b>Где:</b> Стартовое окно → Регистрация по приглашению</div>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>ServerGuard - Регистрация</div>
+      <div class="body">
+        <div class="ui-card" style="max-width:540px;margin:auto;padding:18px">
+          <div style="font-size:10px;color:#6F6B63;letter-spacing:.12em">АКТИВАЦИЯ УЧЁТНОЙ ЗАПИСИ</div>
+          <div style="font-size:18px;font-weight:700">Регистрация по приглашению</div>
+          <div class="rel"><span class="ui-lbl">Ссылка приглашения</span><span class="ui-in f mono">serverguard://invite?api=https://203.0.113.10:8000&amp;token=…&amp;pin=…</span><span class="pin l" style="right:-38px;top:24px">1</span></div>
+          <div class="rel"><span class="ui-lbl">Временный пароль</span><span class="ui-in">••••••••••</span><span class="pin l" style="right:-38px;top:24px">2</span></div>
+          <div class="rel" style="margin-top:12px"><span class="ui-btn pri" style="display:block;text-align:center;padding:9px">Продолжить</span><span class="pin l" style="right:-38px;top:4px">3</span></div>
+        </div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend">
+    <li><span class="n">1</span><b>Ссылка приглашения</b> — вставьте целиком. В ней адрес Central, одноразовый токен и отпечаток сертификата сервера: соединение проверяется ещё до входа.</li>
+    <li><span class="n">2</span><b>Временный пароль</b> — выдан вместе со ссылкой (лучше — другим способом: ссылка в почте, пароль по телефону).</li>
+    <li><span class="n">3</span><b>Продолжить</b> — проверяет приглашение, входит и сразу просит придумать свой пароль.</li>
+  </ul>
+  <div class="box warn"><b>Окно «Замена Central»</b>Если программа уже настроена на другой Central, она покажет, что сейчас, и что в приглашении, и спросит «Заменить?». Соглашайтесь, только если приглашение прислал ваш администратор. Если отказаться — «Приглашение отклонено: настройки Central не изменены».</div>
+
+  <h3 id="changepwd">Смена временного пароля</h3>
+  <p>Появляется само: после входа по приглашению или когда администратор потребовал смену пароля («Сервер требует сменить пароль»). Пока пароль не сменён, никакие другие действия недоступны.</p>
+  <table>
+    <tr><th>Поле / кнопка</th><th>Что делает</th></tr>
+    <tr><td>Новый пароль</td><td>Не менее 12 символов и не такой, как временный.</td></tr>
+    <tr><td>Повторите новый пароль</td><td>Должен совпасть с первым полем («Пароли не совпадают»).</td></tr>
+    <tr><td><span class="ui-btn pri">Сменить пароль</span></td><td>Сохраняет пароль на Central («Пароль обновляется...») и открывает главное окно.</td></tr>
+  </table>
+</section>
+
+<!-- ================= MAIN ================= -->
+<section class="chapter" id="main">
+  <h2><span class="num">6</span>Главное окно: верхняя панель и рабочие места</h2>
+  <p class="lead">После входа открывается главное окно. Сверху — панель разделов, под ней — содержимое выбранного раздела. Набор кнопок зависит от ваших ролей.</p>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>ServerGuard Central - Панель управления</div>
+      <div class="body" style="padding-top:34px">
+        <div class="ui-top" style="flex-wrap:nowrap;overflow:visible">
+          <span class="logo rel">SERVERGUARD.<small>АДМИНИСТРИРОВАНИЕ</small><span class="pin d" style="left:50%;margin-left:-13px;top:-36px">1</span></span>
+          <span class="nb on rel">Обзор<span class="pin d" style="left:50%;margin-left:-13px;top:-36px">2</span></span><span class="nb">События</span><span class="nb">Активы</span><span class="nb">Карта</span><span class="nb">Доступ</span><span class="nb rel">Ещё ▾<span class="pin d" style="left:50%;margin-left:-13px;top:-36px">3</span></span>
+          <span class="sp"></span>
+          <span class="nb rel">Настройки<span class="pin d" style="left:50%;margin-left:-13px;top:-36px">4</span></span><span class="nb rel">Обновления ●<span class="pin d" style="left:50%;margin-left:-13px;top:-36px">5</span></span><span class="nb rel">🔔 Уведомления (3)<span class="pin d" style="left:50%;margin-left:-13px;top:-36px">6</span></span><span class="nb rel">Выйти<span class="pin d" style="left:50%;margin-left:-13px;top:-36px">7</span></span>
+        </div>
+        <div class="ui-card rel" style="margin-top:10px;height:90px;display:grid;place-items:center;color:#99948B">Содержимое выбранного раздела<span class="pin l" style="right:-12px;top:30px">8</span></div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend">
+    <li><span class="n">1</span><b>Логотип и название рабочего места</b> («АДМИНИСТРИРОВАНИЕ», «ЦЕНТР БЕЗОПАСНОСТИ», «ОПЕРАТИВНЫЙ ЦЕНТР»…). Наведите мышь — всплывёт список ваших ролей. Если роль временная, под названием показано «Доступ: осталось 3 ч 20 мин».</li>
+    <li><span class="n">2</span><b>Кнопки разделов</b>. Активный раздел подсвечен оранжевым. Программа запоминает последний открытый раздел и открывает его при следующем входе.</li>
+    <li><span class="n">3</span><b>Ещё ▾</b> — если окно узкое и кнопки не помещаются, лишние уходят в это меню. Когда открыт раздел из меню, кнопка показывает «Ещё: Отчёты».</li>
+    <li><span class="n">4</span><a href="#settings"><b>Настройки</b></a> — сеансы, SSH-ключ компьютера, почта.</li>
+    <li><span class="n">5</span><a href="#updates"><b>Обновления</b></a> — точка «●» значит, что вышла новая версия программы (наведите — увидите номер).</li>
+    <li><span class="n">6</span><a href="#notifications"><b>🔔 Уведомления (3)</b></a> — в скобках число непрочитанных.</li>
+    <li><span class="n">7</span><a href="#logout"><b>Выйти</b></a> — завершает сеанс на Central.</li>
+    <li><span class="n">8</span>Рабочая область раздела.</li>
+  </ul>
+  <h3>Горячие клавиши</h3>
+  <table class="kbdlist">
+    <tr><th>Клавиши</th><th>Действие</th></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>Ctrl</kbd>+<kbd>9</kbd></td><td>Открыть 1-й … 9-й доступный раздел по порядку на панели (<kbd>Ctrl</kbd>+<kbd>1</kbd> — Обзор, <kbd>Ctrl</kbd>+<kbd>2</kbd> — События…).</td></tr>
+    <tr><td><kbd>Alt</kbd>+<kbd>←</kbd></td><td>Вернуться к предыдущему открытому разделу.</td></tr>
+  </table>
+  <h3 id="workspaces">Рабочие места ролей — какие разделы кто видит</h3>
+  <p>Central при входе сообщает ваши роли, их сроки и список разделов. По этому ответу строится панель. Если у человека несколько ролей, разделы объединяются.</p>
+  <table>
+    <tr><th>Рабочее место</th><th>Роль</th><th>Разделы</th><th>Открывается первым</th></tr>
+    <tr><td><b>Администрирование</b></td><td>Super Administrator</td><td>Все разделы, включая Безопасность, Обслуживание, Отчёты, Резервная доставка, Аудит, Операции, Обновления</td><td>Обзор</td></tr>
+    <tr><td><b>Инфраструктура</b></td><td>Администратор инфраструктуры</td><td>Обзор, События, Активы, Сети, Карта, Обслуживание, Отчёты</td><td>Обзор</td></tr>
+    <tr><td><b>Центр безопасности</b></td><td>Администратор безопасности</td><td>Обзор, События, Безопасность (инциденты и политики), Активы, Карта, Обслуживание, Отчёты, Аудит, Доступ (только чтение)</td><td>Безопасность</td></tr>
+    <tr><td><b>Инфраструктура АСУТП</b></td><td>Администратор OT</td><td>Как «Инфраструктура», но только OT-сети и без раздела «Сети»</td><td>Обзор</td></tr>
+    <tr><td><b>Оперативный центр</b></td><td>Оператор</td><td>Обзор, События, Активы, Карта, Обслуживание (заявки), Отчёты</td><td>Обзор</td></tr>
+    <tr><td><b>Аудит</b></td><td>Аудитор</td><td>Обзор, События, Безопасность (чтение), Активы, Карта, Обслуживание (чтение), Отчёты, Аудит, Доступ (чтение)</td><td>Аудит</td></tr>
+    <tr><td><b>Обслуживание</b></td><td>Обслуживание / поддержка</td><td>Обзор, События, Обслуживание</td><td>Обслуживание</td></tr>
+    <tr><td><b>Просмотр</b></td><td>Наблюдатель</td><td>Отдельное упрощённое окно, см. <a href="#viewer">Окно наблюдателя</a></td><td>Серверы</td></tr>
+  </table>
+  <div class="box example"><b>Пример</b>Иван — оператор. У него на панели: Обзор, События, Активы, Карта, Обслуживание, Отчёты. Кнопок «Доступ», «Операции», «Аудит» у него нет. Если Ольга выдаст ему временную роль «Обслуживание» до 18:00, под логотипом появится «Доступ: осталось 2 ч 15 мин», а в 18:00 — «Доступ закончился».</div>
+</section>
+
+<!-- ================= OVERVIEW ================= -->
+<section class="chapter" id="overview">
+  <h2><span class="num">7</span>Обзор</h2>
+  <p class="lead">Главный экран состояния: сервер Central и все управляемые серверы карточками. Обновляется сам каждые 15 секунд, трафик Central — дважды в секунду.</p>
+  <div class="where"><b>Где:</b> верхняя панель → Обзор (<kbd>Ctrl</kbd>+<kbd>1</kbd>)</div>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>Обзор</div>
+      <div class="body">
+        <div class="ui-row rel" style="justify-content:space-between">
+          <b style="font-size:15px">Сервер Central</b>
+          <span><span style="color:#6F6B63;font-size:11px;margin-right:8px">Последнее обновление: 14:32:05</span><span class="ui-btn">Обновить</span></span>
+          <span class="pin l" style="right:-30px;top:0">2</span>
+        </div>
+        <div class="ui-card rel" style="display:grid;grid-template-columns:1.2fr 1fr 1fr 1.2fr;gap:14px;align-items:center">
+          <span class="pin r" style="left:-30px;top:14px">1</span>
+          <div><b>central-01</b> <span class="chip b">CENTRAL</span><br><span style="color:#6F6B63">Ubuntu 24.04 · Ядер процессора: 4</span></div>
+          <div>Память<div class="bar"><i style="width:46%"></i></div><span style="font-size:11px;color:#6F6B63">3,7 ГБ / 8 ГБ</span></div>
+          <div>Диск<div class="bar"><i style="width:31%"></i></div><span style="font-size:11px;color:#6F6B63">25 ГБ / 80 ГБ</span></div>
+          <div class="mono" style="font-size:11px">↓ 120 КБ/с · ↑ 40 КБ/с</div>
+        </div>
+        <div class="ui-row" style="margin-top:12px;justify-content:space-between"><b style="font-size:15px">Управляемые серверы</b><span style="color:#6F6B63;font-size:11px">Серверов: 3 · Нажмите карточку, чтобы открыть подробности</span></div>
+        <div class="split3 rel">
+          <span class="pin r" style="left:-30px;top:40px">3</span>
+          <div class="ui-card"><div style="display:flex;justify-content:space-between"><b>web-01</b><span style="color:#3E9B5F;font-weight:700;font-size:11px">● НА СВЯЗИ</span></div><span style="color:#6F6B63;font-size:11px">web-01.prod.local</span><br><span class="mono" style="color:#6F6B63">10.20.0.11</span><br><span style="color:#B95728;font-size:11px">Kyiv-DC / Prod-IT / Web</span><div style="text-align:right;font-size:10px;color:#77766E">Агент 1.8.0</div></div>
+          <div class="ui-card rel"><div style="display:flex;justify-content:space-between"><b>db-01</b><span style="color:#B23A30;font-weight:700;font-size:11px">○ НЕ НА СВЯЗИ</span></div><span style="color:#6F6B63;font-size:11px">db-01.prod.local</span><br><span class="mono" style="color:#6F6B63">10.20.0.21</span><br><span style="color:#B95728;font-size:11px">Kyiv-DC / Prod-IT / DB</span><div style="text-align:right;font-size:10px;color:#77766E">Агент 1.8.0</div><span class="pin u" style="left:110px;top:118px">4</span></div>
+          <div class="ui-card"><div style="display:flex;justify-content:space-between"><b>app-02</b><span style="color:#9A6A22;font-weight:700;font-size:11px">○ ОЖИДАНИЕ</span></div><span style="color:#6F6B63;font-size:11px">app-02</span><br><span class="mono" style="color:#6F6B63">10.20.0.31</span><br><span style="color:#B95728;font-size:11px">Kyiv-DC / Prod-IT / Web</span><div style="text-align:right;font-size:10px;color:#77766E">Агент —</div></div>
+        </div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend" style="margin-top:30px">
+    <li><span class="n">1</span><b>Карточка «Сервер Central»</b>: имя, ОС, ядра, заполнение памяти и диска, текущий сетевой трафик. Щелчок — окно «Сервер Central - Подробности» (пользователь, почта, роль, ОС, имя хоста, ядро, память и диск «занято / свободно / всего», график трафика).</li>
+    <li><span class="n">2</span><b>Обновить</b> — запросить данные сейчас, не дожидаясь автообновления. Рядом — время последнего обновления.</li>
+    <li><span class="n">3</span><b>Карточки серверов</b>: имя, статус, имя хоста, IP, где находится (дата-центр / сеть / группа), версия агента. Щелчок по карточке — <a href="#server">окно сервера</a>.</li>
+    <li><span class="n">4</span><b>Статус</b> по сигналам агента, которые получает Central (таблица ниже).</li>
+  </ul>
+  <table>
+    <tr><th>Статус на карточке</th><th>Что значит</th><th>Что делать</th></tr>
+    <tr><td><span style="color:#3E9B5F;font-weight:700">● НА СВЯЗИ</span></td><td>Агент регулярно присылает сигналы.</td><td>Ничего.</td></tr>
+    <tr><td><span style="color:#9A6A22;font-weight:700">○ ОЖИДАНИЕ</span></td><td>Сервер создан, но агент ещё ни разу не подключился.</td><td><a href="#agent-install">Установите агента</a>.</td></tr>
+    <tr><td><span style="color:#B23A30;font-weight:700">○ НЕ НА СВЯЗИ</span></td><td>Агент перестал присылать сигналы дольше допустимого.</td><td>Проверьте сервер и службу <code>serverguard-agent</code>; посмотрите <a href="#map">Карту</a> — видит ли сервер контроллер.</td></tr>
+    <tr><td><span style="color:#6F6B63;font-weight:700">✕ СПИСАН</span></td><td>Сервер выведен из эксплуатации.</td><td>—</td></tr>
+  </table>
+  <div class="box tip"><b>Совет</b>Если серверов ещё нет, вместо карточек написано «Управляемых серверов пока нет.» — начните с раздела <a href="#assets">Активы</a> → «Добавить».</div>
+</section>
+
+<!-- ================= EVENTS ================= -->
+<section class="chapter" id="events">
+  <h2><span class="num">8</span>События</h2>
+  <p class="lead">Журнал событий безопасности и системы: входы, неудачные попытки, новые порты, изменения пользователей и ключей, недоступность серверов, действия администраторов. Автообновление — раз в минуту.</p>
+  <div class="where"><b>Где:</b> верхняя панель → События (<kbd>Ctrl</kbd>+<kbd>2</kbd>)</div>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>Журнал событий</div>
+      <div class="body">
+        <div class="ui-row rel" style="justify-content:space-between">
+          <div><b style="font-size:15px">Журнал событий</b><br><span style="color:#6F6B63;font-size:11px">История действий, подключений и системных запросов</span></div>
+          <span><span class="ui-btn">Обновить</span> <span class="ui-btn pri">Экспорт CSV</span></span>
+          <span class="pin l" style="right:-30px;top:6px">1</span>
+        </div>
+        <div class="ui-row rel">
+          <span class="ui-in" style="flex:1">Поиск по действию, пользователю, IP или описанию…</span>
+          <span class="ui-sel">Все категории</span><span class="ui-sel">Все уровни</span><span class="ui-sel">Любой результат</span>
+          <span class="pin r" style="left:-30px;top:2px">2</span><span class="pin l" style="right:-30px;top:2px">3</span>
+        </div>
+        <div class="split rel">
+          <div class="rel">
+            <span class="pin r" style="left:-30px;top:40px">4</span>
+            <table class="ui-t">
+              <tr><th>Время</th><th>Уровень</th><th>Категория</th><th>Действие</th><th>Пользователь</th><th>IP-адрес</th><th>Результат</th></tr>
+              <tr class="sel"><td>14:20</td><td><span class="chip r">Критический</span></td><td>Безопасность</td><td>Опасный порт доступен из сети</td><td>—</td><td>10.20.0.21</td><td>Зафиксировано</td></tr>
+              <tr><td>14:12</td><td><span class="chip y">Предупреждение</span></td><td>Аутентификация</td><td>Неудачный вход по SSH</td><td>root</td><td>198.51.100.7</td><td><span class="chip r">Неудачные</span></td></tr>
+              <tr><td>14:05</td><td><span class="chip b">Информация</span></td><td>Аутентификация</td><td>Успешный вход</td><td>olga.k</td><td>192.0.2.5</td><td><span class="chip g">Успешно</span></td></tr>
+              <tr><td>13:58</td><td><span class="chip y">Предупреждение</span></td><td>Инфраструктура</td><td>Сервер недоступен</td><td>—</td><td>10.20.0.21</td><td>Зафиксировано</td></tr>
+            </table>
+            <div class="ui-row rel" style="justify-content:center;margin-top:8px"><span class="ui-btn">Назад</span><span style="font-size:12px">Страница 1 из 4</span><span class="ui-btn">Далее</span><span class="pin u" style="left:46%;top:34px">6</span></div>
+          </div>
+          <div class="ui-card rel" style="font-size:11.5px">
+            <span class="pin l" style="right:-30px;top:10px">5</span>
+            <b>Подробности события</b>
+            <div style="color:#6F6B63;letter-spacing:.08em;font-size:10px;margin-top:6px">СВЕДЕНИЯ О СОБЫТИИ</div>
+            Результат: Зафиксировано<br>Уровень: Критический<br>Категория: Безопасность<br>Действие: Опасный порт доступен из сети
+            <div style="color:#6F6B63;letter-spacing:.08em;font-size:10px;margin-top:6px">ВРЕМЯ И ИСТОЧНИК</div>
+            Время: 28.12.2026 14:20:11<br>Получено: Напрямую от сервера
+            <div style="color:#6F6B63;letter-spacing:.08em;font-size:10px;margin-top:6px">ДОПОЛНИТЕЛЬНАЯ ИНФОРМАЦИЯ</div>
+            Порт: 5432 · Протокол: tcp<br>Программа: postgres<br>Кому доступен: Всем сетям
+          </div>
+        </div>
+        <div style="font-size:11px;color:#6F6B63;margin-top:4px">Загружено записей: 200. Автообновление включено.</div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend" style="margin-top:20px">
+    <li><span class="n">1</span><b>Обновить</b> — загрузить новые записи сейчас. <b>Экспорт CSV</b> — сохранить показанные записи в файл .csv (откроется окно выбора файла; итог «Экспортировано записей: N»).</li>
+    <li><span class="n">2</span><b>Поиск</b> — по действию, пользователю, IP или описанию. Фильтрует сразу, по мере ввода.</li>
+    <li><span class="n">3</span><b>Фильтры</b>: категория (Доступ, Аутентификация, Система, Ошибки, Безопасность, Администрирование, Инфраструктура, Пользователи), уровень (Информация, Предупреждение, Ошибка, Критический, Отладка), результат (Успешные, Неудачные, Без статуса).</li>
+    <li><span class="n">4</span><b>Таблица событий</b>: Время, Уровень, Категория, Действие, Пользователь, IP-адрес, Результат, Описание, Получено. Щелчок по строке — подробности справа.</li>
+    <li><span class="n">5</span><b>Подробности события</b>: все поля события по группам — сведения, время и источник, учётная запись, дополнительная информация (порт, программа, ключ, файл, «было → стало» и т.д.).</li>
+    <li><span class="n">6</span><b>Назад / Далее</b> — страницы журнала.</li>
+  </ul>
+  <h3>Колонка «Получено» — откуда пришло событие</h3>
+  <table>
+    <tr><th>Значение</th><th>Что значит</th></tr>
+    <tr><td><b>Напрямую от сервера</b></td><td>Агент сервера сам доставил событие в Central.</td></tr>
+    <tr><td><b>Через посредника</b></td><td>Событие передал сервер-контроллер, который наблюдает за этим сервером.</td></tr>
+    <tr><td><b>Замечено Central</b></td><td>Central сам зафиксировал событие (например, вход в программу или молчание агента).</td></tr>
+    <tr><td><b>От сервера, через соседей</b></td><td>Сервер не мог связаться с Central, и событие перенесли соседи (<a href="#relay">резервная доставка</a>). В подробностях указан путь: «Путь: ot-gw-01 → web-01 → Central». Событие подписано самим сервером — соседи не могли ни прочитать, ни изменить его.</td></tr>
+  </table>
+  <h3>Какие события бывают</h3>
+  <div class="cols">
+    <table>
+      <tr><th>Вход и учётные записи</th></tr>
+      <tr><td>Успешный вход · Неудачная попытка входа · Учётная запись заблокирована · Изменение пароля · Требуется смена пароля · Создание / принятие приглашения · Создан администратор · Администратор завершил регистрацию · Создана новая ссылка приглашения · Удалён администратор · Изменены права администратора</td></tr>
+      <tr><th>Серверы и связь</th></tr>
+      <tr><td>Сервер недоступен · Связь с сервером восстановлена · Контроллер недоступен · Включён резервный контроллер · Контроллер снова работает · Контроллер не видит / снова видит сервер · Сервер не может связаться с Central · Журнал времени без связи с Central · Запуск Central</td></tr>
+    </table>
+    <table>
+      <tr><th>Безопасность сервера</th></tr>
+      <tr><td>Вход по SSH · Неудачный вход по SSH · Добавлен / удалён SSH-ключ · Создан / удалён / изменён пользователь Linux · Открыт новый порт · Порт закрыт · Порт занят другой программой · Опасный порт доступен из сети · Подозрительная программа на порту · Командная оболочка управляется по сети · Слишком много подключений</td></tr>
+      <tr><th>Ресурсы и агент</th></tr>
+      <tr><td>Заканчивается место на диске · Диск почти заполнен · На диске снова достаточно места · Память почти заполнена · Память снова свободна · Сбой модуля агента · Модули агента снова работают · Изменены настройки агента · Изменены настройки карты · Изменены правила уведомлений</td></tr>
+    </table>
+  </div>
+  <div class="box example"><b>Пример: разбираем неудачные входы</b>
+    <ol class="steps">
+      <li>В поиске введите <code>198.51.100.7</code> — останутся все события с этого IP.</li>
+      <li>В фильтре результата выберите «Неудачные».</li>
+      <li>Щёлкните строку «Неудачный вход по SSH»: справа видно «Имена пользователей: root, admin», «Количество попыток: 37», «Первая / Последняя попытка».</li>
+      <li>Если это атака — зарегистрируйте <a href="#security">инцидент</a> и закройте SSH для интернета. Для отчёта нажмите «Экспорт CSV».</li>
+    </ol>
+  </div>
+</section>
+
+<!-- ================= ASSETS ================= -->
+<section class="chapter" id="assets">
+  <h2><span class="num">9</span>Активы</h2>
+  <p class="lead">Описание вашей инфраструктуры деревом: <b>дата-центр → сеть → группа серверов → сервер</b>. Отсюда добавляют серверы, открывают их окна и ставят агентов.</p>
+  <div class="where"><b>Где:</b> верхняя панель → Активы (<kbd>Ctrl</kbd>+<kbd>3</kbd>)</div>
+  <svg class="dg" viewBox="0 0 1000 150" role="img" aria-label="Иерархия инфраструктуры">
+    <g font-size="14" text-anchor="middle">
+      <rect x="10" y="40" width="200" height="64" rx="12" fill="#292A26"/><text x="110" y="68" fill="#fff" font-weight="700">Дата-центр</text><text x="110" y="88" fill="#C9C6BA" font-size="12">Kyiv-DC</text>
+      <rect x="270" y="40" width="200" height="64" rx="12" fill="#292A26"/><text x="370" y="68" fill="#fff" font-weight="700">Сеть (зона)</text><text x="370" y="88" fill="#C9C6BA" font-size="12">Prod-IT · тип IT/OT/DMZ</text>
+      <rect x="530" y="40" width="200" height="64" rx="12" fill="#292A26"/><text x="630" y="68" fill="#fff" font-weight="700">Группа серверов</text><text x="630" y="88" fill="#C9C6BA" font-size="12">Web</text>
+      <rect x="790" y="40" width="200" height="64" rx="12" fill="#D66C35"/><text x="890" y="68" fill="#fff" font-weight="700">Сервер</text><text x="890" y="88" fill="#fff" font-size="12">web-01 + агент</text>
+    </g>
+    <g stroke="#D66C35" stroke-width="3" marker-end="url(#ar)"><line x1="212" y1="72" x2="266" y2="72"/><line x1="472" y1="72" x2="526" y2="72"/><line x1="732" y1="72" x2="786" y2="72"/></g>
+    <text x="500" y="135" font-size="13" text-anchor="middle" fill="#6F6B63">Создавать нужно по порядку слева направо. Права доступа тоже выдаются по этому дереву: доступ к дата-центру = доступ ко всему внутри.</text>
+  </svg>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>Активы</div>
+      <div class="body">
+        <div class="ui-row rel" style="justify-content:space-between">
+          <div><b style="font-size:15px">Активы</b><br><span style="color:#6F6B63;font-size:11px">Дата-центры, сети, группы и серверы</span></div>
+          <span class="rel"><span class="ui-in" style="display:inline-block;width:220px">Поиск по имени или адресу</span> <span class="ui-btn">Обновить</span> <span class="ui-btn pri">Добавить ▾</span>
+            <span class="pin d" style="left:80px;top:-30px">1</span><span class="pin d" style="left:238px;top:-30px">2</span><span class="pin d" style="right:22px;top:-30px">3</span></span>
+        </div>
+        <div class="ui-row rel" style="gap:16px;font-size:12px;color:#4B4A44">
+          <span>Дата-центры <b>1</b></span><span>Сетей <b>2</b></span><span>Групп <b>3</b></span><span>Серверов <b>5</b></span><span style="color:#3E9B5F">Online <b>4</b></span><span style="color:#B23A30">Offline <b>1</b></span>
+          <span class="pin l inl">4</span>
+        </div>
+        <div class="split rel">
+          <div class="ui-card rel" style="padding:6px">
+            <span class="pin r" style="left:-30px;top:40px">5</span>
+            <table class="ui-t">
+              <tr><th>Название</th><th>Тип</th><th>Описание</th><th>Статус</th></tr>
+              <tr><td>▾ 🏢 Kyiv-DC</td><td>Дата-центр</td><td>Основная площадка</td><td></td></tr>
+              <tr><td>&nbsp;&nbsp;&nbsp;▾ 🌐 Prod-IT</td><td>Сеть</td><td>IT</td><td></td></tr>
+              <tr><td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;▾ 📁 Web</td><td>Группа</td><td>Серверов: 2</td><td></td></tr>
+              <tr class="sel"><td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;🖥 web-01</td><td>Сервер</td><td>Nginx</td><td><span class="chip g">Online</span></td></tr>
+              <tr><td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;🖥 app-02</td><td>Сервер</td><td></td><td><span class="chip y">Ожидает агента</span></td></tr>
+              <tr><td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;▸ 📁 DB</td><td>Группа</td><td>Серверов: 1</td><td></td></tr>
+              <tr><td>&nbsp;&nbsp;&nbsp;▸ 🌐 OT-Plant</td><td>Сеть</td><td>OT</td><td></td></tr>
+            </table>
+          </div>
+          <div class="ui-card rel" style="font-size:12px">
+            <span class="pin l" style="right:-30px;top:10px">6</span>
+            <b>Подробности</b><br>
+            <table class="ui-t" style="margin-top:6px">
+              <tr><td>Тип</td><td>Сервер</td></tr><tr><td>Статус</td><td>Online</td></tr>
+              <tr><td>Расположение</td><td>Kyiv-DC / Prod-IT / Web</td></tr>
+              <tr><td>Имя хоста</td><td>web-01.prod.local</td></tr>
+              <tr><td>IP управления</td><td>10.20.0.11, порт 22</td></tr>
+              <tr><td>Внешний IP</td><td>203.0.113.21</td></tr>
+            </table>
+            <div class="rel" style="margin-top:8px"><span class="ui-btn pri">Открыть сервер</span><span class="pin l inl">7</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend">
+    <li><span class="n">1</span><b>Поиск по имени или адресу</b> — оставляет в дереве только подходящие объекты («Ничего не найдено.», если совпадений нет).</li>
+    <li><span class="n">2</span><b>Обновить</b> — перечитать дерево с Central.</li>
+    <li><span class="n">3</span><b>Добавить ▾</b> — меню: <i>Сервер</i>, <i>Сервер из моей локальной сети</i>, <i>Группу серверов</i>, <i>Сеть</i>, <i>Дата-центр</i>. Подробно — <a href="#assets-add">ниже</a>.</li>
+    <li><span class="n">4</span><b>Счётчики</b>: сколько дата-центров, сетей, групп, серверов и сколько из них Online / Offline.</li>
+    <li><span class="n">5</span><b>Дерево активов</b>. Двойной щелчок по серверу — окно сервера. Правая кнопка мыши — меню «Открыть» и «Удалить …» (дата-центр и всё внутри / сеть и всё внутри / группу и её серверы / сервер).</li>
+    <li><span class="n">6</span><b>Подробности</b> выбранного объекта. Для дата-центра — «Сетей / Групп / Серверов: 5, из них Online: 4».</li>
+    <li><span class="n">7</span><b>Открыть сервер</b> — <a href="#server">окно сервера</a>.</li>
+  </ul>
+  <table>
+    <tr><th>Статус сервера в дереве</th><th>Значение</th></tr>
+    <tr><td><span class="chip g">Online</span> / <span class="chip r">Offline</span></td><td>Агент на связи / молчит.</td></tr>
+    <tr><td><span class="chip y">Ожидает агента</span></td><td>Сервер создан, агент не установлен или не подключался.</td></tr>
+    <tr><td><span class="chip gr">Обслуживание</span></td><td>Сервер на плановом обслуживании.</td></tr>
+    <tr><td><span class="chip gr">Активен</span> / <span class="chip gr">Отключён</span></td><td>Административное состояние объекта.</td></tr>
+  </table>
+  <div class="box danger"><b>Удаление — защищённая операция</b>«Удалить …» не удаляет сразу. Открывается окно <a href="#protected">«Защищённая операция»</a>: Central сначала показывает, что будет затронуто (сколько серверов, сколько агентов потеряют доступ, какие серверы останутся без контроллера), просит причину и подтверждение паролем и ключом безопасности. Объекты уходят в архив на 90 дней, журнал и телеметрия сохраняются.</div>
+
+  <h3 id="assets-add">Добавление объектов — кнопка «Добавить»</h3>
+  <p>Пустое дерево подсказывает: «Здесь пока пусто. Нажмите «Добавить»: сначала дата-центр, затем сеть, группу и сервер. Сервер из локальной сети можно добавить сразу.»</p>
+  <div class="cols">
+    <div>
+      <h4>Дата-центр</h4>
+      <table>
+        <tr><th>Поле</th><th>Пример / смысл</th></tr>
+        <tr><td>Название</td><td><code>Kyiv-DC</code></td></tr>
+        <tr><td>Код</td><td><code>dc-kyiv</code> — короткий латинский идентификатор</td></tr>
+        <tr><td>Расположение</td><td>Киев / Европа</td></tr>
+        <tr><td>Часовой пояс</td><td>UTC</td></tr>
+      </table>
+      <h4>Сеть</h4>
+      <p>Сначала окно выбора «Сеть будет относиться к:» (дата-центр). Затем: <b>Название</b> (<code>Prod-IT</code>), <b>Код</b> (<code>prod-it</code>), <b>Описание</b>. Если дата-центров нет — «Сначала создайте дата-центр.»</p>
+      <h4>Группа серверов</h4>
+      <p>Выбор дата-центра и сети, затем <b>Название</b> (<code>Web</code>), <b>Код</b> (<code>web</code>), <b>Описание</b>.</p>
+    </div>
+    <div>
+      <h4>Сервер</h4>
+      <p>Выбор «Сервер будет относиться к:» → дата-центр → «Сеть сервера» → «Группа серверов». Потом окно «Добавить сервер» (схема ниже). Перед созданием программа <b>проверяет SSH-подключение</b> («Проверка подключения SSH...»). Если проверка не прошла — «Проверка SSH не пройдена» с причиной, и сервер не создаётся.</p>
+      <h4>Сервер из моей локальной сети</h4>
+      <p>Быстрый путь без дата-центров: программа сама кладёт сервер в «Мои серверы и виртуальные машины». Поля: <b>Локальная сеть</b> (выберите или впишите новое название, например «Виртуальные машины»), <b>IP в локальной сети</b> (только адреса 192.168.x.x, 10.x.x.x, 172.16–31.x.x), имя, пользователь SSH, способ входа.</p>
+      <div class="box warn" style="margin-top:6px">Сервер из интернета так не добавить: «"203.0.113.5" — не адрес локальной сети». Используйте «Добавить → Сервер».</div>
+    </div>
+  </div>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>Добавить сервер</div>
+      <div class="body">
+        <div class="ui-card" style="display:grid;grid-template-columns:170px 1fr;gap:6px 12px;align-items:center;max-width:720px;margin:auto">
+          <span>Имя сервера:</span><span class="ui-in f rel">web-01<span class="pin l" style="right:-38px;top:2px">1</span></span>
+          <span>Имя хоста:</span><span class="ui-in f">web-01.prod.local</span>
+          <span>Категория актива:</span><span class="rel"><span class="ui-sel">IT — Сервер</span><span class="pin l inl">2</span></span>
+          <span>Тип актива:</span><span class="ui-sel">Linux-сервер</span>
+          <span>Профиль агента:</span><span class="rel"><span class="ui-sel">IT Standard</span><span class="pin l inl">3</span></span>
+          <span>Внешний IP:</span><span class="ui-in f rel">10.20.0.11<span class="pin l" style="right:-38px;top:2px">4</span></span>
+          <span>Порт SSH:</span><span class="ui-in f">22</span>
+          <span>Пользователь SSH:</span><span class="ui-in f rel">serverguard<span class="pin l" style="right:-38px;top:2px">5</span></span>
+          <span>Входить с помощью:</span><span class="rel"><span class="ui-sel">Ключ этой программы, а если не принят — пароль</span><span class="pin l inl">6</span></span>
+          <span>Файл SSH-ключа:</span><span><span class="ui-in" style="display:inline-block;width:70%">Закрытый ключ, например id_ed25519</span> <span class="ui-btn">Обзор...</span></span>
+          <span>Адрес API:</span><span class="ui-in rel">Необязательно, например https://server.example.com:8443<span class="pin l" style="right:-38px;top:2px">7</span></span>
+          <span>Дата-центр, сеть, группа:</span><span class="ui-in f">Kyiv-DC / Prod-IT / Web</span>
+          <span>Описание:</span><span class="ui-in f">Nginx, фронтенд сайта</span>
+          <span></span><span style="text-align:right" class="rel"><span class="ui-btn">Cancel</span> <span class="ui-btn pri">OK</span><span class="pin l" style="right:-38px;top:0">8</span></span>
+        </div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend">
+    <li><span class="n">1</span><b>Имя сервера</b> — как он будет называться в ServerGuard. <b>Имя хоста</b> — сетевое имя.</li>
+    <li><span class="n">2</span><b>Категория и тип актива</b> — классификация: IT-сервер, промышленный (OT) и т.п. Влияет на отчёты и фильтры IT/OT.</li>
+    <li><span class="n">3</span><b>Профиль агента</b> (таблица ниже) — насколько активно агент работает на этом сервере.</li>
+    <li><span class="n">4</span><b>Внешний IP</b> — адрес, по которому этот компьютер подключается к серверу по SSH (IP управления).</li>
+    <li><span class="n">5</span><b>Порт и пользователь SSH</b> — пользователь Linux на сервере. Если не root, ему нужен <code>sudo</code>.</li>
+    <li><span class="n">6</span><b>Входить с помощью</b>: «Ключ этой программы, а если не принят — пароль», «Файл SSH-ключа» или «Пароль». Выбор запоминается на этом компьютере; пароли и парольные фразы не сохраняются никогда.</li>
+    <li><span class="n">7</span><b>Адрес API</b> — необязательный адрес, по которому агент обращается к Central, если он отличается от обычного (например, через прокси).</li>
+    <li><span class="n">8</span><b>OK</b> — проверить SSH и создать сервер. В конце программа может показать <b>токен подключения агента</b> («скопируйте сейчас, он показан один раз»).</li>
+  </ul>
+  <table>
+    <tr><th>Профиль агента</th><th>Что агент делает</th><th>Когда выбирать</th></tr>
+    <tr><td><b>IT Standard</b></td><td>Обычный мониторинг IT-сервера: телеметрия, порты, входы, пользователи, ключи.</td><td>Обычные Linux-серверы.</td></tr>
+    <tr><td><b>OT Passive</b></td><td>Только пассивный мониторинг. Без управляющих команд, сканирования и изменений.</td><td>Промышленные системы (SCADA, шлюзы), где нельзя ничего менять.</td></tr>
+    <tr><td><b>Restricted</b></td><td>Ограниченный набор модулей и операций.</td><td>Чувствительные серверы, где нужен минимум.</td></tr>
+    <tr><td><b>Discovery</b></td><td>Обнаружение и инвентаризация. Полноценный агент может не поддерживаться.</td><td>Устройства, о которых нужно просто знать.</td></tr>
+  </table>
+</section>
+
+<!-- ================= SERVER WINDOW ================= -->
+<section class="chapter" id="server">
+  <h2><span class="num">10</span>Окно сервера</h2>
+  <p class="lead">Всё об одном сервере: состояние агента, телеметрия, управление агентом, открытые порты, а также SSH-терминал и операции.</p>
+  <div class="where"><b>Где:</b> Обзор → щелчок по карточке, или Активы → двойной щелчок по серверу / «Открыть сервер»</div>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>Сервер • web-01</div>
+      <div class="body">
+        <div class="ui-row rel" style="gap:18px">
+          <span><b>Агент (данные Central)</b>: <span style="color:#3E9B5F">● на связи</span></span>
+          <span><b>SSH-порт с этого компьютера</b>: <span style="color:#3E9B5F">доступен</span></span>
+          <span class="pin d" style="left:60px;top:-30px">1</span><span class="pin d" style="left:340px;top:-30px">2</span>
+        </div>
+        <div class="ui-tabs rel"><span class="on">Обзор</span><span>Управление агентом</span><span>Порты</span><span class="pin l inl">3</span></div>
+        <div class="split">
+          <div class="ui-card rel">
+            <span class="pin r" style="left:-30px;top:20px">4</span>
+            <b>web-01 • Телеметрия агента</b>
+            <div style="margin-top:8px">Память<div class="bar"><i style="width:62%"></i></div><span style="font-size:11px;color:#6F6B63">2,5 ГБ / 4 ГБ</span></div>
+            <div>Диск<div class="bar ok"><i style="width:28%"></i></div><span style="font-size:11px;color:#6F6B63">11 ГБ / 40 ГБ</span></div>
+            <table class="ui-t" style="margin-top:6px">
+              <tr><td>Версия агента:</td><td>1.8.0</td></tr><tr><td>Операционная система:</td><td>Ubuntu 24.04.1 LTS</td></tr>
+              <tr><td>Ядро:</td><td>6.8.0-51-generic</td></tr><tr><td>Процессор:</td><td>ядер: 2, Intel Xeon</td></tr>
+              <tr><td>Собрано:</td><td>14:31:50</td></tr><tr><td>Получено:</td><td>14:31:51</td></tr>
+            </table>
+          </div>
+          <div class="ui-card rel" style="display:flex;flex-direction:column;gap:8px">
+            <div class="rel"><span class="ui-btn pri">Загрузить и запустить новый агент</span><span class="pin l inl">5</span><div style="font-size:11px;color:#6F6B63">Установка выполняется по SSH. Пароль не сохраняется в Central.</div></div>
+            <div class="rel"><span class="ui-btn">Терминал (SSH)...</span><span class="pin l inl">6</span><div style="font-size:11px;color:#6F6B63">Командная строка сервера прямо с этого компьютера.</div></div>
+            <div class="rel"><span class="ui-btn">Доверять сертификатам ServerGuard...</span><span class="pin l inl">7</span><div style="font-size:11px;color:#6F6B63">sshd будет принимать короткие SSH-сертификаты, подписанные Central.</div></div>
+            <div class="rel"><span class="ui-btn">Операции...</span><span class="pin l inl">8</span></div>
+            <div style="text-align:right"><span class="ui-btn">Закрыть</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend">
+    <li><span class="n">1</span><b>Агент (данные Central)</b>: «на связи» / «не на связи» — по последнему сигналу, который получил Central.</li>
+    <li><span class="n">2</span><b>SSH-порт с этого компьютера</b>: «доступен», «недоступен», «нет ответа» или «адрес не задан». Это проверка именно с вашего компьютера — важно для установки агента и терминала.</li>
+    <li><span class="n">3</span><b>Вкладки</b>: Обзор, <a href="#agent-control">Управление агентом</a>, <a href="#ports">Порты</a>.</li>
+    <li><span class="n">4</span><b>Телеметрия агента</b>: память, диск, версия агента, ОС, ядро, процессор, когда данные собраны агентом и когда получены Central. Если данных нет — «Нет данных: причина».</li>
+    <li><span class="n">5</span><b>Загрузить и запустить новый агент</b> — установить или переустановить/обновить агента по SSH. Подробно — <a href="#agent-install">Установка агента</a>.</li>
+    <li><span class="n">6</span><b>Терминал (SSH)...</b> — <a href="#terminal">SSH-терминал</a>. Central только проверяет права и ведёт журнал; содержимое сессии он не видит.</li>
+    <li><span class="n">7</span><b>Доверять сертификатам ServerGuard...</b> — настроить sshd сервера на приём коротких сертификатов Central для перечисленных пользователей (через запятую). Перед перезапуском sshd конфигурация проверяется командой <code>sshd -t</code>. Ключи в <code>authorized_keys</code> продолжают работать, пока вы их не удалите.</li>
+    <li><span class="n">8</span><b>Операции...</b> — <a href="#srvops">разрешённые операции на сервере</a> (диагностика, перезапуск службы, обновления, базы данных).</li>
+  </ul>
+
+  <h3 id="agent-control">Вкладка «Управление агентом»</h3>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>Сервер • web-01 — Управление агентом</div>
+      <div class="body">
+        <div class="ui-card rel" style="margin-bottom:8px"><span style="color:#3E9B5F">● Агент на связи · версия 1.8.0 · последний сигнал: 14:31:51</span><span class="pin l" style="right:-30px;top:4px">1</span></div>
+        <div class="split">
+          <div class="ui-card rel">
+            <span class="pin r" style="left:-30px;top:30px">2</span>
+            <table class="ui-t">
+              <tr><th>Модуль</th><th>Состояние</th></tr>
+              <tr><td>☑ telemetry — телеметрия</td><td><span class="chip g">Включён</span></td></tr>
+              <tr><td>☑ connections — проверка связи</td><td><span class="chip g">Включён</span></td></tr>
+              <tr><td>☑ security — безопасность</td><td><span class="chip g">Включён</span></td></tr>
+              <tr><td>&nbsp;&nbsp;☑ ports — порты</td><td><span class="chip y">Ждёт применения агентом</span></td></tr>
+              <tr><td>&nbsp;&nbsp;☑ ssh_logins — входы по SSH</td><td><span class="chip g">Включён</span></td></tr>
+              <tr><td>&nbsp;&nbsp;☑ ssh_keys — SSH-ключи</td><td><span class="chip g">Включён</span></td></tr>
+              <tr><td>&nbsp;&nbsp;☐ users — пользователи Linux</td><td><span class="chip gr">Выключен</span></td></tr>
+              <tr><td>☐ agent_relay — резервная доставка</td><td><span class="chip gr">Выключен</span></td></tr>
+            </table>
+          </div>
+          <div class="ui-card rel">
+            <div class="rel">Телеметрия каждые <span class="ui-in f" style="display:inline-block;width:60px">60</span> с<span class="pin l inl">3</span></div>
+            <div class="rel" style="margin-top:6px">Проверки безопасности каждые <span class="ui-in f" style="display:inline-block;width:60px">300</span> с</div>
+            <div class="rel" style="margin-top:10px"><span class="ui-btn pri">Сохранить</span><span class="pin l inl">4</span></div>
+            <hr style="border:0;border-top:1px solid #DEDAD1;margin:12px 0">
+            <div class="rel"><span class="ui-btn">Перезапустить агент</span><span class="pin l inl">5</span><div style="font-size:11px;color:#6F6B63">Агент перезапустится при следующем сигнале.</div></div>
+            <div class="rel" style="margin-top:8px"><span class="ui-btn red">Отозвать доступ</span><span class="pin l inl">6</span><div style="font-size:11px;color:#6F6B63">Central перестанет принимать данные этого агента.</div></div>
+          </div>
+        </div>
+        <div style="font-size:11px;color:#6F6B63;margin-top:6px">Изменения сохранены, агент применит их в течение 30 секунд.</div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend">
+    <li><span class="n">1</span><b>Строка состояния агента</b>: на связи / не на связи, версия, время последнего сигнала. «● Состояние агента неизвестно» — Central не ответил.</li>
+    <li><span class="n">2</span><b>Модули агента</b> с флажками. Состояния: <i>Включён</i>, <i>Выключен</i>, <i>Ждёт применения агентом</i> (сохранено, агент ещё не забрал), <i>Не работает: выключена группа</i> (выключен родительский модуль), <i>Ошибка: …</i>.</li>
+    <li><span class="n">3</span><b>Интервалы</b>: как часто агент шлёт телеметрию и как часто проверяет безопасность (порты, входы, ключи, пользователи), в секундах.</li>
+    <li><span class="n">4</span><b>Сохранить</b> — отправить настройки. Агент заберёт их со следующим сигналом: «применит их в течение 30 секунд» или «применятся, когда агент выйдет на связь». Когда всё применено — «Все настройки применены.»</li>
+    <li><span class="n">5</span><b>Перезапустить агент</b> — служба агента перезапустится при следующем сигнале.</li>
+    <li><span class="n">6</span><b>Отозвать доступ</b> — Central сразу перестанет принимать этого агента, сервер станет «не на связи». Чтобы вернуть, агента придётся установить заново. Нужен ваш пароль (и, если так настроено, ключ безопасности).</li>
+  </ul>
+  <div class="box danger"><b>Выключение модуля безопасности</b>Если снять флажок «security» целиком, программа предупредит: «Входы по SSH, открытые порты, изменения ключей и пользователей на этом сервере не будут отслеживаться.» Делайте это только осознанно.</div>
+  <div class="box info">«Только просмотр: ваша роль не позволяет менять настройки агента» — флажки и кнопки будут неактивны. «Этот агент не поддерживает управление» — агент старой версии: нажмите «Загрузить и запустить новый агент».</div>
+
+  <h3 id="ports">Вкладка «Порты»</h3>
+  <p>Какие сетевые порты открыты на сервере, какая программа их держит, кому они доступны и что выглядит подозрительно. Данные присылает модуль агента «ports».</p>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>Сервер • db-01 — Порты</div>
+      <div class="body">
+        <div class="ui-row rel">
+          <span class="ui-btn dark">Все порты</span><span class="ui-btn">Требуют внимания</span><span class="ui-btn">Доступны из сети</span><span class="ui-btn">Неизвестное назначение</span>
+          <span class="ui-in" style="flex:1">Порт, программа, служба или пользователь</span>
+          <span class="pin d" style="left:30px;top:-30px">1</span><span class="pin d" style="right:120px;top:-30px">2</span>
+        </div>
+        <div class="rel" style="font-size:11.5px;color:#4B4A44;margin-bottom:6px">Открыто портов: 6 (TCP 5, UDP 1) · доступны из сети: 3 · неизвестны: 1 · опасны: 1 · стоит проверить: 1<br>Соединения TCP: входящие 14, исходящие 3, полуоткрытые 0, закрываются 1 · Проверено: 14:30<span class="pin l" style="right:-30px;top:4px">3</span></div>
+        <div class="split rel">
+          <table class="ui-t">
+            <tr><th>Порт</th><th>Что делает</th><th>Программа</th><th>Кому доступен</th><th>Состояние</th><th>Внимание</th></tr>
+            <tr class="sel"><td>tcp/5432</td><td>PostgreSQL</td><td>postgres</td><td>Всем сетям</td><td>Слушает (подкл.: 2)</td><td><span class="chip r">Внутренняя служба открыта для сети</span></td></tr>
+            <tr><td>tcp/22</td><td>SSH</td><td>sshd</td><td>Всем сетям</td><td>Слушает (подкл.: 1)</td><td></td></tr>
+            <tr><td>tcp/4444</td><td>Неизвестно</td><td>.x</td><td>Всем сетям</td><td>Слушает</td><td><span class="chip r">Скрытый файл программы</span></td></tr>
+            <tr><td>tcp/9100</td><td>Вероятно node_exporter</td><td>node_exporter</td><td>Локальная сеть</td><td>Слушает</td><td></td></tr>
+            <tr><td>udp/53</td><td>DNS</td><td>systemd-resolved</td><td>Самому серверу</td><td>Открыт</td><td></td></tr>
+          </table>
+          <div class="ui-card rel" style="font-size:11.5px">
+            <span class="pin l" style="right:-30px;top:8px">4</span>
+            <b>tcp/5432 — PostgreSQL</b><br>
+            Файл программы: /usr/lib/postgresql/16/bin/postgres<br>Служба системы: postgresql@16-main<br>Пользователь: postgres<br>Адреса: 0.0.0.0, ::<br>Подключено сейчас: подключений: 2, адресов: 1<br>Открыт с: 27.12.2026 09:14
+            <div class="box danger" style="padding:6px 8px;margin:6px 0 0;font-size:11px"><b>Внутренняя служба открыта для сети</b>Базы данных, кэши и Docker API должны слушать 127.0.0.1 или быть закрыты файрволом.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend">
+    <li><span class="n">1</span><b>Фильтры</b>: «Все порты», «Требуют внимания» (есть предупреждение), «Доступны из сети» (не только 127.0.0.1), «Неизвестное назначение».</li>
+    <li><span class="n">2</span><b>Поиск</b> по номеру порта, программе, службе или пользователю.</li>
+    <li><span class="n">3</span><b>Итог проверки</b>: сколько портов и соединений, когда проверено. «Список устарел, он от …» — агент давно не присылал порты.</li>
+    <li><span class="n">4</span><b>Подробности порта</b>: файл программы, служба, пользователь, адреса, текущие подключения, с какого времени открыт и пояснение тревоги. Файрвол не учитывается: порт может быть им закрыт.</li>
+  </ul>
+  <h4>Что значат предупреждения в колонке «Внимание»</h4>
+  <table>
+    <tr><th>Предупреждение</th><th>Что значит</th></tr>
+    <tr><td>Программа есть только в памяти</td><td>Файла программы нет на диске. Так часто прячутся вредоносные программы.</td></tr>
+    <tr><td>Файл программы удалён</td><td>Программа работает, но её файла на диске уже нет. Выясните, кто её запустил.</td></tr>
+    <tr><td>Программа запущена из временной папки</td><td>В /tmp, /var/tmp и /dev/shm может писать любой пользователь. Службы туда не устанавливают.</td></tr>
+    <tr><td>На порту командная оболочка или ретранслятор</td><td>Подключившийся, возможно, сможет выполнять команды на сервере.</td></tr>
+    <tr><td>Скрытый файл программы</td><td>Имя файла начинается с точки — в обычных списках его не видно.</td></tr>
+    <tr><td>Порт популярен у вредоносных программ</td><td>Сам номер ничего не доказывает, но программа неизвестна. Проверьте.</td></tr>
+    <tr><td>Внутренняя служба открыта для сети</td><td>БД, кэши, Docker API должны слушать 127.0.0.1 или быть закрыты файрволом.</td></tr>
+    <tr><td>Протокол без шифрования</td><td>Пароли и данные можно перехватить. Используйте SSH, SFTP или другой защищённый протокол.</td></tr>
+    <tr><td>Программу найти не удалось</td><td>Процесса у порта нет: ядро, контейнер или скрытая программа.</td></tr>
+    <tr><td>Нужен перезапуск после обновления</td><td>Программа на диске обновлена, а работает ещё старая версия.</td></tr>
+    <tr><td>Много полуоткрытых соединений (SYN-флуд) / Много подключений с одного адреса</td><td>Признаки атаки или перегрузки.</td></tr>
+  </table>
+  <p>Если вместо списка сообщение: «Агент не подключён», «Ожидается первая проверка агента», «Проверка портов выключена на вкладке «Управление агентом»», «Этот агент ещё не проверяет порты» — сделайте то, что в нём сказано.</p>
+
+  <h3 id="agent-install">Установка агента — по шагам</h3>
+  <div class="where"><b>Где:</b> Окно сервера → Загрузить и запустить новый агент</div>
+  <svg class="dg" viewBox="0 0 1000 210" role="img" aria-label="Схема установки агента">
+    <g font-size="12.5" text-anchor="middle">
+      <rect x="10" y="20" width="170" height="80" rx="12" fill="#292A26"/><text x="95" y="52" fill="#fff" font-weight="700">1. Токен</text><text x="95" y="72" fill="#C9C6BA">Central выдаёт</text><text x="95" y="88" fill="#C9C6BA">одноразовый на 30 мин</text>
+      <rect x="210" y="20" width="170" height="80" rx="12" fill="#292A26"/><text x="295" y="52" fill="#fff" font-weight="700">2. SSH</text><text x="295" y="72" fill="#C9C6BA">проверка ключа</text><text x="295" y="88" fill="#C9C6BA">сервера, вход</text>
+      <rect x="410" y="20" width="170" height="80" rx="12" fill="#292A26"/><text x="495" y="52" fill="#fff" font-weight="700">3. Файлы</text><text x="495" y="72" fill="#C9C6BA">агент и модули</text><text x="495" y="88" fill="#C9C6BA">через SFTP</text>
+      <rect x="610" y="20" width="170" height="80" rx="12" fill="#292A26"/><text x="695" y="52" fill="#fff" font-weight="700">4. Настройка</text><text x="695" y="72" fill="#C9C6BA">config.json</text><text x="695" y="88" fill="#C9C6BA">служба systemd</text>
+      <rect x="810" y="20" width="180" height="80" rx="12" fill="#D66C35"/><text x="900" y="52" fill="#fff" font-weight="700">5. Агент на связи</text><text x="900" y="72" fill="#fff">меняет токен на</text><text x="900" y="88" fill="#fff">постоянный</text>
+    </g>
+    <g stroke="#D66C35" stroke-width="3" marker-end="url(#ar)"><line x1="182" y1="60" x2="206" y2="60"/><line x1="382" y1="60" x2="406" y2="60"/><line x1="582" y1="60" x2="606" y2="60"/><line x1="782" y1="60" x2="806" y2="60"/></g>
+    <rect x="210" y="125" width="370" height="70" rx="10" fill="#FBEFD6" stroke="#EBCF97"/>
+    <text x="395" y="150" font-size="12.5" text-anchor="middle" fill="#A86A12">Если вход по паролю — программа предложит добавить</text>
+    <text x="395" y="168" font-size="12.5" text-anchor="middle" fill="#A86A12">SSH-ключ компьютера; если sudo просит пароль —</text>
+    <text x="395" y="186" font-size="12.5" text-anchor="middle" fill="#A86A12">предложит «sudo без пароля»</text>
+    <line x1="295" y1="102" x2="295" y2="122" stroke="#A86A12" stroke-width="2" marker-end="url(#ar)"/>
+  </svg>
+  <ol class="steps">
+    <li>Откройте окно сервера и нажмите <span class="ui-btn pri">Загрузить и запустить новый агент</span>. На кнопке появится «Получение токена...».</li>
+    <li>При первом подключении подтвердите отпечаток ключа сервера (окно «Новый SSH-сервер» → <span class="ui-btn">Отпечаток верный</span>).</li>
+    <li>Если сервер не принял ключ программы — введите пароль пользователя SSH <i>на сервере</i> (не пароль ServerGuard). Программа спросит: «Добавить SSH-ключ этого компьютера на сервер?» — соглашайтесь, тогда в следующий раз пароль не понадобится.</li>
+    <li>Если пользователь не root и sudo требует пароль — введите его. Программа спросит «sudo без пароля»: «Дальше использовать на web-01 только SSH-ключ?». «Да» создаст на сервере файл <code>/etc/sudoers.d/serverguard-&lt;пользователь&gt;</code>.</li>
+    <li>Откроется консоль «Установка агента ServerGuard»: «Подключение и загрузка файлов на 10.20.0.11...», затем «Агент загружен, настроен и запущен.»</li>
+    <li>Через несколько секунд статус сервера сменится на «● НА СВЯЗИ».</li>
+  </ol>
+  <div class="box warn"><b>Про «sudo без пароля»</b>После этого любой, кто может войти как этот пользователь, получает полные права root. Чтобы отменить — удалите файл <code>/etc/sudoers.d/serverguard-&lt;пользователь&gt;</code> на сервере.</div>
+  <div class="box info">Повторное нажатие на сервере с работающим агентом <b>обновляет</b> агента до версии, которая лежит рядом с программой. Настройки агента сохраняются («Настройки: на сервере оставлены прежние»).</div>
+
+  <h3 id="terminal">SSH-терминал</h3>
+  <div class="where"><b>Где:</b> Окно сервера → Терминал (SSH)...</div>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>ServerGuard — SSH-терминалы</div>
+      <div class="body">
+        <div class="ui-tabs rel"><span class="on">web-01 · serverguard ✕</span><span>db-01 · postgres ✕</span><span class="pin l inl">1</span></div>
+        <div class="rel" style="font-size:11.5px;color:#6F6B63;margin-bottom:6px">через bastion bastion-kyiv · сертификат ServerGuard · доступ закончится через 1 ч 40 мин<span class="pin l inl">2</span></div>
+        <div class="console rel">serverguard@web-01:~$ systemctl status nginx --no-pager
+● nginx.service - A high performance web server
+     Active: <span class="ok">active (running)</span> since Mon 2026-12-28 08:02:11 UTC
+serverguard@web-01:~$ <span class="pin l" style="right:-30px;top:20px">3</span></div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend">
+    <li><span class="n">1</span><b>Вкладки сессий</b> — можно открыть несколько серверов. Сначала программа спросит «Войти на web-01 под именем:» — пользователь Linux. При закрытии окна: «Закрыть все SSH-сессии этого окна?»</li>
+    <li><span class="n">2</span><b>Строка маршрута</b>: «прямое подключение» или «через bastion …», «сертификат ServerGuard» (если сервер доверяет сертификатам), сколько осталось до конца вашего доступа.</li>
+    <li><span class="n">3</span><b>Терминал</b> — обычная командная строка сервера.</li>
+  </ul>
+  <div class="box info"><b>Что видит Central</b>Сессия идёт напрямую между вашим компьютером и сервером. Central проверяет право <code>ssh.connect</code>, ведёт журнал (кто, куда, когда, сколько байт) — он виден в <a href="#acc-ssh">Доступ → SSH-сессии</a>, — но никогда не видит, что вводилось и показывалось.</div>
+  <table>
+    <tr><th>Сообщение в терминале</th><th>Что произошло</th></tr>
+    <tr><td>Ваш доступ к этому серверу закончится через 5 мин. Завершите работу.</td><td>Временная роль скоро закончится.</td></tr>
+    <tr><td>Сессия закрыта: время вашего доступа истекло.</td><td>Срок роли вышел — сессия закрыта автоматически.</td></tr>
+    <tr><td>Сессию завершил администратор.</td><td>Super Administrator нажал «Завершить сессию...» в журнале SSH-сессий.</td></tr>
+    <tr><td>Связь с сервером потеряна.</td><td>Сеть оборвалась.</td></tr>
+    <tr><td>Ключ bastion … не совпадает с известным Central</td><td>Подозрение на подмену bastion-хоста. Ничего не отправлено. Сообщите администратору безопасности.</td></tr>
+  </table>
+
+  <h3 id="srvops">Операции на сервере</h3>
+  <div class="where"><b>Где:</b> Окно сервера → Операции... (или Доступ → Базы данных → Операции на сервере...)</div>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>Операции на web-01</div>
+      <div class="body">
+        <div class="ui-row rel"><span class="ui-lbl" style="margin:0">Операция</span><span class="ui-sel">Перезапуск службы</span><span class="ui-lbl" style="margin:0">Войти как</span><span class="ui-in f" style="width:120px">serverguard</span><span class="ui-in f" style="width:120px">nginx</span><span class="ui-btn pri">Выполнить</span>
+          <span class="pin d" style="left:90px;top:-30px">1</span><span class="pin d" style="left:290px;top:-30px">2</span><span class="pin d" style="left:420px;top:-30px">3</span><span class="pin d" style="left:530px;top:-30px">4</span></div>
+        <div class="console rel">$ systemctl restart -- nginx
+<span class="ok">Завершено с кодом 0.</span><span class="pin l" style="right:-30px;top:4px">5</span></div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend">
+    <li><span class="n">1</span><b>Операция</b> — только те, что разрешены вашей роли на этом сервере. Если нет ни одной — «На этом сервере вам не разрешена ни одна операция.»</li>
+    <li><span class="n">2</span><b>Войти как</b> — пользователь Linux для SSH.</li>
+    <li><span class="n">3</span><b>Параметры</b> операции (имя службы, число строк, имя базы и т.д.).</li>
+    <li><span class="n">4</span><b>Выполнить</b> — Central проверяет право и выдаёт точную команду; программа выполняет её по SSH. Операции с пометкой «(нужен второй администратор)» сначала ждут одобрения в <a href="#acc-ops">журнале операций</a>.</li>
+    <li><span class="n">5</span><b>Вывод</b> команды и код завершения.</li>
+  </ul>
+  <table>
+    <tr><th>Операция</th><th>Что выполняет на сервере</th><th>Нужное право</th></tr>
+    <tr><td>Время работы и нагрузка</td><td><code>uptime; cat /proc/loadavg</code></td><td>servers.diagnostics.run</td></tr>
+    <tr><td>Заполнение дисков</td><td><code>df -hT</code></td><td>servers.diagnostics.run</td></tr>
+    <tr><td>Память</td><td><code>free -m</code></td><td>servers.diagnostics.run</td></tr>
+    <tr><td>Состояние службы</td><td><code>systemctl status &lt;служба&gt;</code></td><td>servers.diagnostics.run</td></tr>
+    <tr><td>Последние строки журнала службы</td><td><code>journalctl</code>, 1–1000 строк</td><td>servers.diagnostics.run</td></tr>
+    <tr><td>Доступные обновления пакетов</td><td>список обновлений apt</td><td>servers.diagnostics.run</td></tr>
+    <tr><td>Перезапуск службы</td><td><code>systemctl restart &lt;служба&gt;</code></td><td>servers.services.manage</td></tr>
+    <tr><td>Установка обновлений пакетов</td><td>apt upgrade</td><td>servers.packages.update</td></tr>
+    <tr><td>Перезагрузка сервера</td><td><code>systemctl reboot</code> (с подтверждением)</td><td>servers.reboot</td></tr>
+    <tr><td>Список баз данных / схем</td><td>через <code>psql</code> под postgres</td><td>databases.view</td></tr>
+    <tr><td>Чтение данных</td><td>один запрос SELECT/WITH/SHOW/EXPLAIN</td><td>databases.query.read</td></tr>
+    <tr><td>Резервная копия базы</td><td>pg_dump в <code>/var/backups/serverguard/</code></td><td>databases.manage</td></tr>
+    <tr><td>Восстановление базы из копии</td><td>с подтверждением <b>и одобрением второго администратора</b></td><td>databases.restore</td></tr>
+  </table>
+</section>
+
+<!-- ================= NETWORKS ================= -->
+<section class="chapter" id="networks">
+  <h2><span class="num">11</span>Сети</h2>
+  <p class="lead">Кнопка на панели подписана «Сетей». Раздел «Сетевая структура» зарезервирован под будущие функции.</p>
+  <p>Сейчас страница показывает текст: «Здесь появятся узлы WireGuard, зоны, маршруты и состояние соединений.» Никаких действий в разделе пока нет. Сами сети (зоны) создаются в <a href="#assets-add">Активы → Добавить → Сеть</a>, а связь между серверами показывает <a href="#map">Карта</a>.</p>
+</section>
+
+<!-- ================= MAP ================= -->
+<section class="chapter" id="map">
+  <h2><span class="num">12</span>Карта соединений</h2>
+  <p class="lead">Схема того, как серверы связаны с Central: кто отвечает напрямую, кто через контроллер, у кого связь потеряна. Помогает отличить «упал сервер» от «упал агент» и от «пропала сеть».</p>
+  <div class="where"><b>Где:</b> верхняя панель → Карта</div>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>Карта соединений</div>
+      <div class="body">
+        <div class="ui-row rel" style="justify-content:space-between">
+          <span class="rel"><span class="ui-btn">−</span> <span class="ui-btn">+</span> <span class="ui-btn">Показать всё</span> <span class="ui-btn">Обновить</span><span class="pin d" style="left:40px;top:-30px">1</span></span>
+          <span class="rel" style="font-size:11px"><span class="dot g"></span>связь работает <span class="dot y"></span>есть предупреждение <span class="dot r"></span>связь потеряна <span class="dot gr"></span>состояние неизвестно <span class="ui-btn pri">Настройки карты</span><span class="pin d" style="left:120px;top:-30px">2</span><span class="pin d" style="right:30px;top:-30px">3</span></span>
+        </div>
+        <div class="split rel">
+          <svg viewBox="0 0 560 260" style="background:#fff;border:1px solid #DEDAD1;border-radius:10px;width:100%">
+            <rect x="220" y="14" width="120" height="44" rx="10" fill="#292A26"/><text x="280" y="34" fill="#fff" font-size="12" text-anchor="middle" font-weight="700">Central</text><text x="280" y="50" fill="#C9C6BA" font-size="10" text-anchor="middle">серверов: 2</text>
+            <rect x="60" y="100" width="150" height="46" rx="10" fill="#FFF5E8" stroke="#3E9B5F" stroke-width="2"/><text x="135" y="120" font-size="12" text-anchor="middle" font-weight="700">web-01</text><text x="135" y="136" font-size="10" text-anchor="middle" fill="#6F6B63">Контроллер · серверов: 2</text>
+            <rect x="350" y="100" width="150" height="46" rx="10" fill="#fff" stroke="#3E9B5F" stroke-width="2"/><text x="425" y="120" font-size="12" text-anchor="middle" font-weight="700">app-02</text><text x="425" y="136" font-size="10" text-anchor="middle" fill="#6F6B63">Сервер</text>
+            <rect x="10" y="196" width="130" height="46" rx="10" fill="#fff" stroke="#C8463B" stroke-width="2"/><text x="75" y="216" font-size="12" text-anchor="middle" font-weight="700">db-01</text><text x="75" y="232" font-size="10" text-anchor="middle" fill="#B23A30">Offline</text>
+            <rect x="160" y="196" width="130" height="46" rx="10" fill="#fff" stroke="#E0A526" stroke-width="2"/><text x="225" y="216" font-size="12" text-anchor="middle" font-weight="700">ot-gw-01</text><text x="225" y="232" font-size="10" text-anchor="middle" fill="#A86A12">только ping</text>
+            <line x1="250" y1="58" x2="150" y2="100" stroke="#3E9B5F" stroke-width="2.5"/><line x1="310" y1="58" x2="410" y2="100" stroke="#3E9B5F" stroke-width="2.5"/>
+            <line x1="110" y1="146" x2="80" y2="196" stroke="#C8463B" stroke-width="2.5" stroke-dasharray="5 4"/><line x1="160" y1="146" x2="220" y2="196" stroke="#E0A526" stroke-width="2.5"/>
+          </svg>
+          <div class="ui-card rel" style="font-size:11.5px">
+            <span class="pin l" style="right:-30px;top:8px">5</span>
+            <b>db-01</b> <span class="chip r">Offline</span>
+            <table class="ui-t" style="margin-top:6px">
+              <tr><td>Роль</td><td>Сервер</td></tr>
+              <tr><td>Прямой ответ сервера</td><td>Нет: агент сервера молчит.</td></tr>
+              <tr><td>Через посредника</td><td>Контроллер web-01 получает ответ на ping.</td></tr>
+              <tr><td>Кто контролирует</td><td>web-01</td></tr>
+              <tr><td>Последний прямой сигнал</td><td>13:57</td></tr>
+              <tr><td>Версия агента</td><td>1.8.0</td></tr>
+            </table>
+            <div style="margin-top:6px;color:#A86A12">Агент молчит, но сервер отвечает контроллеру. Проверьте службу агента.</div>
+          </div>
+          <span class="pin r" style="left:-30px;top:120px">4</span>
+        </div>
+        <div style="font-size:11px;color:#6F6B63;margin-top:6px">Обновлено в 14:32</div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend">
+    <li><span class="n">1</span><b>Масштаб</b>: «−» (Уменьшить), «+» (Увеличить), «Показать всё» (Уместить карту в окно), «Обновить». Карту можно двигать мышью и масштабировать колесом.</li>
+    <li><span class="n">2</span><b>Легенда цветов</b> линий и рамок.</li>
+    <li><span class="n">3</span><b>Настройки карты</b> — лимиты и интервалы (таблица ниже). Доступно с правом менять настройки.</li>
+    <li><span class="n">4</span><b>Схема</b>: Central сверху, ниже — серверы-<b>контроллеры</b> (рамка с бежевым фоном), под ними — серверы, за которыми они наблюдают. Метка «резерв» — резервный контроллер, «только ping» — сервер проверяется только пингом.</li>
+    <li><span class="n">5</span><b>Карточка узла</b> (щелчок по узлу): статус, роль, прямой ответ сервера, ответ через посредника, IP, имя хоста, сеть, кто контролирует, серверов под контролем, резервный контроллер, последний прямой сигнал, версия агента и пояснение, что случилось.</li>
+  </ul>
+  <h3>Как читать пояснения</h3>
+  <table>
+    <tr><th>Пояснение на карточке</th><th>Вывод</th></tr>
+    <tr><td>Агент на связи, контроллер видит сервер.</td><td>Всё хорошо.</td></tr>
+    <tr><td>Агент на связи, но контроллер перестал видеть сервер.</td><td>Проблема сети между контроллером и сервером, сам сервер работает.</td></tr>
+    <tr><td>Агент на связи. Контроллер ни разу не получил ответ на ping: возможно, он запрещён.</td><td>Ping (ICMP) закрыт файрволом — не критично.</td></tr>
+    <tr><td>Агент на связи. Адрес сервера недоступен контроллеру: другая сеть или NAT.</td><td>Контроллер в другой сети — назначьте другой.</td></tr>
+    <tr><td>Агент молчит, но сервер отвечает контроллеру. Проверьте службу агента.</td><td>Сервер жив, упала служба <code>serverguard-agent</code>.</td></tr>
+    <tr><td>Агент перестал сообщать о себе.</td><td>И агент, и, возможно, сервер недоступны.</td></tr>
+    <tr><td>Агент ещё не установлен или не подключался.</td><td><a href="#agent-install">Установите агента</a>.</td></tr>
+    <tr><td>Не может связаться с Central: «Имя Central не находится (DNS)», «Central не отвечает», «Нет сетевого маршрута до Central», «Сертификат Central не подтверждён»</td><td>Сервер жив, но не достаёт до Central — причина указана. Сообщение пришло через соседей («Сообщение прошло по цепочке»).</td></tr>
+  </table>
+  <h3>Настройки карты</h3>
+  <table>
+    <tr><th>Параметр</th><th>Что задаёт</th></tr>
+    <tr><td>Серверов напрямую у Central</td><td>Сколько серверов Central проверяет сам, без контроллеров.</td></tr>
+    <tr><td>Серверов у одного контроллера</td><td>Сколько серверов назначать одному контроллеру.</td></tr>
+    <tr><td>Проверять связь каждые, с</td><td>Как часто контроллеры пингуют свои серверы.</td></tr>
+    <tr><td>Считать Offline после молчания, с</td><td>Через сколько секунд тишины сервер становится «не на связи».</td></tr>
+    <tr><td>Включать резерв через, с</td><td>Через сколько секунд недоступности контроллера его подменяет резервный.</td></tr>
+  </table>
+  <div class="box warn">При изменении первых двух значений серверы распределяются по контроллерам заново.</div>
+</section>
+
+<!-- ================= ACCESS ================= -->
+<section class="chapter" id="access">
+  <h2><span class="num">13</span>Доступ</h2>
+  <p class="lead">Кто есть в системе, какие у кого роли, к каким объектам есть доступ, журналы SSH-сессий и операций, временный доступ, базы данных и bastion-хосты. Набор вкладок зависит от ваших прав.</p>
+  <div class="where"><b>Где:</b> верхняя панель → Доступ</div>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>Доступ</div>
+      <div class="body">
+        <div class="ui-tabs rel"><span class="on">Администраторы и области доступа</span><span>Роли и их история</span><span>Роли и разрешения</span><span>Области и исключения</span><span>SSH-сессии</span><span>Операции на серверах</span><span>Временный доступ</span><span>Базы данных</span><span>Bastion-хосты</span></div>
+      </div>
+    </div>
+    <figcaption>Вкладки раздела «Доступ» (у Super Administrator — все девять)</figcaption>
+  </figure>
+  <svg class="dg" viewBox="0 0 1000 200" role="img" aria-label="Как складывается доступ">
+    <rect x="10" y="30" width="200" height="120" rx="12" fill="#292A26"/>
+    <text x="110" y="62" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">Администратор</text>
+    <text x="110" y="86" fill="#C9C6BA" font-size="12" text-anchor="middle">Иван</text>
+    <rect x="280" y="10" width="220" height="70" rx="12" fill="#fff" stroke="#D66C35" stroke-width="2"/>
+    <text x="390" y="38" font-size="14" font-weight="700" text-anchor="middle">Роль «Оператор»</text>
+    <text x="390" y="58" font-size="12" text-anchor="middle" fill="#6F6B63">набор разрешений</text>
+    <rect x="280" y="100" width="220" height="70" rx="12" fill="#fff" stroke="#D66C35" stroke-width="2"/>
+    <text x="390" y="128" font-size="14" font-weight="700" text-anchor="middle">Область роли</text>
+    <text x="390" y="148" font-size="12" text-anchor="middle" fill="#6F6B63">Kyiv-DC / Prod-IT</text>
+    <rect x="570" y="100" width="190" height="70" rx="12" fill="#F8E0DD" stroke="#B23A30" stroke-width="2"/>
+    <text x="665" y="128" font-size="14" font-weight="700" text-anchor="middle" fill="#B23A30">Исключение</text>
+    <text x="665" y="148" font-size="12" text-anchor="middle" fill="#B23A30">кроме db-01</text>
+    <rect x="820" y="50" width="170" height="90" rx="12" fill="#E1F1E6" stroke="#2F7D4F" stroke-width="2"/>
+    <text x="905" y="82" font-size="14" font-weight="700" text-anchor="middle" fill="#2F7D4F">Итог</text>
+    <text x="905" y="102" font-size="12" text-anchor="middle" fill="#2F7D4F">web-01, app-02</text>
+    <text x="905" y="120" font-size="12" text-anchor="middle" fill="#2F7D4F">только права оператора</text>
+    <g stroke="#D66C35" stroke-width="2.5" fill="none" marker-end="url(#ar)">
+      <path d="M212 70 L276 45"/><path d="M212 110 L276 135"/><path d="M502 135 L566 135"/><path d="M502 45 C 700 45, 760 70, 816 85"/><path d="M762 135 L816 110"/>
+    </g>
+    <text x="500" y="195" font-size="13" text-anchor="middle" fill="#6F6B63">Роли не складываются: каждая роль действует только в своей области. Исключение (запрет) сильнее любого доступа выше по иерархии.</text>
+  </svg>
+
+  <h3 id="acc-admins">Вкладка «Администраторы и области доступа»</h3>
+  <p>Доступна только Super Administrator («Эта страница доступна только главному администратору»). Администраторы показаны схемой: роль, статус, что может.</p>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>Доступ — Администраторы и области доступа</div>
+      <div class="body">
+        <div class="ui-row rel" style="justify-content:space-between">
+          <span style="font-size:12px;color:#4B4A44">Всего: 4. Главных администраторов: 2. Не зарегистрировались: 1</span>
+          <span class="rel"><span class="ui-btn">−</span> <span class="ui-btn">+</span> <span class="ui-btn">Показать всё</span> <span class="ui-btn">Обновить</span> <span class="ui-btn pri">Создать администратора</span><span class="pin d" style="right:40px;top:-30px">1</span><span class="pin d" style="left:10px;top:-30px">2</span></span>
+        </div>
+        <div class="split3 rel">
+          <span class="pin r" style="left:-30px;top:30px">3</span>
+          <div class="ui-card" style="background:#FFF5E8"><b>Ольга Коваленко</b><br><span style="font-size:11px">olga.k · Super Administrator</span><br><span class="chip g">Активен</span><br><span style="font-size:11px;color:#6F6B63">Полный доступ ко всему</span></div>
+          <div class="ui-card"><b>Иван Петренко</b><br><span style="font-size:11px">ivan.p · Оператор</span><br><span class="chip g">Активен</span><br><span style="font-size:11px;color:#6F6B63">Просмотр и управление агентами</span></div>
+          <div class="ui-card"><b>Мария Бойко</b><br><span style="font-size:11px">maria.b · Аудитор</span><br><span class="chip y">Ждёт регистрации</span><br><span style="font-size:11px;color:#6F6B63">Ещё не зарегистрирован. Ссылка действует до 29.12 10:00</span></div>
+        </div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend">
+    <li><span class="n">1</span><b>Создать администратора</b> — мастер из трёх шагов (ниже).</li>
+    <li><span class="n">2</span><b>Масштаб схемы</b> и <b>Обновить</b>.</li>
+    <li><span class="n">3</span><b>Карточки администраторов</b>. Щелчок — окно «Сведения об администраторе». Правая кнопка — «Пересоздать ссылку» (новая ссылка и новый временный пароль, старые перестанут работать).</li>
+  </ul>
+  <table>
+    <tr><th>Статус</th><th>Значение</th></tr>
+    <tr><td><span class="chip g">Активен</span></td><td>Зарегистрировался и может входить.</td></tr>
+    <tr><td><span class="chip y">Приглашён / Ждёт регистрации</span></td><td>Ссылка выдана, ещё не использована.</td></tr>
+    <tr><td><span class="chip r">Ссылка истекла / Нет ссылки</span></td><td>Нужно «Пересоздать ссылку».</td></tr>
+    <tr><td><span class="chip r">Заблокирован</span> / <span class="chip gr">Отключён</span></td><td>Войти не может.</td></tr>
+  </table>
+  <h4>Мастер «Создать администратора»</h4>
+  <ol class="steps">
+    <li><b>Личные данные</b>: Имя, Фамилия, Логин, Электронная почта (все обязательны).</li>
+    <li><b>Роль и приглашение</b>: «Роль администратора» (Администратор инфраструктуры, OT, безопасности, Оператор, Обслуживание, Аудитор, Наблюдатель) и «Срок приглашения» (минуты, 1 час или «Без срока»).</li>
+    <li><b>Доступ к инфраструктуре</b>: отметьте в дереве дата-центры, зоны, группы или серверы. Отмеченный родитель даёт доступ ко всему внутри. Нужно выбрать хотя бы один объект.</li>
+    <li>Нажмите <span class="ui-btn pri">Создать администратора</span>. Окно «Создан администратор» покажет имя, логин, <b>временный пароль</b>, роль и <b>ссылку приглашения</b> (она уже скопирована в буфер обмена). Кнопки: <span class="ui-btn">Скопировать ссылку</span>, <span class="ui-btn">Закрыть</span>.</li>
+  </ol>
+  <div class="box danger"><b>Ссылка и пароль показываются один раз</b>Потом их можно только создать заново («Пересоздать ссылку»). Передайте ссылку и пароль двумя разными способами — например, ссылку по почте, пароль по телефону.</div>
+  <div class="box info">Полный доступ и роль Super Administrator выдаются позже, когда человек зарегистрируется: откройте администратора и нажмите «Назначить Super Administrator» или «Изменить доступ» → «Выдача полного доступа». Для обоих нужен ваш <a href="#keys">ключ безопасности</a>.</div>
+  <h4>Окно «Сведения об администраторе»</h4>
+  <table>
+    <tr><th>Элемент</th><th>Что показывает / делает</th></tr>
+    <tr><td>Учётная запись</td><td>Название, имя пользователя, почта, роль, статус, дата регистрации.</td></tr>
+    <tr><td>Права на инфраструктуру</td><td>Дерево доступных объектов или «Полный доступ: все дата-центры, зоны, группы и серверы» / «Доступ не выдан.»</td></tr>
+    <tr><td><span class="ui-btn">Изменить доступ</span></td><td>Окно «Изменение доступа к инфраструктуре»: отметьте объекты, или включите «Выдача полного доступа» (нужен ключ безопасности) → <span class="ui-btn pri">Сохранить права</span>.</td></tr>
+    <tr><td><span class="ui-btn">Назначить Super Administrator</span></td><td>Защищённая операция: нужен ключ и подтверждение второго Super Administrator.</td></tr>
+    <tr><td><span class="ui-btn red">Удаление администратора</span></td><td>Защищённая операция с причиной.</td></tr>
+    <tr><td>Сеансы</td><td>Список компьютеров, где этот администратор вошёл.</td></tr>
+  </table>
+
+  <h3 id="acc-roles">Вкладка «Роли и их история»</h3>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>Доступ — Роли и их история</div>
+      <div class="body">
+        <div class="ui-row rel"><span class="ui-in" style="flex:1">Поиск по имени, логину или почте</span><span class="ui-sel">Любая роль</span><span class="ui-sel">Любое состояние</span><span class="ui-btn">Обновить</span><span class="pin d" style="left:30px;top:-30px">1</span></div>
+        <div class="split rel">
+          <table class="ui-t"><tr><th>Администратор</th><th>Логин</th><th>Роли</th><th>Состояние</th><th>Последняя активность</th></tr>
+            <tr class="sel"><td>Иван Петренко</td><td>ivan.p</td><td>Оператор</td><td><span class="chip g">Активен</span></td><td>сегодня 13:40</td></tr>
+            <tr><td>Мария Бойко</td><td>maria.b</td><td>Аудитор</td><td><span class="chip gr">Ещё не входил</span></td><td>—</td></tr></table>
+          <div class="ui-card rel" style="font-size:11.5px">
+            <span class="pin l" style="right:-30px;top:6px">2</span>
+            Состояние: Активен · Областей доступа: 1 · Последний вход: 13:40
+            <div class="ui-row" style="margin-top:6px"><span class="ui-btn pri">Назначить роль...</span><span class="ui-btn">Отозвать роль...</span><span class="ui-btn red">Заблокировать...</span><span class="ui-btn">Разблокировать...</span></div>
+            <b>Назначения и их история</b>
+            <table class="ui-t"><tr><th>Роль</th><th>Состояние</th><th>С</th><th>До</th><th>Кто выдал / причина</th></tr>
+              <tr><td>Оператор</td><td><span class="chip g">Действует</span></td><td>01.12</td><td>бессрочно</td><td>olga.k: дежурная смена</td></tr>
+              <tr><td>Обслуживание</td><td><span class="chip gr">Срок истёк</span></td><td>20.12</td><td>20.12 18:00</td><td>olga.k: замена дисков</td></tr></table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend">
+    <li><span class="n">1</span><b>Поиск и фильтры</b> по роли и состоянию (Активен, Заблокирован, Ещё не входил, Отключён).</li>
+    <li><span class="n">2</span><b>Карточка выбранного</b>: состояние, сколько областей, последний вход, кнопки и вся история назначений (и после отзыва).</li>
+  </ul>
+  <table>
+    <tr><th>Кнопка</th><th>Что делает</th></tr>
+    <tr><td><span class="ui-btn pri">Назначить роль...</span></td><td>Окно: «Роль», «Начинается позже» (дата начала), «Заканчивается» (дата конца), «Причина», «Служебный комментарий» и блок «Администратор получит» — какие <i>новые</i> разрешения человек получит. Если ничего нового — «Ничего нового: текущие роли уже дают всё это». Для временных ролей конец обязателен, роль не продлевается автоматически, а областью должны быть выбранные серверы.</td></tr>
+    <tr><td><span class="ui-btn">Отозвать роль...</span></td><td>Роль прекратится сразу, назначение останется в истории. Нужна причина.</td></tr>
+    <tr><td><span class="ui-btn red">Заблокировать...</span></td><td>Все сеансы человека сразу завершатся; войти можно будет только после разблокировки супер-администратором. Нужна причина.</td></tr>
+    <tr><td><span class="ui-btn">Разблокировать...</span></td><td>Снимает блокировку (с причиной).</td></tr>
+  </table>
+  <div class="box info">Эти действия Central подтверждает вашим паролем (окно «Подтверждение действия»). Администратор безопасности и аудитор видят эту вкладку без кнопок.</div>
+  <table>
+    <tr><th>Состояние назначения</th><th>Значение</th></tr>
+    <tr><td>Действует</td><td>Роль работает сейчас.</td></tr>
+    <tr><td>Ещё не началась</td><td>Дата начала в будущем.</td></tr>
+    <tr><td>Срок истёк</td><td>Дата конца прошла.</td></tr>
+    <tr><td>Отозвана</td><td>Отозвана вручную.</td></tr>
+    <tr><td>Недействительна (нет срока окончания)</td><td>Временной роли не задан конец — она не действует.</td></tr>
+  </table>
+
+  <h3 id="acc-custom">Вкладка «Роли и разрешения»</h3>
+  <p>Список системных и своих ролей с их разрешениями. Здесь создают собственные роли (право <code>roles.custom.manage</code>).</p>
+  <table>
+    <tr><th>Кнопка / поле</th><th>Что делает</th></tr>
+    <tr><td><span class="ui-btn pri">Новая роль...</span></td><td>Окно «Новая роль»: <b>Код</b> (3–64 строчные латинские буквы, цифры, «_», первая — буква; например <code>night_operator</code>), <b>Название</b>, <b>Описание</b>, <b>Сетей</b> (Сети IT / Сети OT / Всем сетям), «Каждое назначение заканчивается через» (1–365 дней или без срока) и список разрешений с колонкой «Риск».</td></tr>
+    <tr><td><span class="ui-btn">Изменить...</span></td><td>Изменить свою роль (системные роли не меняются).</td></tr>
+    <tr><td><span class="ui-btn red">В архив...</span></td><td>«Все назначения роли закончатся сейчас и останутся в истории.» Нужна причина.</td></tr>
+    <tr><td>Колонка «Вид»</td><td><i>системная</i> или <i>своя</i>.</td></tr>
+    <tr><td>Риск разрешения</td><td>критический / высокий / средний / низкий. «Опасное: в системные роли не входит» — такие разрешения можно дать только своей ролью; программа предупредит: «ими сможет пользоваться каждый с этой ролью в пределах своей области».</td></tr>
+  </table>
+
+  <h3 id="acc-bind">Вкладка «Области и исключения»</h3>
+  <p>Точные записи о доступе: к каким объектам, для какой роли, с какими разрешениями, в какое время и из каких сетей. И запреты-исключения.</p>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>Доступ — Области и исключения</div>
+      <div class="body">
+        <div class="ui-row" style="margin-top:30px"><span>Администратор:</span><span class="rel"><span class="ui-sel">Иван Петренко</span><span class="pin d" style="left:50%;margin-left:-13px;top:-34px">1</span></span><span class="rel"><span class="ui-btn pri">Добавить доступ или исключение...</span><span class="pin d" style="left:50%;margin-left:-13px;top:-34px">2</span></span><span class="rel"><span class="ui-btn">Отозвать...</span><span class="pin d" style="left:50%;margin-left:-13px;top:-34px">3</span></span><span class="rel"><span class="ui-btn">Новый администратор (мастер)...</span><span class="pin d" style="left:50%;margin-left:-13px;top:-34px">4</span></span><span class="rel"><span class="ui-btn">Кто имеет доступ...</span><span class="pin d" style="left:50%;margin-left:-13px;top:-34px">5</span></span><span class="ui-btn">Обновить</span></div>
+        <table class="ui-t"><tr><th>Объект</th><th>Уровень</th><th>Вид</th><th>Роль</th><th>Разрешения</th><th>Период</th><th>Условия</th><th>Состояние</th><th>Причина</th></tr>
+          <tr><td>Prod-IT</td><td>Сетевая зона</td><td><span class="chip g">Доступ</span></td><td>Оператор</td><td>все разрешения роли</td><td>с 01.12</td><td>Пн–Пт 08:00–20:00, 10.0.0.0/8</td><td>Действует</td><td>Дежурства</td></tr>
+          <tr><td>db-01</td><td>Сервер</td><td><span class="chip r">Исключение (запрет)</span></td><td>все роли</td><td>—</td><td>всегда</td><td></td><td>Действует</td><td>Только для DBA</td></tr></table>
+        <div style="font-size:11px;color:#6F6B63;margin-top:6px">Исключение (запрет) сильнее любого доступа выше по иерархии. Central проверяет каждый запрос; здесь только показано, что в нём записано.</div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend">
+    <li><span class="n">1</span><b>Администратор</b> — чьи записи показать.</li>
+    <li><span class="n">2</span><b>Добавить доступ или исключение...</b> — окно: «Вид» (Доступ (разрешить) / Исключение (запретить)), «Для» (роль или все роли), дерево объектов, «Только эти разрешения» (пусто — все разрешения роли), «Только в рабочие дни с … до …», «Заканчивается», «Только из сетей» (например 10.0.0.0/8), «Причина».</li>
+    <li><span class="n">3</span><b>Отозвать...</b> — отозвать выбранную запись с причиной.</li>
+    <li><span class="n">4</span><b>Новый администратор (мастер)...</b> — расширенный мастер: несколько ролей, у каждой своя область и срок, исключения, ссылка на 15 минут / 1 час / 1 день → «Создать и пригласить».</li>
+    <li><span class="n">5</span><b>Кто имеет доступ...</b> — выберите объект и нажмите «Показать»: все администраторы, роль, через что получен доступ и до какого времени.</li>
+  </ul>
+  <div class="box example"><b>Пример: оператор не должен трогать базу</b>Иван имеет доступ к сети Prod-IT. Чтобы db-01 был ему недоступен, добавьте «Исключение (запретить)» на объекте db-01 для «Все роли администратора» с причиной «Только для DBA». Теперь db-01 пропадёт у Ивана из Обзора, Активов и Карты, а прямые запросы к нему Central отклонит.</div>
+
+  <h3 id="acc-ssh">Вкладка «SSH-сессии»</h3>
+  <p>Журнал всех SSH-сессий, открытых из программы: сервер, администратор, «Под именем» (пользователь Linux), с какого адреса, начата, завершена, состояние (Открыта, Завершается, Нет связи, Завершена), как завершилась, получено / отправлено байт.</p>
+  <table>
+    <tr><th>Элемент</th><th>Что делает</th></tr>
+    <tr><td>☑ Только открытые сессии</td><td>Показать только идущие сейчас.</td></tr>
+    <tr><td><span class="ui-btn red">Завершить сессию...</span></td><td>Программа пользователя закроет сессию в течение минуты. Нужна причина. У пользователя появится «Сессию завершил администратор».</td></tr>
+    <tr><td><span class="ui-btn">Обновить</span></td><td>Перечитать журнал.</td></tr>
+  </table>
+
+  <h3 id="acc-ops">Вкладка «Операции на серверах»</h3>
+  <p>Журнал <a href="#srvops">операций на серверах</a>: сервер, администратор, операция, под каким именем, состояние, заявка, код выхода, кто одобрил. Фильтры состояний: Ждёт подтверждения, Разрешено, не завершено, Выполнена, Неудачные, Отклонена, Срок истёк.</p>
+  <table>
+    <tr><th>Кнопка</th><th>Что делает</th></tr>
+    <tr><td><span class="ui-btn pri">Одобрить...</span></td><td>Вы подтверждаете операцию как <b>второй администратор</b> (например, восстановление базы). Нужна причина. После одобрения автор запускает операцию.</td></tr>
+    <tr><td><span class="ui-btn red">Отклонить...</span></td><td>Отклонить операцию с причиной.</td></tr>
+  </table>
+
+  <h3 id="acc-temp">Вкладка «Временный доступ»</h3>
+  <p>Заявки «дайте мне больше доступа на время». Любой с правом <code>access.requests.create</code> может запросить, а тот, у кого есть <code>access.requests.approve</code>, — выдать.</p>
+  <table>
+    <tr><th>Кнопка</th><th>Что делает</th></tr>
+    <tr><td><span class="ui-btn pri">Запросить временный доступ...</span></td><td>Окно «Больше доступа для моих ролей»: роль, «До» (когда закончится), «Причина», один объект в дереве. «Запрос отправлен.»</td></tr>
+    <tr><td><span class="ui-btn">Выдать...</span></td><td>Одобрить заявку («Выдать доступ»).</td></tr>
+    <tr><td><span class="ui-btn red">Отклонить...</span></td><td>«Почему?» — причина обязательна.</td></tr>
+    <tr><td><span class="ui-btn">Отозвать запрос</span></td><td>Автор сам отменяет свою заявку.</td></tr>
+  </table>
+  <p>Колонки: Кто, Роль, Где, До, Причина, Состояние (Ожидает решения, Выдан, Отклонена, Отозван запрашивающим, Срок истёк), Решил.</p>
+
+  <h3 id="acc-db">Вкладка «Базы данных»</h3>
+  <p>Базы данных PostgreSQL на серверах и что вам с ними можно: видеть, читать данные, делать резервную копию, восстанавливать.</p>
+  <table>
+    <tr><th>Элемент</th><th>Что делает</th></tr>
+    <tr><td>Сервер: ▾</td><td>Выбор сервера.</td></tr>
+    <tr><td><span class="ui-btn pri">Зарегистрировать СУБД...</span></td><td>Указать, что на сервере есть PostgreSQL (название, порт 5432). Без этого: «На этом сервере не зарегистрирована СУБД».</td></tr>
+    <tr><td><span class="ui-btn">Операции на сервере...</span></td><td>Открывает окно <a href="#srvops">операций</a>: «Список баз данных», «Список схем», «Чтение данных», «Резервная копия базы», «Восстановление базы из копии».</td></tr>
+  </table>
+  <div class="box info">Базы появляются в списке после операции «Список баз данных». Запросы выполняет клиент СУБД на самом сервере; пароли баз нигде не хранятся.</div>
+
+  <h3 id="acc-bastion">Вкладка «Bastion-хосты»</h3>
+  <p>Bastion — промежуточный сервер, через который программа подключается к серверам в закрытых сетях. Он только передаёт зашифрованное соединение; программа проверяет ключи и bastion, и целевого сервера.</p>
+  <svg class="dg" viewBox="0 0 1000 120" role="img" aria-label="Подключение через bastion">
+    <rect x="20" y="30" width="200" height="60" rx="12" fill="#292A26"/><text x="120" y="66" fill="#fff" font-size="14" text-anchor="middle" font-weight="700">Ваш компьютер</text>
+    <rect x="400" y="30" width="200" height="60" rx="12" fill="#fff" stroke="#D66C35" stroke-width="2"/><text x="500" y="58" font-size="14" text-anchor="middle" font-weight="700">bastion-kyiv</text><text x="500" y="76" font-size="11" text-anchor="middle" fill="#6F6B63">ключ проверен</text>
+    <rect x="780" y="30" width="200" height="60" rx="12" fill="#fff" stroke="#C9C6BA"/><text x="880" y="58" font-size="14" text-anchor="middle" font-weight="700">db-01</text><text x="880" y="76" font-size="11" text-anchor="middle" fill="#6F6B63">ключ проверен</text>
+    <g stroke="#D66C35" stroke-width="3" marker-end="url(#ar)"><line x1="222" y1="60" x2="396" y2="60"/><line x1="602" y1="60" x2="776" y2="60"/></g>
+    <text x="310" y="50" font-size="11" text-anchor="middle" fill="#753D20">SSH</text><text x="690" y="50" font-size="11" text-anchor="middle" fill="#753D20">туннель внутри SSH</text>
+  </svg>
+  <table>
+    <tr><th>Кнопка</th><th>Что делает</th></tr>
+    <tr><td><span class="ui-btn pri">Новый bastion...</span></td><td>Название, адрес (имя или IP), порт (1–65535), пользователь Linux, <b>отпечаток ключа</b> вида <code>SHA256:…</code> (на bastion: <code>ssh-keygen -lf</code>), «Где» действует: вся компания, площадка или сетевая зона.</td></tr>
+    <tr><td><span class="ui-btn">Изменить...</span></td><td>Изменить данные bastion.</td></tr>
+    <tr><td><span class="ui-btn red">В архив...</span></td><td>Убрать bastion (с причиной).</td></tr>
+    <tr><td><span class="ui-btn">Маршрут SSH...</span></td><td>Отметить сетевые зоны или серверы, которые ходят через этот bastion, или «Напрямую (без bastion)».</td></tr>
+  </table>
+  <div class="box tip"><b>Порядок выбора маршрута</b>К серверу подключаются через его собственный bastion, иначе через bastion его сетевой зоны, иначе напрямую.</div>
+</section>
+
+<!-- ================= OPERATIONS ================= -->
+<section class="chapter" id="operations">
+  <h2><span class="num">14</span>Операции и ключи безопасности</h2>
+  <p class="lead">Опасные действия (удаление объектов, выдача полного доступа, назначение Super Administrator, отзыв агентов) в ServerGuard не выполняются сразу. Они становятся <b>защищёнными операциями</b>: с причиной, подтверждением и, для критичных, — вторым Super Administrator и периодом ожидания.</p>
+  <div class="where"><b>Где:</b> верхняя панель → Операции → вкладки «Операции» и «Ключи безопасности»</div>
+
+  <h3 id="protected">Как проходит защищённая операция</h3>
+  <svg class="dg" viewBox="0 0 1000 230" role="img" aria-label="Жизненный цикл защищённой операции">
+    <g font-size="12.5" text-anchor="middle">
+      <rect x="10" y="30" width="150" height="74" rx="12" fill="#292A26"/><text x="85" y="60" fill="#fff" font-weight="700">1. Запрос</text><text x="85" y="80" fill="#C9C6BA">«Удалить …»</text>
+      <rect x="190" y="30" width="160" height="74" rx="12" fill="#292A26"/><text x="270" y="60" fill="#fff" font-weight="700">2. Последствия</text><text x="270" y="80" fill="#C9C6BA">Central считает,</text><text x="270" y="96" fill="#C9C6BA">что затронет</text>
+      <rect x="380" y="30" width="160" height="74" rx="12" fill="#292A26"/><text x="460" y="60" fill="#fff" font-weight="700">3. Подтверждение</text><text x="460" y="80" fill="#C9C6BA">пароль + ключ</text><text x="460" y="96" fill="#C9C6BA">безопасности</text>
+      <rect x="570" y="30" width="170" height="74" rx="12" fill="#fff" stroke="#D66C35" stroke-width="2"/><text x="655" y="60" font-weight="700">4. Второй Super Admin</text><text x="655" y="80" fill="#6F6B63">для критичных</text><text x="655" y="96" fill="#6F6B63">операций</text>
+      <rect x="770" y="30" width="100" height="74" rx="12" fill="#FBEFD6" stroke="#EBCF97"/><text x="820" y="62" font-weight="700" fill="#A86A12">5. Ожидание</text><text x="820" y="82" fill="#A86A12">можно отменить</text>
+      <rect x="890" y="30" width="100" height="74" rx="12" fill="#D66C35"/><text x="940" y="62" fill="#fff" font-weight="700">6. Выполнена</text><text x="940" y="82" fill="#fff">в архив 90 дн.</text>
+    </g>
+    <g stroke="#D66C35" stroke-width="3" marker-end="url(#ar)"><line x1="162" y1="67" x2="186" y2="67"/><line x1="352" y1="67" x2="376" y2="67"/><line x1="542" y1="67" x2="566" y2="67"/><line x1="742" y1="67" x2="766" y2="67"/><line x1="872" y1="67" x2="886" y2="67"/></g>
+    <g font-size="12" fill="#B23A30" text-anchor="middle">
+      <path d="M460 106 L460 150" stroke="#B23A30" stroke-width="2" marker-end="url(#ar)"/><text x="460" y="170">Отклонена / Срок истёк</text>
+      <path d="M820 106 L820 150" stroke="#B23A30" stroke-width="2" marker-end="url(#ar)"/><text x="820" y="170">Отменена</text>
+    </g>
+    <text x="500" y="215" font-size="13" text-anchor="middle" fill="#6F6B63">Если что-то пошло не так на этапе выполнения — «Не выполнена, ничего не изменено».</text>
+  </svg>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>Защищённая операция</div>
+      <div class="body">
+        <div class="ui-card" style="max-width:700px;margin:auto">
+          <b style="font-size:14px">Удаление в архив: группа «Web»</b>
+          <div class="rel" style="margin-top:8px"><b>Что будет затронуто</b><span class="pin l" style="right:-38px;top:0">1</span>
+            <table class="ui-t" style="margin-top:4px"><tr><th>Тип</th><th></th></tr>
+              <tr><td>Группа</td><td>Групп: 1</td></tr><tr><td>Сервер</td><td>Серверов: 2 · Из них сейчас на связи: 2</td></tr>
+              <tr><td>Агент</td><td>Агентов потеряют доступ: 2</td></tr><tr><td>Контроллер</td><td>Других серверов останутся без контроллера: 1</td></tr></table>
+            <div style="font-size:11px;color:#6F6B63">Объекты уйдут в архив на 90 дней. Журнал и телеметрия сохранятся.</div>
+          </div>
+          <div class="rel" style="margin-top:8px">☑ Удалить и всё внутри, всего объектов: 5<span class="pin l" style="right:-38px;top:0">2</span></div>
+          <div class="rel"><span class="ui-lbl">Причина (останется в журнале):</span><span class="ui-in f">Сервисы перенесены в Lviv-DC, тикет OPS-512</span><span class="pin l" style="right:-38px;top:24px">3</span></div>
+          <div class="rel" style="font-size:11.5px;margin-top:6px;color:#753D20">Нужно: ваш пароль и ключ безопасности, подтверждение второго Super Administrator, ожидание 1 ч<span class="pin l" style="right:-38px;top:0">4</span></div>
+          <div class="rel" style="text-align:right;margin-top:10px"><span class="ui-btn">Закрыть</span> <span class="ui-btn pri">Запросить и подтвердить</span><span class="pin l" style="right:-38px;top:0">5</span></div>
+        </div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend">
+    <li><span class="n">1</span><b>Что будет затронуто</b> — Central сам считает последствия: сколько дата-центров, сетей, групп, серверов, сколько из них на связи, сколько агентов потеряют доступ, сколько серверов останутся без контроллера, незавершённые установки агентов и т.д. («Central проверяет последствия…»).</li>
+    <li><span class="n">2</span><b>Удалить и всё внутри</b> — если внутри есть объекты, это нужно подтвердить явно.</li>
+    <li><span class="n">3</span><b>Причина</b> — не менее 5 символов, сохраняется в журнале навсегда.</li>
+    <li><span class="n">4</span><b>Нужно</b>: что потребуется — ваш пароль, ключ безопасности, второй Super Administrator, ожидание.</li>
+    <li><span class="n">5</span><b>Запросить и подтвердить</b> — введите пароль, затем PIN ключа в окне Windows и коснитесь ключа. Итог: «Подтверждено. Central выполнит операцию через 1 ч. До этого её можно отменить на странице «Операции»» или «Ваше подтверждение принято. Теперь операцию должен подтвердить другой Super Administrator».</li>
+  </ul>
+  <h3>Вкладка «Операции»</h3>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>Операции</div>
+      <div class="body">
+        <div class="ui-row rel"><span>☑ Только открытые</span><span class="ui-btn">Обновить</span><span style="font-size:11px;color:#6F6B63">Открытых операций: 1</span><span class="pin d" style="left:20px;top:-30px">1</span></div>
+        <div class="split rel">
+          <table class="ui-t"><tr><th>Создана</th><th>Операция</th><th>Объект</th><th>Уровень</th><th>Состояние</th><th>Запросил</th></tr>
+            <tr class="sel"><td>14:05</td><td>Удаление в архив</td><td>Web</td><td><span class="chip r">CRITICAL</span></td><td>Ожидает подтверждения</td><td>olga.k</td></tr>
+            <tr><td>вчера</td><td>Выдача полного доступа</td><td>ivan.p</td><td><span class="chip y">HIGH</span></td><td>Выполнена</td><td>olga.k</td></tr></table>
+          <div class="ui-card rel" style="font-size:11.5px">
+            <span class="pin l" style="right:-30px;top:6px">2</span>
+            Что: Удаление в архив «Web»<br>Причина: Сервисы перенесены…<br>Запросил: olga.k<br>Подтвердить до: 29.12 14:05<br>Подтверждения: пароль, ключ «Синий, в сейфе»; нужен второй Super Administrator
+            <div class="ui-row rel" style="margin-top:8px"><span class="ui-btn pri">Подтвердить</span><span class="ui-btn red">Отклонить</span><span class="ui-btn">Отменить операцию</span><span class="pin l inl">3</span></div>
+            <b>История</b><br><span style="color:#6F6B63">14:05 Создана · 14:06 Одобрена (olga.k)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend" style="margin-top:26px">
+    <li><span class="n">1</span><b>Только открытые</b> — скрыть завершённые операции. <b>Обновить</b>.</li>
+    <li><span class="n">2</span><b>Карточка операции</b>: что, причина, кто запросил, «Подтвердить до», «Будет выполнена после», полученные подтверждения, затронутые объекты, история.</li>
+    <li><span class="n">3</span><b>Подтвердить</b> (вы — второй Super Administrator), <b>Отклонить</b> (с причиной), <b>Отменить операцию</b> (автор или любой Super Administrator до выполнения, с причиной).</li>
+  </ul>
+  <table>
+    <tr><th>Состояние операции</th><th>Значение</th></tr>
+    <tr><td>Ожидает подтверждения</td><td>Нужны ещё подтверждения.</td></tr>
+    <tr><td>Период ожидания</td><td>Все подтверждения есть, Central ждёт заданное время. Ещё можно отменить.</td></tr>
+    <tr><td>Выполнена</td><td>Сделано.</td></tr>
+    <tr><td>Отклонена / Отменена / Срок истёк</td><td>Ничего не изменено.</td></tr>
+    <tr><td>Не выполнена</td><td>Ошибка при выполнении, ничего не изменено.</td></tr>
+  </table>
+  <h4>Частые отказы Central</h4>
+  <table>
+    <tr><th>Сообщение</th><th>Что делать</th></tr>
+    <tr><td>Вы уже подтвердили эту операцию. Второе подтверждение должно прийти от другого человека.</td><td>Попросите другого Super Administrator.</td></tr>
+    <tr><td>Вы стали Super Administrator меньше 24 часов назад.</td><td>Новый Super Administrator не может сразу быть вторым подтверждающим.</td></tr>
+    <tr><td>Central требует ключ безопасности, одного пароля недостаточно.</td><td>Зарегистрируйте ключ (ниже).</td></tr>
+    <tr><td>Объект изменился с момента запроса. Проверьте последствия ещё раз.</td><td>Закройте окно и запросите операцию заново.</td></tr>
+    <tr><td>Слишком много открытых операций.</td><td>Завершите или отмените часть.</td></tr>
+  </table>
+
+  <h3 id="keys">Вкладка «Ключи безопасности»</h3>
+  <p>Ключом FIDO2 (например, YubiKey с PIN-кодом) подтверждаются удаления, выдача полного доступа и отзыв агентов. Зарегистрируйте <b>два разных ключа</b>: основной и резервный. Новый ключ начинает работать после подтверждения, а для операций CRITICAL — ещё через 24 часа. Работает в Windows 10 1903 и новее.</p>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>Операции — Ключи безопасности</div>
+      <div class="body">
+        <table class="ui-t"><tr><th>Администратор</th><th>Ключ</th><th>Название</th><th>Модель</th><th>Состояние</th><th>Последнее использование</th></tr>
+          <tr><td>Ольга Коваленко (вы)</td><td>Основной</td><td>Синий, в сейфе</td><td>YubiKey 5 NFC</td><td><span class="chip g">Действует, проверен на Central</span></td><td>сегодня 14:06</td></tr>
+          <tr class="sel"><td>Ольга Коваленко (вы)</td><td>Резервный</td><td>Чёрный, дома</td><td>YubiKey 5C</td><td><span class="chip y">Ждёт подтверждения</span></td><td>—</td></tr></table>
+        <div class="ui-row rel" style="margin-top:8px"><span class="ui-btn pri">Зарегистрировать основной</span><span class="ui-btn">Зарегистрировать резервный</span><span class="pin l inl">1</span><span class="ui-btn">Подтвердить выбранный</span><span class="pin l inl">2</span><span class="ui-btn red">Отозвать выбранный</span><span class="pin l inl">3</span><span class="ui-btn">Обновить</span></div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend" style="margin-top:26px">
+    <li><span class="n">1</span><b>Зарегистрировать основной / резервный</b> — вставьте ключ, дайте понятное название («Синий, в сейфе»), введите пароль и следуйте окну Windows (PIN, касание). Если Windows спросит разрешение передать сведения о ключе — согласитесь: по ним Central узнаёт модель.</li>
+    <li><span class="n">2</span><b>Подтвердить выбранный</b> — подтвердить новый ключ <i>своим рабочим</i> ключом (вставьте рабочий, а не новый). Если рабочего ключа нет — попросите другого Super Administrator: он сверит с вами отпечаток по телефону или лично.</li>
+    <li><span class="n">3</span><b>Отозвать выбранный</b> — ключ сразу перестанет работать, а открытые операции, подтверждённые им, отменятся. Вернуть нельзя — только зарегистрировать заново.</li>
+  </ul>
+  <div class="box warn">Состояние «Модель запрещена» — эта модель ключа не разрешена на Central. Разрешённые модели задаёт администратор Central командой <code>security_admin.py allow-model</code>.</div>
+</section>
+
+<!-- ================= SECURITY ================= -->
+<section class="chapter" id="security">
+  <h2><span class="num">15</span>Безопасность: инциденты и политики</h2>
+  <p class="lead">Рабочее место администратора безопасности: учёт и расследование инцидентов, политики безопасности и их нарушения.</p>
+  <div class="where"><b>Где:</b> верхняя панель → Безопасность → вкладки «Инциденты» и «Политики безопасности»</div>
+
+  <h3>Инциденты</h3>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>Безопасность — Инциденты</div>
+      <div class="body">
+        <div class="ui-row rel"><span class="ui-sel">Открытые инциденты</span><span class="ui-sel">Любая важность</span><span>☐ Назначенные мне</span><span class="ui-in" style="flex:1">Поиск по названию</span><span class="ui-btn">Обновить</span><span class="ui-btn pri">Зарегистрировать инцидент</span>
+          <span class="pin d" style="left:40px;top:-30px">1</span><span class="pin d" style="right:60px;top:-30px">2</span></div>
+        <div class="split rel">
+          <table class="ui-t"><tr><th>Номер</th><th>Название</th><th>Важность</th><th>Статус</th><th>Сервер</th><th>Ответственные</th><th>Обнаружен</th></tr>
+            <tr class="sel"><td>INC-17</td><td>Открыт PostgreSQL наружу</td><td><span class="chip r">Высокая</span></td><td>Анализируется</td><td>db-01</td><td>Ольга</td><td>14:20</td></tr>
+            <tr><td>INC-16</td><td>Перебор паролей SSH</td><td><span class="chip y">Средняя</span></td><td>Устраняется</td><td>web-01</td><td>Иван</td><td>вчера</td></tr></table>
+          <div class="ui-card rel" style="font-size:11.5px">
+            <span class="pin l" style="right:-30px;top:6px">3</span>
+            <b>INC-17 Открыт PostgreSQL наружу</b><br>Статус: Анализируется · Критичность: Высокая<br>Сервер: db-01 · Сеть / площадка: Prod-IT / Kyiv-DC<br>Ответственный: Ольга Коваленко<br>Связанные события безопасности: Опасный порт доступен из сети (14:20)
+            <div class="ui-row rel" style="margin-top:6px"><span class="ui-btn pri">Следующий этап...</span><span class="ui-btn">Ответственный...</span><span class="ui-btn">Комментарий...</span><span class="ui-btn">Расследование...</span><span class="ui-btn">Рекомендации...</span><span class="ui-btn">Критичность...</span><span class="pin l inl">4</span></div>
+            <b>История (сохраняется после закрытия)</b>
+            <table class="ui-t"><tr><th>Когда</th><th>Кто</th><th>Что</th><th>Текст</th></tr><tr><td>14:22</td><td>olga.k</td><td>Статус изменён</td><td>Зарегистрирован → Анализируется</td></tr></table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend" style="margin-top:30px">
+    <li><span class="n">1</span><b>Фильтры</b>: открытые / все, важность, «Назначенные мне», поиск по названию.</li>
+    <li><span class="n">2</span><b>Зарегистрировать инцидент</b> — окно: Название, Тип, Важность, Сервер (или «Не привязан к серверу»), Описание.</li>
+    <li><span class="n">3</span><b>Карточка инцидента</b> со связанными событиями, результатами расследования и рекомендациями.</li>
+    <li><span class="n">4</span><b>Кнопки действий</b>. Какие из них активны, решает Central для каждого инцидента.</li>
+  </ul>
+  <table>
+    <tr><th>Кнопка</th><th>Что делает</th></tr>
+    <tr><td>Следующий этап...</td><td>Перевести в новый статус. Для «Решён»/«Закрыт» обязательно поле «Что найдено и сделано».</td></tr>
+    <tr><td>Ответственный...</td><td>Назначить ответственных. В списке только те, кому Central разрешает работать с этим инцидентом.</td></tr>
+    <tr><td>Комментарий...</td><td>Добавить комментарий в историю.</td></tr>
+    <tr><td>Расследование...</td><td>Записать результаты расследования.</td></tr>
+    <tr><td>Рекомендации...</td><td>Записать рекомендации по устранению.</td></tr>
+    <tr><td>Критичность...</td><td>Изменить важность: Критический, Высокая, Средняя, Низкая, Информация.</td></tr>
+  </table>
+  <svg class="dg" viewBox="0 0 1000 90" role="img" aria-label="Статусы инцидента">
+    <g font-size="12.5" text-anchor="middle">
+      <rect x="5" y="20" width="120" height="44" rx="10" fill="#E0ECF6"/><text x="65" y="47" fill="#2B5F8A">Обнаружен</text>
+      <rect x="148" y="20" width="135" height="44" rx="10" fill="#E0ECF6"/><text x="215" y="47" fill="#2B5F8A">Зарегистрирован</text>
+      <rect x="306" y="20" width="125" height="44" rx="10" fill="#FBEFD6"/><text x="368" y="47" fill="#A86A12">Анализируется</text>
+      <rect x="454" y="20" width="170" height="44" rx="10" fill="#F8E0DD"/><text x="539" y="47" fill="#B23A30">Требует реагирования</text>
+      <rect x="647" y="20" width="115" height="44" rx="10" fill="#FBEFD6"/><text x="704" y="47" fill="#A86A12">Устраняется</text>
+      <rect x="785" y="20" width="90" height="44" rx="10" fill="#E1F1E6"/><text x="830" y="47" fill="#2F7D4F">Решён</text>
+      <rect x="898" y="20" width="95" height="44" rx="10" fill="#292A26"/><text x="945" y="47" fill="#fff">Закрыт</text>
+    </g>
+    <g stroke="#D66C35" stroke-width="2.5" marker-end="url(#ar)"><line x1="126" y1="42" x2="145" y2="42"/><line x1="284" y1="42" x2="303" y2="42"/><line x1="432" y1="42" x2="451" y2="42"/><line x1="625" y1="42" x2="644" y2="42"/><line x1="763" y1="42" x2="782" y2="42"/><line x1="876" y1="42" x2="895" y2="42"/></g>
+  </svg>
+
+  <h3>Политики безопасности</h3>
+  <p>Правила, которые серверы должны соблюдать. Два вида: <b>Разрешённые открытые порты</b> и <b>Обязательные модули агента</b>. Каждое изменение создаёт новую версию с причиной.</p>
+  <table>
+    <tr><th>Кнопка</th><th>Что делает</th></tr>
+    <tr><td><span class="ui-btn pri">Новая политика...</span></td><td>Название, Вид, «Действует на» (Вся организация / Площадка / Сеть / Группа / Сервер), Правила, Описание.<br>Правила для портов: <code>tcp/22, tcp/443</code>; для модулей: <code>ssh, users, ports</code>.</td></tr>
+    <tr><td><span class="ui-btn">Изменить правила...</span></td><td>Новые правила + «Почему меняется политика?» → сохраняется новая версия. Неверная запись: «Правила записаны неверно. Пример: tcp/22, udp/53.»</td></tr>
+    <tr><td><span class="ui-btn">Выключить</span> / <span class="ui-btn">Включить</span></td><td>Временно остановить политику (с причиной).</td></tr>
+    <tr><td><span class="ui-btn red">В архив...</span></td><td>Политика перестанет действовать, но она и её версии сохранятся.</td></tr>
+  </table>
+  <p>Нижняя таблица «Версия / Когда / Кто / Причина / Правила» — вся история выбранной политики.</p>
+  <h4>Вкладка «Нарушения»</h4>
+  <p>Что сейчас не соответствует политикам: Сервер, Политика, Нарушение — например «Порт 5432 открыт (postgres)», «Модуль ports выключен», «Модуль users с ошибкой». Проверяется по текущим данным агентов; серверы, агент которых ни разу не выходил на связь, не проверяются.</p>
+  <div class="box example"><b>Пример политики</b>«Веб-серверы: только 22 и 443», вид «Разрешённые открытые порты», действует на группу Web, правила <code>tcp/22, tcp/443</code>. Если на web-01 кто-то запустит службу на 8080, во вкладке «Нарушения» появится «web-01 · Веб-серверы… · Порт 8080 открыт (python3)», а в Отчётах — в блоке нарушений.</div>
+</section>
+
+<!-- ================= MAINTENANCE ================= -->
+<section class="chapter" id="maintenance">
+  <h2><span class="num">16</span>Обслуживание</h2>
+  <p class="lead">Заявки и задачи на работы на серверах: кто, что, где, к какому сроку, с отчётом по завершении.</p>
+  <div class="where"><b>Где:</b> верхняя панель → Обслуживание</div>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>Обслуживание</div>
+      <div class="body">
+        <div class="box warn rel" style="margin:0 0 8px;padding:6px 10px;font-size:12px">Временный доступ до 28.12 18:00 (осталось 3 ч 25 мин). Автоматически не продлевается.<span class="pin l" style="right:-30px;top:2px">1</span></div>
+        <div class="ui-row rel"><span class="ui-sel">Незавершённые</span><span>☐ Назначенные мне</span><span class="pin l inl">2</span><span class="ui-btn">Обновить</span><span class="ui-btn pri">Новая заявка...</span><span class="pin l inl">3</span></div>
+        <div class="split rel">
+          <table class="ui-t"><tr><th>Номер</th><th>Работа</th><th>Сервер</th><th>Приоритет</th><th>Статус</th><th>Исполнитель</th><th>Срок</th></tr>
+            <tr class="sel"><td>MT-8</td><td>Замена диска</td><td>db-01</td><td><span class="chip r">Срочно</span></td><td>Назначена</td><td>Иван</td><td>28.12 17:00</td></tr>
+            <tr><td>MT-7</td><td>Обновить ядро</td><td>web-01</td><td>Обычный</td><td>Заявка</td><td>пока никто</td><td>30.12</td></tr></table>
+          <div class="ui-card rel" style="font-size:11.5px">
+            <span class="pin l" style="right:-30px;top:6px">4</span>
+            Сервер: db-01 (10.20.0.21)<br>Статус: Назначена · Приоритет: Срочно<br>Заявитель: olga.k, 28.12 12:00<br>Исполнитель: Иван Петренко · Срок: 28.12 17:00
+            <div class="ui-row" style="margin-top:6px"><span class="ui-btn">Назначить...</span><span class="ui-btn pri">Начать работу</span><span class="ui-btn">Завершить с отчётом...</span><span class="ui-btn red">Отменить...</span><span class="ui-btn">Комментарий...</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend">
+    <li><span class="n">1</span><b>Таймер временного доступа</b> — у временной роли. Когда время выйдет: «Ваш временный доступ закончился. Central отклоняет любые действия».</li>
+    <li><span class="n">2</span><b>Фильтры</b>: Незавершённые / Все, «Назначенные мне».</li>
+    <li><span class="n">3</span><b>Новая заявка...</b> — Работа, Сервер, Приоритет (Срочно, Высокая, Обычный, Низкая), Описание. «Заявка зарегистрирована. Назначьте исполнителя, чтобы она стала задачей.»</li>
+    <li><span class="n">4</span><b>Карточка задачи</b> и кнопки действий, история.</li>
+  </ul>
+  <table>
+    <tr><th>Кнопка</th><th>Что делает</th></tr>
+    <tr><td>Назначить...</td><td>Выбрать исполнителя. В списке только те, у кого <i>сейчас</i> есть право работать на этом сервере (с пометкой «доступ до …»). Если никого — «Сейчас никому не разрешено обслуживать этот сервер».</td></tr>
+    <tr><td>Начать работу</td><td>Статус → «В работе».</td></tr>
+    <tr><td>Завершить с отчётом...</td><td>«Что сделано, что обнаружено, что осталось» → статус «Выполнена».</td></tr>
+    <tr><td>Отменить...</td><td>«Почему работа отменена?» → «Отменена».</td></tr>
+    <tr><td>Комментарий...</td><td>Запись в историю задачи.</td></tr>
+  </table>
+  <p>Статусы: <b>Заявка → Назначена → В работе → Выполнена</b> (или Отменена).</p>
+</section>
+
+<!-- ================= REPORTS ================= -->
+<section class="chapter" id="reports">
+  <h2><span class="num">17</span>Отчёты</h2>
+  <p class="lead">Сводки по инфраструктуре и безопасности за выбранный период. Видны только те вкладки, на которые есть право.</p>
+  <div class="where"><b>Где:</b> верхняя панель → Отчёты</div>
+  <div class="cols">
+    <div>
+      <h4>Вкладка «Инфраструктура»</h4>
+      <p>Выбор: <b>Вся инфраструктура / Только IT / Только OT</b>, период «N дн. событий», кнопка <span class="ui-btn pri">Сформировать</span>.</p>
+      <p>Таблица по площадкам и сетям: Тип, Серверов, На связи, Молчат, Ни разу не выходили на связь, Открытые работы, События, Высокие и критические.</p>
+      <p>Таблица «Молчащий сервер»: сервер, сеть, дата-центр, критичность, последний heartbeat.</p>
+      <div class="box example" style="font-size:13px">Серверов: 12, на связи: 10, молчат: 1, ни разу не выходили на связь: 1, открытых работ: 2, событий: 340 (высоких и критических: 6).</div>
+    </div>
+    <div>
+      <h4>Вкладка «Безопасность»</h4>
+      <p>Период в днях → <span class="ui-btn pri">Сформировать</span>.</p>
+      <p>Итоги: «События безопасности: N», «Инциденты: открыто, закрыто, без ответственного», «Среднее время устранения: N ч», «Самые частые события».</p>
+      <p>Таблица «Текущие нарушения политик»: сервер, политика, нарушение.</p>
+      <p style="color:#6F6B63">Под отчётом — «Сформирован 28.12.2026 14:40».</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= RELAY ================= -->
+<section class="chapter" id="relay">
+  <h2><span class="num">18</span>Резервная доставка (Relay)</h2>
+  <p class="lead">Если сервер потерял прямую связь с Central, его события могут доставить соседние серверы. События подписаны самим сервером, соседи их только переносят — ни прочитать, ни изменить не могут.</p>
+  <div class="where"><b>Где:</b> верхняя панель → Резервная доставка (нужно право agents.view)</div>
+  <svg class="dg" viewBox="0 0 1000 170" role="img" aria-label="Резервная доставка">
+    <rect x="20" y="50" width="190" height="70" rx="12" fill="#fff" stroke="#C8463B" stroke-width="2"/><text x="115" y="80" font-size="14" text-anchor="middle" font-weight="700">ot-gw-01</text><text x="115" y="100" font-size="11" text-anchor="middle" fill="#B23A30">нет пути до Central</text>
+    <rect x="400" y="50" width="190" height="70" rx="12" fill="#FFF5E8" stroke="#3E9B5F" stroke-width="2"/><text x="495" y="80" font-size="14" text-anchor="middle" font-weight="700">web-01</text><text x="495" y="100" font-size="11" text-anchor="middle" fill="#2F7D4F">принимает и передаёт</text>
+    <rect x="790" y="50" width="190" height="70" rx="12" fill="#292A26"/><text x="885" y="90" fill="#fff" font-size="15" text-anchor="middle" font-weight="700">Central</text>
+    <line x1="212" y1="85" x2="396" y2="85" stroke="#2B5F8A" stroke-width="3" stroke-dasharray="7 5" marker-end="url(#ab)"/><text x="305" y="72" font-size="12" text-anchor="middle" fill="#2B5F8A">конверт (подписан ot-gw-01)</text>
+    <line x1="592" y1="85" x2="786" y2="85" stroke="#2B5F8A" stroke-width="3" marker-end="url(#ab)"/><text x="690" y="72" font-size="12" text-anchor="middle" fill="#2B5F8A">доставлено + квитанция</text>
+    <path d="M115 48 C 300 -10, 700 -10, 885 48" fill="none" stroke="#C8463B" stroke-width="2" stroke-dasharray="3 6"/><text x="500" y="24" font-size="12" text-anchor="middle" fill="#B23A30">прямой путь потерян ✕</text>
+    <text x="500" y="155" font-size="13" text-anchor="middle" fill="#6F6B63">В «Событиях» такое событие помечено «От сервера, через соседей» с путём доставки.</text>
+  </svg>
+  <h3>Вкладка «Серверы»</h3>
+  <table>
+    <tr><th>Колонка</th><th>Значение</th></tr>
+    <tr><td>Состояние</td><td>Выключен · Ждёт агента · Работает · С неполадками · Нет пути до Central · Отозвана</td></tr>
+    <tr><td>Резервная доставка</td><td>Включена ли для сервера</td></tr>
+    <tr><td>Принимает чужие события / Передаёт дальше</td><td>Роль сервера как узла для соседей</td></tr>
+    <tr><td>Напрямую в Central / Только через соседей</td><td>Может ли сам отправлять в Central</td></tr>
+    <tr><td>Путь до Central</td><td>«напрямую», через кого, или «нет пути»</td></tr>
+    <tr><td>Последний отчёт, Сертификат до</td><td>Когда узел отчитался; до какого числа действует его сертификат</td></tr>
+    <tr><td>Ждут / переданы / чужие</td><td>Очередь: свои события ждут отправки / переданы без квитанции / чужие на хранении</td></tr>
+  </table>
+  <table>
+    <tr><th>Кнопка</th><th>Что делает</th></tr>
+    <tr><td><span class="ui-btn">Настройки...</span></td><td>Общие настройки: «Серверы могут переносить чужие события», «Порт между агентами», «Соседей на пути, не больше», «Сертификат агента, дней», «Конфигурация действует без Central, дней», «Самое старое событие, которое примет Central, дней», «Сообщать о пропавших номерах через, минут».</td></tr>
+    <tr><td><span class="ui-btn">Изменить...</span></td><td>Настройки узла: «Резервная доставка включена для сервера», «Принимает события соседей (открывает порт)», «Передаёт чужие события дальше», «Может отправлять напрямую в Central», порт, «Слушает на» (пусто — адрес управления), «Соседи могут подключаться из» (например 10.20.0.0/24), «Соседей на пути, не больше».</td></tr>
+    <tr><td><span class="ui-btn pri">Зарегистрировать по SSH...</span></td><td>Программа подключается к серверу: [1/4] проверяет агента и пакет python3-cryptography, [2/4] создаёт ключ <i>на сервере</i> (он его никогда не покидает), [3/4] получает сертификат у Central, [4/4] устанавливает его и перезапускает агента. Флажок «Новый ключ (старый мог быть украден)».</td></tr>
+    <tr><td><span class="ui-btn red">Отозвать сертификат...</span></td><td>С этого момента Central и соседи не принимают ничего, подписанного этим ключом. Поля «Скомпрометирован с» и «Причина». Чужие события, лежащие на сервере, не потеряются.</td></tr>
+  </table>
+  <h3>Вкладка «Соседи»</h3>
+  <p>Кому сервер отдаёт свои события: Отдаёт события → До, Приоритет (меньшее — раньше), Включён, Подтверждена, Кем задано (Администратор / Предложено Central / Найдено агентом), Состояние, Последняя ошибка. Кнопки: <span class="ui-btn">Добавить...</span> <span class="ui-btn">Изменить...</span> <span class="ui-btn red">Удалить</span> <span class="ui-btn pri">Одобрить</span> (принять соседа, предложенного Central или найденного агентом). Сервер отдаёт события только перечисленным соседям и принимает только от них.</p>
+  <h3>Вкладка «Состояние»</h3>
+  <p>Строка общего состояния («Резервная доставка включена: порт 7443, не больше 3 соседей на пути»), «Очереди серверов» (Ждут, Переданы без квитанции, Чужие, Последний номер, Номера, которые не дошли), статистика «За сутки» (Свои события, Перенесено за других, Пришло повторно, Отказано) и список проблем «Отклонённые конверты, потерянные события, недоступные соседи».</p>
+  <div class="box tip"><b>Порядок включения для нового сервера</b>1) «Зарегистрировать по SSH...» → 2) «Изменить...» → включить резервную доставку → 3) вкладка «Соседи» → «Добавить...» соседа с прямой связью.</div>
+</section>
+
+<!-- ================= AUDIT ================= -->
+<section class="chapter" id="audit">
+  <h2><span class="num">19</span>Аудит</h2>
+  <p class="lead">Журнал всех действий пользователей в Central: кто, когда, что сделал, с каким результатом. В отличие от «Событий», это журнал <i>действий людей</i> для проверок.</p>
+  <div class="where"><b>Где:</b> верхняя панель → Аудит</div>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>Аудит</div>
+      <div class="body">
+        <div class="ui-row rel"><span class="ui-in" style="width:130px">Имя пользователя</span><span class="ui-sel">Любая роль</span><span class="ui-in" style="width:200px">Действие, например role. или server.update</span><span class="ui-sel">Любой результат</span><span class="ui-sel">Любой объект</span><span class="ui-in" style="width:120px">Идентификатор объекта</span><span class="ui-in" style="width:90px">IP-адрес</span><span>С</span><span class="ui-in f" style="width:80px">01.12.2026</span><span>До</span><span class="ui-in f" style="width:80px">28.12.2026</span><span class="ui-btn pri">Показать</span><span class="pin l inl">2</span><span class="ui-btn">Экспорт...</span><span class="pin l inl">3</span>
+          <span class="pin d" style="left:40px;top:-30px">1</span></div>
+        <table class="ui-t rel"><tr><th>Когда</th><th>Кто</th><th>Роль</th><th>Действие</th><th>Объект</th><th>Результат</th><th>IP-адрес</th><th>Разрешение</th></tr>
+          <tr><td>14:06</td><td>olga.k</td><td>super_admin</td><td>operation.approve</td><td>operation 51</td><td><span class="chip g">Успешно</span></td><td>192.0.2.5</td><td>operations.approve</td></tr>
+          <tr><td>13:41</td><td>ivan.p</td><td>operator</td><td>server.update</td><td>server db-01</td><td><span class="chip r">Отказано</span></td><td>192.0.2.9</td><td>servers.edit</td></tr></table>
+        <div class="ui-row rel" style="justify-content:center;margin-top:6px"><span class="ui-btn">Назад</span><span style="font-size:12px">Страница 1 из 3</span><span class="ui-btn">Далее</span><span class="pin l inl">4</span></div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend">
+    <li><span class="n">1</span><b>Фильтры</b>: пользователь, роль, действие (можно начало кода: <code>role.</code> найдёт все действия с ролями), результат (Успешно / Отказано / Ошибка), тип и идентификатор объекта, IP, период «С … До».</li>
+    <li><span class="n">2</span><b>Показать</b> — применить фильтры.</li>
+    <li><span class="n">3</span><b>Экспорт...</b> — сохранить CSV. Ячейки защищены от формул Excel, а сам факт экспорта Central записывает в журнал. Если записей слишком много: «Записано N записей; для остальных сузьте фильтры».</li>
+    <li><span class="n">4</span><b>Страницы</b> по 200 записей. <b>Двойной щелчок по записи</b> — вся история этого объекта.</li>
+  </ul>
+  <div class="box example"><b>Пример</b>Нужно выяснить, кто менял роли в декабре: «Действие» = <code>role.</code>, период 01.12–31.12 → «Показать». Двойной щелчок по записи с Иваном — вся история его учётной записи.</div>
+</section>
+
+<!-- ================= SETTINGS ================= -->
+<section class="chapter" id="settings">
+  <h2><span class="num">20</span>Настройки</h2>
+  <p class="lead">Ваши сеансы, SSH-ключ этого компьютера и почта Central.</p>
+  <div class="where"><b>Где:</b> верхняя панель → Настройки → вкладки «Общие» и «Электронная почта»</div>
+  <h3>Вкладка «Общие» → Сеансы</h3>
+  <p>«Компьютеры, на которых выполнен вход под вашей учётной записью. Если вы не узнаёте сеанс, завершите его и смените пароль.»</p>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>Настройки — Общие</div>
+      <div class="body">
+        <b>Сеансы</b> <span style="font-size:11px;color:#6F6B63">Активных сеансов: 2</span>
+        <table class="ui-t" style="margin-top:4px"><tr><th>Компьютер</th><th>Система</th><th>IP-адрес</th><th>Вход</th><th>Последняя активность</th><th>Срок действия до</th></tr>
+          <tr><td>OLGA-PC (этот)</td><td>Windows 11</td><td>192.0.2.5</td><td>08:01</td><td>14:40</td><td>20:01</td></tr>
+          <tr class="sel"><td>unknown-laptop</td><td>Linux</td><td>198.51.100.40</td><td>03:12</td><td>03:15</td><td>15:12</td></tr></table>
+        <div class="ui-row rel" style="margin-top:6px"><span class="ui-btn red">Завершить выбранный сеанс</span><span class="pin l inl">1</span><span class="ui-btn">Завершить все остальные</span><span class="pin l inl">2</span><span class="ui-btn">Завершить все сеансы</span><span class="pin l inl">3</span><span class="ui-btn">Обновить</span></div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend">
+    <li><span class="n">1</span><b>Завершить выбранный сеанс</b> — «Завершить сеанс на компьютере «unknown-laptop»?». Тот компьютер сразу потеряет доступ.</li>
+    <li><span class="n">2</span><b>Завершить все остальные</b> — оставить только этот компьютер.</li>
+    <li><span class="n">3</span><b>Завершить все сеансы</b> — включая этот (вы тоже выйдете).</li>
+  </ul>
+  <div class="box danger"><b>Видите незнакомый сеанс?</b>1) «Завершить выбранный сеанс» → 2) смените пароль → 3) сообщите администратору безопасности.</div>
+  <h3>Вкладка «Общие» → SSH-ключ этого компьютера</h3>
+  <p>С этим ключом (Ed25519) программа входит на Central и управляемые серверы без пароля. Закрытый ключ никогда не покидает компьютер и хранится зашифрованным для вашей учётной записи Windows / Linux.</p>
+  <table>
+    <tr><th>Кнопка</th><th>Что делает</th></tr>
+    <tr><td><span class="ui-btn">Создать ключ</span></td><td>Создаёт ключ, если его ещё нет («Ключа ещё нет. Он создаётся, когда вы впервые согласитесь добавить его на сервер, или здесь»). После этого видно «Ed25519, отпечаток SHA256:…».</td></tr>
+    <tr><td><span class="ui-btn">Копировать открытый ключ</span></td><td>Копирует строку <code>ssh-ed25519 AAAA…</code> — её можно вручную добавить в <code>~/.ssh/authorized_keys</code> на сервере.</td></tr>
+    <tr><td><span class="ui-btn">Удалить с сервера...</span></td><td>Введите <code>пользователь@адрес</code> или <code>пользователь@адрес:порт</code> — программа удалит этот ключ из <code>authorized_keys</code> на сервере.</td></tr>
+    <tr><td><span class="ui-btn">Заменить ключ</span></td><td>Создаёт новый ключ. Его нужно снова добавить на каждый сервер (программа один раз спросит пароль). Старый остаётся на серверах, пока его не удалить.</td></tr>
+    <tr><td><span class="ui-btn red">Удалить с этого компьютера</span></td><td>Программа снова будет входить по паролю. На серверах ключ останется.</td></tr>
+  </table>
+  <div class="box warn"><b>Если компьютер мог быть украден или взломан</b>Сначала «Удалить с сервера...» для каждого сервера, затем «Заменить ключ».</div>
+  <h3>Вкладка «Электронная почта»</h3>
+  <p>Настройка отправки писем из Central (уведомления, сообщения администраторам). Если Central старый — «Central пока не поддерживает почту. Обновите его кнопкой «Обновления».»</p>
+  <table>
+    <tr><th>Поле / кнопка</th><th>Что задаёт</th></tr>
+    <tr><td>Компания</td><td>Название в письмах.</td></tr>
+    <tr><td>Сервер исходящей почты / Почтовый сервис</td><td>Выбор готового сервиса (подставит хост и порт) или «Другой». «Как настроить» — подсказка для сервиса (например: «У этого сервиса порт 465 с SSL/TLS или порт 587 с STARTTLS», «логин SMTP — полный адрес почты»).</td></tr>
+    <tr><td>Адрес отправителя, SMTP-хост, Порт, Шифрование</td><td>Параметры SMTP, например <code>smtp.example.com</code>, 587, STARTTLS.</td></tr>
+    <tr><td>Логин, Пароль приложения</td><td>Учётные данные почтового ящика. Сохранённый пароль не показывается: «Сохранён. Оставьте пустым, чтобы не менять.»</td></tr>
+    <tr><td><span class="ui-btn pri">Сохранить</span></td><td>«Настройки почты сохранены.»</td></tr>
+    <tr><td><span class="ui-btn">Проверить подключение</span></td><td>«Подключение успешно: сервер принял логин и пароль.» или ошибка с кодом SMTP.</td></tr>
+    <tr><td><span class="ui-btn">Отправить тестовое письмо</span></td><td>Письмо на ваш адрес: «Тестовое письмо отправлено на …».</td></tr>
+    <tr><td>Блок «Отправить сообщение»</td><td>Кому: Один администратор / Все с выбранной ролью / Все администраторы; Тема; Текст → <span class="ui-btn">Отправить</span> (с подтверждением «Отправить сообщение получателю …?»).</td></tr>
+  </table>
+</section>
+
+<!-- ================= NOTIFICATIONS ================= -->
+<section class="chapter" id="notifications">
+  <h2><span class="num">21</span>Уведомления</h2>
+  <p class="lead">Central превращает важные события в уведомления. Они видны в центре уведомлений и всплывают системными сообщениями (Push), пока программа запущена.</p>
+  <div class="where"><b>Где:</b> верхняя панель → 🔔 Уведомления (N)</div>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>ServerGuard — Центр уведомлений</div>
+      <div class="body">
+        <div class="ui-row rel"><span class="ui-sel">Любая важность</span><span class="ui-sel">Все категории</span><span class="ui-sel">Все серверы</span><span class="ui-sel">За сутки</span><span>☑ Не прочитано</span><span class="pin d" style="left:40px;top:-30px">1</span></div>
+        <div class="ui-row rel"><span class="ui-btn pri">Подтвердить</span><span class="pin l inl">2</span><span class="ui-btn">Прочитано</span><span class="pin l inl">3</span><span class="ui-btn">История доставки</span><span class="pin l inl">4</span><span class="ui-btn">Прочитать все</span><span class="ui-btn">Обновить</span><span class="pin l inl">5</span><span class="ui-btn">Настройки</span><span class="pin l inl">6</span></div>
+        <div class="split">
+          <div class="ui-card" style="padding:6px">
+            <div style="padding:6px;border-left:4px solid #C8463B;background:#FDF3F1;margin-bottom:4px"><b>Опасный порт доступен из сети</b> · db-01 · 14:20 <span style="color:#B23A30;font-size:11px">· ждёт подтверждения</span></div>
+            <div style="padding:6px;border-left:4px solid #E0A526;background:#FFF9EC;margin-bottom:4px"><b>Сервер недоступен</b> · db-01 · 13:58</div>
+            <div style="padding:6px;border-left:4px solid #3D7DB8">Создан администратор · maria.b · 12:10 <span style="color:#2F7D4F;font-size:11px">· подтверждено</span></div>
+            <div style="text-align:center;margin-top:6px"><span class="ui-btn">Показать ещё</span></div>
+          </div>
+          <div class="ui-card" style="font-size:11.5px"><b>Опасный порт доступен из сети</b><br>Источник: Агент · Сервер: db-01<br>Первое: 14:20 · Последнее: 14:35 · Всего: 4<br><b>События (последние 4)</b><br>Порт 5432 · Кому доступен: Всем сетям</div>
+        </div>
+        <div style="font-size:11px;color:#6F6B63;margin-top:6px">Найдено: 3. Непрочитанных: 2. Ждут подтверждения: 1.</div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend">
+    <li><span class="n">1</span><b>Фильтры</b>: важность, категория (Безопасность, Связь, Серверы, Контроллеры, Администрирование, Система), сервер, период (За последний час / сутки / неделю / 30 дней / всё время), «Не прочитано».</li>
+    <li><span class="n">2</span><b>Подтвердить</b> — для критичных уведомлений: «я увидел и беру в работу». Отметка видна другим.</li>
+    <li><span class="n">3</span><b>Прочитано</b> — отметить выбранное прочитанным.</li>
+    <li><span class="n">4</span><b>История доставки</b> — показано ли и когда: «ожидает показа», «показано», «не доставлено», «срок истёк, программа не была запущена», «не показано: период тишины», а также попытки письма.</li>
+    <li><span class="n">5</span><b>Прочитать все</b> и <b>Обновить</b>.</li>
+    <li><span class="n">6</span><b>Настройки</b> — окно настроек уведомлений (ниже).</li>
+  </ul>
+  <div class="box info">Повторы объединяются: одно уведомление с полями «Первое / Последнее / Всего» вместо сотни одинаковых. Если сессия истекла — «Сессия истекла, уведомления не приходят. Войдите снова».</div>
+  <h3>Настройки уведомлений</h3>
+  <div class="cols">
+    <div>
+      <h4>Вкладка «Мои уведомления»</h4>
+      <table>
+        <tr><th>Блок</th><th>Что задаёт</th></tr>
+        <tr><td>Доставка</td><td>☑ Показывать в центре уведомлений; ☑ Push: всплывающие сообщения системы, пока программа запущена.</td></tr>
+        <tr><td>Категории</td><td>Для каждой категории — минимальная важность и «с Push».</td></tr>
+        <tr><td>Серверы и группы</td><td>«Все доступные мне серверы» или выбранные группы.</td></tr>
+        <tr><td>Тишина: не показывать Push</td><td>Например С 22:00 До 07:00.</td></tr>
+        <tr><td>Сводка</td><td>Не присылать / Каждый день в заданное время / Через промежуток (ч).</td></tr>
+      </table>
+    </div>
+    <div>
+      <h4>Вкладка «Общие правила» (Super Administrator)</h4>
+      <table>
+        <tr><th>Параметр</th><th>Пример</th></tr>
+        <tr><td>Объединять повторы в течение</td><td>10 мин</td></tr>
+        <tr><td>Хранить уведомления</td><td>90 дн.</td></tr>
+        <tr><td>Диск занят: HIGH от</td><td>85 %</td></tr>
+        <tr><td>Диск занят: CRITICAL от</td><td>95 %</td></tr>
+        <tr><td>Память занята: MEDIUM от</td><td>90 %</td></tr>
+        <tr><td>Если память занята дольше</td><td>10 мин</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="box warn">Обязательные критические уведомления приходят всегда, даже если они выключены в настройках или действует тишина. Их нельзя отключить.</div>
+</section>
+
+<!-- ================= UPDATES ================= -->
+<section class="chapter" id="updates">
+  <h2><span class="num">22</span>Обновления</h2>
+  <p class="lead">Одно окно для обновления трёх частей по порядку: программа → Central → агенты.</p>
+  <div class="where"><b>Где:</b> верхняя панель → Обновления (точка «●» — есть новая версия)</div>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>Обновления</div>
+      <div class="body">
+        <div class="ui-card rel" style="margin-bottom:8px"><b>1. Программа</b><br><span style="font-size:12px">Установлена 1.8.0. Доступна 1.9.0 (48 МБ).</span><div style="text-align:right"><span class="ui-btn pri">Обновить программу</span></div><span class="pin l" style="right:-30px;top:10px">1</span></div>
+        <div class="ui-card rel" style="margin-bottom:8px"><b>2. Central</b><br><span style="font-size:12px">Установлена 1.8.0. В этой программе 1.9.0. База данных сначала копируется.</span><div style="text-align:right"><span class="ui-btn pri">Обновить Central</span></div><span class="pin l" style="right:-30px;top:10px">2</span></div>
+        <div class="ui-card rel"><b>3. Агенты</b> <span style="font-size:11px;color:#6F6B63">Вместе с модулями. Настройки агента сохраняются.</span>
+          <table class="ui-t" style="margin-top:4px"><tr><th></th><th>Сервер</th><th>Адрес</th><th>Установлено</th><th>Состояние</th></tr>
+            <tr><td>☑</td><td>web-01</td><td>10.20.0.11</td><td>1.8.0</td><td>Доступна 1.9.0</td></tr>
+            <tr><td>☐</td><td>app-02</td><td>10.20.0.31</td><td>—</td><td>Агента нет</td></tr>
+            <tr><td>☐</td><td>db-01</td><td>10.20.0.21</td><td>1.9.0</td><td>Обновлён</td></tr></table>
+          <div style="text-align:right;margin-top:6px"><span class="ui-btn pri">Обновить отмеченные</span></div><span class="pin l" style="right:-30px;top:10px">3</span></div>
+      </div>
+    </div>
+  </figure>
+  <ul class="legend">
+    <li><span class="n">1</span><b>Обновить программу</b> — скачивает новую версию из GitHub Releases (нужна программа GitHub CLI <code>gh</code> и вход <code>gh auth login</code>). «Загрузка 1.9.0. Программа закроется и откроется сама.» Если новая версия не запустилась — возвращается прежняя.</li>
+    <li><span class="n">2</span><b>Обновить Central</b> — окно «Обновление Central»: порт, пользователь SSH (не root — нужен sudo), способ входа. Central будет недоступен около минуты, агенты отправят данные позже. Шаги: [1/5] Файлы, [2/5] Библиотеки Python, [3/5] Проба на настоящей базе (ничего не сохраняется), [4/5] Копия базы и миграция, [5/5] Новая версия Central. Если новая версия не заработала — «Возвращаю прежнюю».</li>
+    <li><span class="n">3</span><b>Агенты</b> — отметьте серверы и нажмите «Обновить отмеченные». Состояния: «Доступна …», «Обновлён», «Агента нет», «Сначала обновите Central», «Сначала дождитесь окончания установки на сервер».</li>
+  </ul>
+  <div class="box warn"><b>Порядок важен</b>Сначала программа, потом Central, потом агенты. Агенты новой версии могут требовать новый Central — тогда напротив них будет «Сначала обновите Central».</div>
+  <table>
+    <tr><th>Сообщение</th><th>Что делать</th></tr>
+    <tr><td>Не установлена программа GitHub CLI (gh)</td><td>Установите её с https://cli.github.com</td></tr>
+    <tr><td>Нет входа в GitHub. Выполните в терминале: gh auth login</td><td>Выполните команду и войдите.</td></tr>
+    <tr><td>Программа запущена из папки сборки, такая сама не обновляется</td><td>Скачайте ServerGuard.zip из GitHub Releases, распакуйте и запускайте оттуда.</td></tr>
+    <tr><td>Нет права менять папку …</td><td>Переместите программу, например, в «Документы».</td></tr>
+    <tr><td>Рядом с программой нет папки installer, обновить нечем</td><td>Распакуйте архив программы полностью.</td></tr>
+  </table>
+</section>
+
+<!-- ================= LOGOUT ================= -->
+<section class="chapter" id="logout">
+  <h2><span class="num">23</span>Выйти</h2>
+  <p>Кнопка <span class="ui-btn">Выйти</span> справа на верхней панели завершает сеанс на Central и возвращает к окну входа. Если вы просто закроете окно, сеанс на Central останется до истечения срока — его можно завершить из <a href="#settings">Настройки → Сеансы</a> с другого компьютера.</p>
+</section>
+
+<!-- ================= VIEWER ================= -->
+<section class="chapter" id="viewer">
+  <h2><span class="num">24</span>Окно наблюдателя</h2>
+  <p class="lead">У роли «Наблюдатель» отдельное упрощённое окно «ServerGuard Central - Просмотр» — только смотреть, ничего не менять.</p>
+  <figure class="fig">
+    <div class="mock">
+      <div class="tb"><i></i><i></i><i></i>ServerGuard Central - Просмотр</div>
+      <div class="body">
+        <div class="ui-row" style="justify-content:space-between"><span style="font-size:12px">Вы вошли как: Анна (Наблюдатель)</span><span><span class="ui-btn">Обновить</span> <span class="ui-btn">Уведомления (1)</span> <span class="ui-btn">Сеансы</span></span></div>
+        <div class="ui-tabs"><span class="on">Серверы</span><span>Дата-центры</span><span>Ответственные</span><span>Карта соединений</span></div>
+        <div style="font-size:12px;margin-bottom:6px">Всего: 3 &nbsp;&nbsp; Работают: 2 &nbsp;&nbsp; Не работают: 1</div>
+        <div class="split3">
+          <div class="ui-card"><b>web-01</b><br><span style="color:#3E9B5F;font-weight:700">РАБОТАЕТ</span><br><span style="font-size:11px;color:#6F6B63">Тип: IT · Критичность: высокая<br>Последний сигнал: 14:40</span></div>
+          <div class="ui-card"><b>db-01</b><br><span style="color:#B23A30;font-weight:700">НЕ РАБОТАЕТ</span><br><span style="font-size:11px;color:#6F6B63">Последний сигнал: 13:57</span></div>
+          <div class="ui-card"><b>app-02</b><br><span style="color:#3E9B5F;font-weight:700">РАБОТАЕТ</span></div>
+        </div>
+      </div>
+    </div>
+  </figure>
+  <table>
+    <tr><th>Вкладка / кнопка</th><th>Что показывает</th></tr>
+    <tr><td>Серверы</td><td>Карточки доступных серверов: работает / не работает, тип, критичность, агент, последний сигнал.</td></tr>
+    <tr><td>Дата-центры</td><td>Таблица: Название, Состояние, IP-адрес, Агент, Последний сигнал агента. «Работает: 2 из 3».</td></tr>
+    <tr><td>Ответственные</td><td>Кто отвечает за ваши серверы: Администратор, Роль, «Отвечает за» (дата-центр / сеть / группа / сервер / вся инфраструктура).</td></tr>
+    <tr><td>Карта соединений</td><td>Та же <a href="#map">карта</a>, только для просмотра.</td></tr>
+    <tr><td>Уведомления, Сеансы</td><td>Как в главном окне.</td></tr>
+  </table>
+</section>
+
+<!-- ================= CONFIRM ================= -->
+<section class="chapter" id="confirm">
+  <h2><span class="num">25</span>Подтверждения и SSH-ключи серверов</h2>
+  <h3>Окно «Подтверждение действия»</h3>
+  <p>Перед важными действиями (назначение ролей, блокировка, отзыв агента) Central просит подтвердить, что за компьютером именно вы: «Введите пароль своей учётной записи ServerGuard». Подтверждение действует 10 минут — повторно в течение этого времени не спросят. Если нажать «Отмена» — «Действие отменено: пароль не введён».</p>
+  <h3 id="hostkey">Окна про ключ SSH-сервера</h3>
+  <div class="cols">
+    <div class="ui-card">
+      <b>Новый SSH-сервер</b>
+      <p style="font-size:13px">Первое подключение к 10.20.0.11.<br>Отпечаток ключа сервера: <code>SHA256:Qm4…</code><br>Сравните его с отпечатком в консоли сервера: <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code></p>
+      <span class="ui-btn pri">Отпечаток верный</span> <span class="ui-btn">Отмена</span>
+      <p style="font-size:12px;color:#6F6B63">Пароль будет отправлен только после подтверждения.</p>
+    </div>
+    <div class="ui-card" style="border-color:#E9B3AC">
+      <b style="color:#B23A30">Ключ SSH сервера изменился</b>
+      <p style="font-size:13px">Был: <code>SHA256:Qm4…</code> Стал: <code>SHA256:Zx9…</code><br>Так бывает после переустановки сервера, но так же выглядит подмена сервера.</p>
+      <div style="font-size:13px">☐ Я сверил новый отпечаток в консоли сервера</div>
+      <span class="ui-btn" style="opacity:.5">Заменить ключ этого сервера</span> <span class="ui-btn">Отмена</span>
+      <p style="font-size:12px;color:#6F6B63">Кнопка замены станет активной только после отметки флажка.</p>
+    </div>
+  </div>
+  <div class="box danger"><b>Никогда не подтверждайте отпечаток «не глядя»</b>Если ключ изменился, а сервер никто не переустанавливал — нажмите «Отмена» и сообщите администратору безопасности. Пароль и ключ при этом не отправляются.</div>
+  <h3>Как программа входит на серверы</h3>
+  <ol class="steps">
+    <li>Проверяет ключ самого сервера (запомненный при первом подключении).</li>
+    <li>Пробует войти SSH-ключом этого компьютера.</li>
+    <li>Если ключ не принят — спрашивает пароль пользователя <i>на сервере</i> и предлагает добавить ключ, чтобы больше не спрашивать.</li>
+    <li>Если нужен sudo с паролем — спрашивает его один раз на подключение и стирает из памяти.</li>
+  </ol>
+</section>
+
+<!-- ================= SCENARIOS ================= -->
+<section class="chapter" id="scenarios">
+  <h2><span class="num">26</span>Сценарии на примерах</h2>
+  <h3>Сценарий 1. С нуля до первого сервера под контролем</h3>
+  <ol class="steps">
+    <li>Стартовое окно → <b>Создать учётную запись</b>. Адрес <code>203.0.113.10</code>, root, пароль → <b>Подключить и зарегистрировать</b>. Подтвердите отпечаток. Ждите «Этап установки 1 завершён».</li>
+    <li>Окно создания администратора: Ольга Коваленко, olga@example.com, логин <code>olga.k</code>, пароль из 12+ символов → <b>Зарегистрировать Super Administrator</b>.</li>
+    <li>Войдите. <b>Активы → Добавить → Дата-центр</b>: Kyiv-DC, dc-kyiv.</li>
+    <li><b>Добавить → Сеть</b>: Prod-IT в Kyiv-DC. <b>Добавить → Группу серверов</b>: Web.</li>
+    <li><b>Добавить → Сервер</b>: web-01, IP 10.20.0.11, пользователь <code>serverguard</code>, профиль IT Standard → OK (проверка SSH).</li>
+    <li>Откройте web-01 → <b>Загрузить и запустить новый агент</b>. Согласитесь добавить SSH-ключ.</li>
+    <li>Через минуту в <b>Обзоре</b> карточка web-01 — «● НА СВЯЗИ». Зарегистрируйте <b>ключи безопасности</b> (Операции → Ключи безопасности): основной и резервный.</li>
+  </ol>
+  <h3>Сценарий 2. Пригласить оператора Ивана только на сеть Prod-IT</h3>
+  <ol class="steps">
+    <li><b>Доступ → Администраторы и области доступа → Создать администратора</b>.</li>
+    <li>Иван Петренко, логин <code>ivan.p</code>, почта. Роль «Оператор», срок приглашения 1 час.</li>
+    <li>В дереве отметьте Kyiv-DC → Prod-IT → <b>Создать администратора</b>.</li>
+    <li>Ссылка уже в буфере — отправьте её почтой, временный пароль сообщите по телефону.</li>
+    <li>Иван: Стартовое окно → <b>Регистрация по приглашению</b> → вставляет ссылку и пароль → придумывает свой пароль.</li>
+    <li>Чтобы db-01 ему был недоступен: <b>Доступ → Области и исключения → Добавить доступ или исключение...</b> → «Исключение (запретить)» на db-01.</li>
+  </ol>
+  <h3>Сценарий 3. Агент сообщил об опасном порте</h3>
+  <ol class="steps">
+    <li>Всплывает уведомление «Опасный порт доступен из сети · db-01». Открываете <b>🔔 Уведомления</b> → <b>Подтвердить</b> (берёте в работу).</li>
+    <li><b>Активы → db-01 → Порты</b>, фильтр «Требуют внимания»: tcp/5432, postgres, «Всем сетям», «Внутренняя служба открыта для сети».</li>
+    <li><b>Безопасность → Зарегистрировать инцидент</b>: «Открыт PostgreSQL наружу», важность Высокая, сервер db-01. <b>Ответственный...</b> → себя.</li>
+    <li>Исправляете на сервере (в <code>postgresql.conf</code> <code>listen_addresses = 'localhost'</code>) через <b>Терминал (SSH)...</b>, затем в <b>Операции...</b> «Перезапуск службы» <code>postgresql</code>.</li>
+    <li>Через интервал проверки безопасности порт пропадёт из «Доступны из сети», в Событиях — «Порт закрыт».</li>
+    <li>Инцидент: <b>Расследование...</b> (что нашли), <b>Рекомендации...</b>, <b>Следующий этап...</b> → «Решён» с описанием → «Закрыт».</li>
+    <li>Чтобы не повторилось: <b>Безопасность → Политики → Новая политика...</b> «Разрешённые открытые порты», группа DB, <code>tcp/22</code>.</li>
+  </ol>
+  <h3>Сценарий 4. Удалить группу серверов</h3>
+  <ol class="steps">
+    <li><b>Активы</b> → правая кнопка на группе Web → «Удалить группу и её серверы».</li>
+    <li>Окно «Защищённая операция»: смотрите «Что будет затронуто», отмечаете «Удалить и всё внутри», пишете причину.</li>
+    <li><b>Запросить и подтвердить</b> → пароль → PIN ключа → касание ключа.</li>
+    <li>Второй Super Administrator открывает <b>Операции</b>, выбирает операцию → <b>Подтвердить</b>.</li>
+    <li>Идёт период ожидания: в это время любой Super Administrator может <b>Отменить операцию</b>. Затем Central выполняет её; объекты в архиве 90 дней.</li>
+  </ol>
+  <h3>Сценарий 5. Подрядчику — доступ на один день для работ</h3>
+  <ol class="steps">
+    <li>Пригласите подрядчика с ролью «Обслуживание / поддержка», областью — только сервер db-01.</li>
+    <li><b>Доступ → Роли и их история → Назначить роль...</b>: начало сегодня 09:00, «Заканчивается» сегодня 18:00, причина «Замена диска MT-8».</li>
+    <li><b>Обслуживание → Новая заявка...</b>: «Замена диска», db-01, Срочно → <b>Назначить...</b> подрядчика.</li>
+    <li>Подрядчик видит таймер «Доступ: осталось …», нажимает <b>Начать работу</b>, по окончании — <b>Завершить с отчётом...</b>.</li>
+    <li>В 18:00 доступ закончится сам; открытые SSH-сессии закроются («время вашего доступа истекло»). Всё видно в <b>Аудите</b> и <b>Доступ → SSH-сессии</b>.</li>
+  </ol>
+</section>
+
+<!-- ================= ERRORS ================= -->
+<section class="chapter" id="errors">
+  <h2><span class="num">27</span>Ошибки и что делать</h2>
+  <table>
+    <tr><th>Сообщение</th><th>Что значит</th><th>Что делать</th></tr>
+    <tr><td>Недостаточно прав.</td><td>У ваших ролей нет нужного разрешения.</td><td>Попросите Super Administrator назначить роль или запросите <a href="#acc-temp">временный доступ</a>.</td></tr>
+    <tr><td>Область доступа не разрешена: объект вне ваших областей.</td><td>Объект не входит в области ваших ролей или закрыт исключением.</td><td>Проверьте <a href="#acc-bind">Области и исключения</a>.</td></tr>
+    <tr><td>Ваш доступ к этому объекту действует при условии, которое сейчас не выполнено (время, сеть).</td><td>Доступ есть только в рабочие часы или из определённых сетей.</td><td>Подождите нужного времени или подключитесь из разрешённой сети.</td></tr>
+    <tr><td>Срок действия роли истёк. / Роль ещё не вступила в силу.</td><td>Временная роль вне своего периода.</td><td>Попросите назначить новый срок.</td></tr>
+    <tr><td>Учётная запись заблокирована или неактивна.</td><td>Вас заблокировали.</td><td>Обратитесь к Super Administrator.</td></tr>
+    <tr><td>Операция запрещена политикой безопасности.</td><td>Действие запрещено политикой.</td><td>Обратитесь к администратору безопасности.</td></tr>
+    <tr><td>Слишком много запросов. Повторите позже.</td><td>Защита Central от перегрузки.</td><td>Подождите минуту.</td></tr>
+    <tr><td>Central ещё не обновлён до версии …</td><td>Функции нет в старом Central.</td><td><a href="#updates">Обновите Central</a>.</td></tr>
+    <tr><td>Сессия завершена. Войдите снова.</td><td>Сеанс отозван или истёк (12 ч).</td><td>Войдите заново.</td></tr>
+    <tr><td>Связка ключей пользователя недоступна…</td><td>Linux: не запущен GNOME Keyring или KWallet.</td><td>Запускайте программу в графическом сеансе и разблокируйте связку.</td></tr>
+    <tr><td>DPAPI не смог расшифровать ключ…</td><td>Windows: файл настроек от другого пользователя.</td><td>Войдите в Windows под своим пользователем или настройте программу заново.</td></tr>
+    <tr><td>Это ключ PuTTY (.ppk)…</td><td>Неподходящий формат ключа.</td><td>PuTTYgen → Conversions → Export OpenSSH key.</td></tr>
+    <tr><td>… не принимает пароли, а SSH-ключа этого компьютера на сервере нет.</td><td>На сервере вход только по ключам.</td><td>Добавьте ключ из «Настройки → SSH-ключ» в <code>~/.ssh/authorized_keys</code> вручную.</td></tr>
+    <tr><td>Bastion не открыл соединение…</td><td>На bastion запрещена переадресация.</td><td>Разрешите её этому пользователю в sshd bastion.</td></tr>
+  </table>
+</section>
+
+<!-- ================= GLOSSARY ================= -->
+<section class="chapter" id="glossary">
+  <h2><span class="num">28</span>Словарь терминов</h2>
+  <table>
+    <tr><th style="width:220px">Термин</th><th>Значение</th></tr>
+    <tr><td>Central</td><td>Центральный сервер ServerGuard: API, база данных, права, журналы.</td></tr>
+    <tr><td>Агент</td><td>Служба <code>serverguard-agent</code> на сервере; шлёт данные в Central.</td></tr>
+    <tr><td>Heartbeat (сигнал)</td><td>Регулярное сообщение агента «я жив».</td></tr>
+    <tr><td>Телеметрия</td><td>Данные о памяти, диске, ОС, ядре, процессоре.</td></tr>
+    <tr><td>Модуль агента</td><td>Часть агента: telemetry, connections, security (ports, ssh_logins, ssh_keys, users), agent_relay.</td></tr>
+    <tr><td>Контроллер</td><td>Сервер, который дополнительно проверяет связь с соседними серверами (ping) для карты.</td></tr>
+    <tr><td>Резервная доставка (Relay)</td><td>Передача событий сервера в Central через соседей, когда прямой путь потерян.</td></tr>
+    <tr><td>Токен подключения (enrollment token)</td><td>Одноразовый ключ на 30 минут для первого подключения агента.</td></tr>
+    <tr><td>Роль</td><td>Набор разрешений (системный или свой).</td></tr>
+    <tr><td>Область</td><td>Объекты инфраструктуры, в которых действует роль.</td></tr>
+    <tr><td>Исключение</td><td>Запрет на объект, сильнее любого доступа выше по дереву.</td></tr>
+    <tr><td>Рабочее место</td><td>Набор разделов программы для ваших ролей.</td></tr>
+    <tr><td>Защищённая операция</td><td>Опасное действие с причиной, подтверждениями и ожиданием.</td></tr>
+    <tr><td>Ключ безопасности</td><td>Аппаратный ключ FIDO2 с PIN для подтверждения критичных операций.</td></tr>
+    <tr><td>Bastion</td><td>Промежуточный SSH-сервер для доступа в закрытые сети.</td></tr>
+    <tr><td>SSH-сертификат ServerGuard</td><td>Короткий сертификат, подписанный Central; сервер, которому велено доверять, сам отказывает тем, у кого нет доступа.</td></tr>
+    <tr><td>Отпечаток (fingerprint)</td><td>Короткая сводка ключа вида <code>SHA256:…</code> для сверки.</td></tr>
+    <tr><td>IT / OT</td><td>Корпоративные сети / промышленные сети (АСУТП).</td></tr>
+  </table>
+  <p style="color:#6F6B63;font-size:13px;margin-top:20px">ServerGuard · инструкция пользователя Desktop · версия программы 1.8 и выше. Если какой-то кнопки из инструкции у вас нет — у вашей роли нет на неё права или Central ещё не обновлён.</p>
+</section>
+
+</main>
+</div>
+<a class="back" href="#how" title="Наверх">↑</a>
+<script>
+(function(){
+  var links=[].slice.call(document.querySelectorAll('nav.toc a'));
+  var map={};links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a;});
+  var targets=links.map(function(a){return document.getElementById(a.getAttribute('href').slice(1));}).filter(Boolean);
+  function onScroll(){
+    var y=window.scrollY+80,cur=null;
+    targets.forEach(function(t){if(t.getBoundingClientRect().top+window.scrollY<=y)cur=t;});
+    links.forEach(function(a){a.classList.remove('active');});
+    if(cur&&map[cur.id])map[cur.id].classList.add('active');
+  }
+  window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+  var input=document.getElementById('tocSearch');
+  var chapters=[].slice.call(document.querySelectorAll('section.chapter'));
+  input.addEventListener('input',function(){
+    var q=input.value.trim().toLowerCase();
+    chapters.forEach(function(s){
+      var hit=!q||s.textContent.toLowerCase().indexOf(q)>=0;
+      s.classList.toggle('hidden-by-search',!hit);
+    });
+    links.forEach(function(a){
+      var t=document.getElementById(a.getAttribute('href').slice(1));
+      var sec=t&&(t.closest('section.chapter'));
+      var hit=!q||(sec&&!sec.classList.contains('hidden-by-search'));
+      a.style.display=hit?'':'none';
+    });
+  });
+})();
+</script>
+</body>
+</html>
