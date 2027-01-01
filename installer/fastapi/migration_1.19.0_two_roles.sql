@@ -164,11 +164,13 @@ SET revoked_at = NOW(), revoked_by = NULL,
 FROM retired_assignments a
 WHERE ur.id = a.id;
 
+-- The audit names no retired role: they are not shown anywhere any more
+-- (role_migration_1_19 keeps which ones a person had).
 SELECT sg_audit(NULL, 'role.migrated', 'administrator', u.public_id::text, 'success',
-                jsonb_build_object('version', '1.19.0', 'old_roles', m.roles, 'outcome', m.outcome,
+                jsonb_build_object('version', '1.19.0', 'outcome', m.outcome,
                                    'new_assignment', ur.public_id, 'bindings_carried', m.bindings))
 FROM (SELECT user_id, MIN(outcome) AS outcome, MIN(new_assignment_id) AS new_assignment_id,
-             jsonb_agg(DISTINCT old_role_code) AS roles, SUM(bindings_carried) AS bindings
+             SUM(bindings_carried) AS bindings
       FROM role_migration_1_19 GROUP BY user_id) m
 JOIN users u ON u.id = m.user_id
 LEFT JOIN user_roles ur ON ur.id = m.new_assignment_id;
@@ -190,8 +192,9 @@ UPDATE roles SET is_system = FALSE, archived_at = NOW(), archived_by = NULL,
                  updated_at = NOW()
 WHERE id IN (SELECT id FROM retired_roles);
 
-SELECT sg_audit(NULL, 'role.retired', 'role', code, 'success', jsonb_build_object('version', '1.19.0'))
-FROM retired_roles ORDER BY code;
+SELECT sg_audit(NULL, 'role.retired', 'role', NULL, 'success',
+                jsonb_build_object('version', '1.19.0', 'roles_retired', COUNT(*)))
+FROM retired_roles;
 
 INSERT INTO schema_versions (version, description)
 VALUES ('1.19.0', 'Two built-in roles: Super Administrator and Viewer; the other six retired, their holders become Viewers.');

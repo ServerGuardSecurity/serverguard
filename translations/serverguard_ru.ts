@@ -9087,30 +9087,6 @@ Not sent to: %1.</source>
             <translation>Аудит</translation>
         </message>
         <message>
-            <source>Infrastructure Administrator (retired)</source>
-            <translation>Администратор инфраструктуры (роль выведена)</translation>
-        </message>
-        <message>
-            <source>Security Administrator (retired)</source>
-            <translation>Администратор безопасности (роль выведена)</translation>
-        </message>
-        <message>
-            <source>OT Administrator (retired)</source>
-            <translation>Администратор OT (роль выведена)</translation>
-        </message>
-        <message>
-            <source>Operator (retired)</source>
-            <translation>Оператор (роль выведена)</translation>
-        </message>
-        <message>
-            <source>Auditor (retired)</source>
-            <translation>Аудитор (роль выведена)</translation>
-        </message>
-        <message>
-            <source>Maintenance / Support (retired)</source>
-            <translation>Обслуживание / поддержка (роль выведена)</translation>
-        </message>
-        <message>
             <source>Observation</source>
             <translation>Наблюдение</translation>
         </message>

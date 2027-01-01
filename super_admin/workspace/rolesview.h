@@ -16,7 +16,7 @@ class QTreeWidget;
 
 // Administrators and their roles: who has which role, since and until when,
 // why, and everything that was given and taken back. A Super Administrator
-// assigns, revokes and blocks here; Security Administrators and Auditors see.
+// assigns, revokes and blocks here.
 class RolesView : public QWidget
 {
 public:

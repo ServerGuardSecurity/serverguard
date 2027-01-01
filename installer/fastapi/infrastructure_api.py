@@ -634,7 +634,7 @@ def register_infrastructure_routes(
             return outside("data center")
         if data.zone_type.upper() not in ZONE_TYPES:
             return _error(422, "Unknown network type.")
-        # The OT Administrator adds OT networks, the Infrastructure Administrator the others.
+        # A role of the OT domain adds OT networks, one of the IT domain the others.
         if not access.allows_domain("infrastructure.networks.create", data.zone_type):
             return deny(403, "permission_denied", "Your role does not permit networks of this type.")
         with get_database_connection() as conn, conn.cursor() as cur:
@@ -904,8 +904,7 @@ def register_infrastructure_routes(
         return view
 
     # Stage 8 (docs/access-control-stage8.md): a restart is its own permission
-    # (agents.restart, given to the Infrastructure/OT Administrator and the
-    # Operator); agents.configure keeps allowing it as before.
+    # (agents.restart); agents.configure keeps allowing it as before.
     @app.post("/api/v1/infrastructure/servers/{server_public_id}/agent/restart")
     def restart_agent(server_public_id: UUID, authorization: str | None = Header(default=None)):
         access, denied = authorize(authorization, "agents.restart")

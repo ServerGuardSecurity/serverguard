@@ -12,8 +12,8 @@
   POST /api/v1/maintenance/tasks/{id}/comments
 
 Every task is about one server. Its assignee needs maintenance.work on that
-server, which a Maintenance / Support account has only while its role lasts:
-when the role ends, the task stays, but its assignee can no longer act on it.
+server, which a role limited in time gives only while it lasts: when the role
+ends, the task stays, but its assignee can no longer act on it.
 """
 
 from __future__ import annotations

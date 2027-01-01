@@ -58,7 +58,8 @@ MEMBER = """(
 ACTIVE_USER = "u.is_active AND u.status='active' AND u.deleted_at IS NULL"
 ACTIVE_ORGANIZATION = "o.deleted_at IS NULL AND o.status='active'"
 ROLES = """ARRAY(SELECT LOWER(r.code) FROM user_roles ur JOIN roles r ON r.id=ur.role_id
-                 WHERE ur.user_id=u.id AND (ur.expires_at IS NULL OR ur.expires_at > NOW())
+                 WHERE ur.user_id=u.id AND ur.revoked_at IS NULL AND r.archived_at IS NULL
+                   AND (ur.expires_at IS NULL OR ur.expires_at > NOW())
                  UNION SELECT 'super_admin' WHERE u.is_super_admin)"""
 
 
@@ -418,7 +419,7 @@ def register_mail_routes(
         def action(user):
             with get_database_connection() as conn, conn.cursor() as cur:
                 found = people(cur, company(cur, user["id"], organization)[0])
-                cur.execute("SELECT LOWER(code), name FROM roles ORDER BY id")
+                cur.execute("SELECT LOWER(code), name FROM roles WHERE archived_at IS NULL ORDER BY id")
                 names = dict(cur.fetchall())
             # Only roles that somebody of this company has.
             held = {code for person in found for code in person["roles"]}

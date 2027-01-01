@@ -331,6 +331,37 @@ def read_only_codes(schema_version: str = CURRENT_SCHEMA) -> frozenset[str]:
     return frozenset(p.code for p in available(schema_version) if p.read_only)
 
 
+# How the retired roles were called. Once archived (migration 1.19.0) no answer
+# of Central shows them, not even in the history: the database keeps them only.
+RETIRED_NAMES: frozenset[str] = frozenset(SYSTEM_ROLES_1_18[code].name for code in RETIRED_ROLES)
+
+
+def retired_words(cur) -> frozenset[str]:
+    """Codes and names of the retired roles that are archived in this database."""
+    cur.execute(
+        """SELECT code, name FROM roles WHERE organization_id IS NULL AND archived_at IS NOT NULL
+           AND code = ANY(%s)""",
+        (sorted(RETIRED_ROLES),),
+    )
+    found = cur.fetchall()
+    return frozenset(code for code, _ in found) | frozenset(
+        name for code, name in found if name) | frozenset(SYSTEM_ROLES_1_18[code].name for code, _ in found)
+
+
+def hide_retired(value, hidden: frozenset[str]):
+    """A copy of JSON-like data (audit details) without the retired roles:
+    list items that name one are left out, other values that name one become None."""
+    if not hidden:
+        return value
+    if isinstance(value, dict):
+        return {key: hide_retired(item, hidden) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [hide_retired(item, hidden) for item in value if not (isinstance(item, str) and item in hidden)]
+    if isinstance(value, str) and value in hidden:
+        return None
+    return value
+
+
 def is_read_only(permissions: Iterable[str]) -> bool:
     """Only permissions that change nothing (unknown codes count as changing)."""
     return all(getattr(get(code), "read_only", False) for code in permissions)

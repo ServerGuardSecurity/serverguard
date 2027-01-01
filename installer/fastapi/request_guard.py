@@ -4,7 +4,7 @@
 * ``Idempotency-Key``: a request with the same key is carried out only once.
   The answer itself is not stored, because it may contain one-time secrets.
 * Whoever may only look (no changing permission in any valid role: the Viewer,
-  the Auditor, and everybody whose roles have ended) changes nothing: of the
+  and everybody whose roles have ended) changes nothing: of the
   changing requests, only those about their own sign-in and messages are
   accepted. A new route is refused until listed.
 * The actions in operation_policy.py need a recently entered password

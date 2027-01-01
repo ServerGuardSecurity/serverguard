@@ -152,6 +152,7 @@ def register_access_request_routes(
                        ORDER BY q.created_at DESC LIMIT 500"""
                 )
                 rows = cur.fetchall()
+                hidden = registry.retired_words(cur)
             approver = access.can("access.requests.approve")
             items = []
             for (ident, requester, username, role, scope, target, permissions, starts, ends, reason, status, created,
@@ -159,7 +160,7 @@ def register_access_request_routes(
                 own = requester == access.user_id
                 visible = own or (approver and (scope in ("organization",) or access.allows("infrastructure.view",
                                                                                               scope, target)))
-                if not visible:
+                if not visible or role in hidden:  # a request for a retired role is not shown
                     continue
                 items.append({"id": str(ident), "requester": username, "role": role, "scope_type": scope,
                               "permissions": permissions, "starts_at": _moment(starts), "expires_at": _moment(ends),

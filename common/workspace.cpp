@@ -57,19 +57,6 @@ QString Workspace::roleName(const QString& code)
         return QObject::tr("Super Administrator");
     if (code == "viewer"_s)
         return QObject::tr("Viewer");
-    // Roles retired in 1.19.0: they appear only in the history (assignments, audit).
-    if (code == "infrastructure_admin"_s)
-        return QObject::tr("Infrastructure Administrator (retired)");
-    if (code == "security_admin"_s)
-        return QObject::tr("Security Administrator (retired)");
-    if (code == "ot_admin"_s)
-        return QObject::tr("OT Administrator (retired)");
-    if (code == "operator"_s)
-        return QObject::tr("Operator (retired)");
-    if (code == "auditor"_s)
-        return QObject::tr("Auditor (retired)");
-    if (code == "maintenance_support"_s)
-        return QObject::tr("Maintenance / Support (retired)");
     return code;  // a custom role: Central sends its name where it matters
 }
 

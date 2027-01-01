@@ -116,7 +116,7 @@ def _load_target_for_update(cur, public_id: str):
         """SELECT u.id, u.is_super_admin, u.username,
                   (SELECT r.code FROM user_roles ur
                    JOIN roles r ON r.id = ur.role_id
-                   WHERE ur.user_id = u.id
+                   WHERE ur.user_id = u.id AND r.archived_at IS NULL
                    ORDER BY sg_role_is_valid(ur) DESC, r.workspace_rank, ur.assigned_at DESC LIMIT 1) AS role_code
         FROM users u
         WHERE u.public_id = %s AND u.deleted_at IS NULL
@@ -307,7 +307,7 @@ def register_admin_management_routes(
                     """SELECT u.id, u.username, u.first_name, u.last_name, u.email,
                                   u.must_change_password, u.is_active AND u.status = 'active',
                                   (SELECT r.name FROM user_roles ur JOIN roles r ON r.id = ur.role_id
-                                   WHERE ur.user_id = u.id ORDER BY sg_role_is_valid(ur) DESC, r.workspace_rank, ur.assigned_at DESC LIMIT 1)
+                                   WHERE ur.user_id = u.id AND r.archived_at IS NULL ORDER BY sg_role_is_valid(ur) DESC, r.workspace_rank, ur.assigned_at DESC LIMIT 1)
                         FROM users u WHERE u.public_id = %s AND u.deleted_at IS NULL""",
                     (public_id,),
                 )

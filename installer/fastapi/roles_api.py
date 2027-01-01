@@ -354,6 +354,8 @@ def register_role_routes(
                    WHERE ur.user_id=%s ORDER BY ur.assigned_at DESC, ur.id DESC""",
                 (target,),
             )
+            rows = cur.fetchall()
+            hidden = registry.retired_words(cur)
             history = [
                 {
                     "assignment": str(assignment),
@@ -371,7 +373,8 @@ def register_role_routes(
                     "state": assignment_state(revoked_at, starts_at, expires_at, max_days is not None, now),
                 }
                 for (assignment, code, name, max_days, assigned_at, assigned_by, starts_at, expires_at, reason,
-                     comment, revoked_at, revoked_by, revoke_reason) in cur.fetchall()
+                     comment, revoked_at, revoked_by, revoke_reason) in rows
+                if code not in hidden  # a retired role is not shown, not even in the history
             ]
         return {"success": True, "assignments": history}
 
@@ -383,12 +386,14 @@ def register_role_routes(
     def assign_role(admin_public_id: UUID, data: RoleAssignRequest, authorization: str | None = Header(default=None)):
         def change(cur, payload, access):
             target, username = target_of(cur, admin_public_id)
-            if data.role_code == "maintenance_support":
+            cur.execute("SELECT max_days FROM roles WHERE code=%s AND organization_id IS NULL", (data.role_code,))
+            limited = cur.fetchone()
+            if limited and limited[0] is not None:
                 cur.execute(
                     "SELECT 1 FROM admin_access_grants WHERE user_id=%s AND scope_type='global'", (target,)
                 )
                 if cur.fetchone():
-                    raise Refused(422, "scope_denied", "Maintenance / Support cannot have access to everything.")
+                    raise Refused(422, "scope_denied", "A role limited in time cannot have access to everything.")
             cur.execute(
                 "SELECT sg_role_assign(%s,%s,%s,%s,%s,%s,%s)",
                 (payload["sid"], str(admin_public_id), data.role_code, data.starts_at, data.expires_at,

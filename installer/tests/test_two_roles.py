@@ -70,6 +70,55 @@ class TwoRolesTest(CentralTest):
         self.assertFalse({role["code"] for role in answer.json()["roles"]} & set(self.RETIRED_ROLES))
         self.assertEqual(self.scalar("SELECT COUNT(*) FROM roles WHERE is_system"), 2)
 
+    def test_no_answer_shows_a_retired_role(self):
+        """The six old roles are not shown anywhere, not even in the history:
+        every GET route of Central, as the Super Administrator."""
+        from permission_registry import RETIRED_NAMES, RETIRED_ROLES
+
+        olga = self.users["olga"]
+        with self.connect() as conn:
+            for table in ("user_roles", "admin_access_grants", "access_requests", "audit_logs"):
+                conn.execute(f"ALTER TABLE {table} DISABLE TRIGGER USER")
+            old = conn.execute(
+                """INSERT INTO user_roles (user_id, role_id, assigned_at, revoked_at, revoke_reason)
+                   SELECT %s, id, NOW() - INTERVAL '30 days', NOW(), 'Migration 1.19.0: the role was retired.'
+                   FROM roles WHERE code='auditor' RETURNING id""", (olga[0],)).fetchone()[0]
+            conn.execute("""INSERT INTO admin_access_grants (user_id, scope_type, target_id, user_role_id, revoked_at)
+                            VALUES (%s,'server',%s,%s,NOW())""", (olga[0], self.ids["foreign"], old))
+            conn.execute("""INSERT INTO access_requests (requester_id, role_id, scope_type, expires_at, reason, status)
+                            SELECT %s, id, 'organization', NOW() + INTERVAL '1 day', 'need it', 'cancelled'
+                            FROM roles WHERE code='security_admin'""", (olga[0],))
+            conn.execute("""INSERT INTO audit_logs (action, resource_type, resource_id, details)
+                            VALUES ('role.assigned','administrator',%s,
+                                    '{"role_code": "operator", "roles": ["ot_admin", "viewer"],
+                                      "name": "Maintenance / Support", "nested": {"role": "infrastructure_admin"}}'),
+                                   ('role.retired','role','auditor','{}')""", (str(olga[1]),))
+            for table in ("user_roles", "admin_access_grants", "access_requests", "audit_logs"):
+                conn.execute(f"ALTER TABLE {table} ENABLE TRIGGER USER")
+        values = {"admin_public_id": str(olga[1]), "public_id": str(olga[1]), "user_public_id": str(olga[1]),
+                  "server_public_id": self.public["mine"], "server_id": self.public["mine"]}
+        words = [f'"{code}"' for code in RETIRED_ROLES] + sorted(RETIRED_NAMES)
+        seen = 0
+        for route in self.api.app.routes:
+            if "GET" not in getattr(route, "methods", ()) or "/ws" in route.path:
+                continue
+            path = route.path
+            try:
+                path = path.format(**values)
+            except KeyError:
+                continue
+            body = self.client.get(path, headers={"Authorization": f"Bearer {self.boss}"}).text
+            seen += 1
+            with self.subTest(path=path):
+                for word in words:
+                    self.assertNotIn(word, body)
+        self.assertGreater(seen, 40)
+        # The audit itself shows the record, without the role.
+        records = self.get("/api/v1/audit/logs?action=role.", self.boss).json()["records"]
+        assigned = next(r for r in records if r["action"] == "role.assigned")
+        self.assertEqual(assigned["roles"], ["viewer"])
+        self.assertIsNone(assigned["details"]["role_code"])
+
     def test_a_retired_role_cannot_be_given(self):
         self.confirm(self.boss)
         invited = self.post("/api/v1/admin/invitations",

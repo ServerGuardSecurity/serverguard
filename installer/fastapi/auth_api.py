@@ -208,7 +208,7 @@ class AdminInvitationCreateRequest(BaseModel):
     username: str = Field(min_length=3, max_length=64)
     email: str = Field(min_length=3, max_length=320)
     role_code: str = Field(min_length=1, max_length=128)
-    # End of the role itself (required for Maintenance / Support), not of the invitation.
+    # End of the role itself (required for a role limited in time), not of the invitation.
     role_expires_at: AwareDatetime | None = None
     role_reason: str | None = Field(default=None, max_length=1000)
     expires_in_minutes: int | None = Field(default=15)
@@ -1778,8 +1778,8 @@ def verify_admin_invitation(data: InvitationVerifyRequest, request: Request):
                               r.code, r.name, i.expires_at
                     FROM admin_invitations i
                     JOIN users u ON u.id = i.user_id
-                    LEFT JOIN user_roles ur ON ur.user_id = u.id
-                    LEFT JOIN roles r ON r.id = ur.role_id
+                    LEFT JOIN user_roles ur ON ur.user_id = u.id AND ur.revoked_at IS NULL
+                    LEFT JOIN roles r ON r.id = ur.role_id AND r.archived_at IS NULL
                     WHERE i.token_hash = %s
                       AND i.used_at IS NULL
                       AND i.revoked_at IS NULL
@@ -1875,7 +1875,7 @@ def list_administrators(authorization: str | None = Header(default=None)):
                               u.is_super_admin,
                               (SELECT r.code FROM user_roles ur
                                JOIN roles r ON r.id = ur.role_id
-                               WHERE ur.user_id = u.id
+                               WHERE ur.user_id = u.id AND r.archived_at IS NULL
                                ORDER BY sg_role_is_valid(ur) DESC, r.workspace_rank, ur.assigned_at DESC
                                LIMIT 1) AS role_code
                     FROM users u
@@ -1952,7 +1952,7 @@ def get_administrator(
                               u.is_super_admin,
                               (SELECT r.code FROM user_roles ur
                                JOIN roles r ON r.id = ur.role_id
-                               WHERE ur.user_id = u.id
+                               WHERE ur.user_id = u.id AND r.archived_at IS NULL
                                ORDER BY sg_role_is_valid(ur) DESC, r.workspace_rank, ur.assigned_at DESC
                                LIMIT 1) AS role_code
                     FROM users u

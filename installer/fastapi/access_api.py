@@ -335,12 +335,15 @@ def register_access_routes(
                 )
                 rows = cur.fetchall()
                 names = _names(cur, [(row[1], row[2]) for row in rows])
+                hidden = registry.retired_words(cur)
             now = datetime.now(UTC)
             items = []
             for (ident, scope, target, effect, permissions, assignment, role, conditions, starts_at, expires_at,
                  reason, created_at, creator, revoked_at, revoker, revoke_reason) in rows:
                 state = ("revoked" if revoked_at else "expired" if expires_at and expires_at <= now
                          else "scheduled" if starts_at and starts_at > now else "active")
+                if role in hidden:  # a binding of a retired role: revoked by 1.19.0, never shown
+                    continue
                 items.append({
                     "id": str(ident), "scope_type": scope, "target": names.get((scope, target)),
                     "effect": effect, "permissions": permissions, "assignment": str(assignment) if assignment else None,

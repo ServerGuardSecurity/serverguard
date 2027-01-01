@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Reading the audit log: for auditors, security administrators and the history
-of an object for those who may see it.
+"""Reading the audit log: for those with audit.view, and the history of an
+object for those who may see it. Retired roles are never shown (1.19.0).
 
   GET /api/v1/audit/logs                          the log with filters (audit.view)
   GET /api/v1/audit/logs/export                   the same as CSV (audit.export)
@@ -30,6 +30,7 @@ from fastapi.responses import Response
 from pydantic import AwareDatetime
 
 import audit_trail
+import permission_registry as registry
 import rbac
 from anchors import Refused, answer, moment
 
@@ -55,9 +56,12 @@ SELECT = """SELECT a.id, a.occurred_at, a.actor_user_id, u.username, a.action, a
   FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id"""
 
 
-def describe(row: tuple[Any, ...]) -> dict[str, Any]:
+def describe(row: tuple[Any, ...], hidden: frozenset[str] = frozenset()) -> dict[str, Any]:
+    """One record; `hidden` (registry.retired_words) are the retired roles, never shown."""
     number, at, _, username, action, kind, resource, result, ip, agent, details = row
-    details = details or {}
+    details = registry.hide_retired(details or {}, hidden)
+    if resource in hidden:
+        resource = None
     return {
         "id": number,
         "at": moment(at),
@@ -175,7 +179,7 @@ def register_audit_routes(
             rows, total = query(cur, filters_of(user, role, action, resource_type, resource_id, result, ip, since,
                                                  until, site), page_size, (page - 1) * page_size)
             return {
-                "records": [describe(row) for row in rows],
+                "records": [describe(row, registry.retired_words(cur)) for row in rows],
                 "pagination": {"total": total, "page": page, "page_size": page_size},
                 "can_export": access.can("audit.export"),
             }
@@ -206,7 +210,8 @@ def register_audit_routes(
         try:
             with get_database_connection() as conn, conn.cursor() as cur:
                 rows, total = query(cur, filters, MAX_EXPORT, 0)
-                # The export itself is an action that an auditor of the auditors wants to see.
+                hidden = registry.retired_words(cur)
+                # The export itself is an action that the audit has to show.
                 audit_trail.record(cur, access.user_id, "audit.export", "audit_log", None,
                                    {"filters": {key: str(value) for key, value in filters.items() if value},
                                     "records": len(rows), "format": format}, access=access)
@@ -214,7 +219,7 @@ def register_audit_routes(
             logger.exception("Audit export failed")
             return rbac.deny(503, "unavailable", "The audit log is temporarily unavailable.")
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        records = [describe(row) for row in rows]
+        records = [describe(row, hidden) for row in rows]
         if format == "json":
             body = json.dumps({"records": records, "total": total, "truncated": total > len(rows)},
                               ensure_ascii=False, indent=1)
@@ -252,7 +257,8 @@ def register_audit_routes(
                 if row is None or not access.allows("audit.history.view", scope, row[0]):
                     raise Refused(404, "not_found", "The object was not found.")
             rows, total = query(cur, {"resources": [str(public_id)]}, page_size, (page - 1) * page_size)
-            return {"records": [describe(row) for row in rows],
+            hidden = registry.retired_words(cur)
+            return {"records": [describe(row, hidden) for row in rows],
                     "pagination": {"total": total, "page": page, "page_size": page_size}}
 
         return run(authorization, "audit.history.view", history)
@@ -265,7 +271,8 @@ def register_audit_routes(
     ):
         def mine(cur, access):
             rows, total = query(cur, {"actor_id": access.user_id}, page_size, (page - 1) * page_size)
-            return {"records": [describe(row) for row in rows],
+            hidden = registry.retired_words(cur)
+            return {"records": [describe(row, hidden) for row in rows],
                     "pagination": {"total": total, "page": page, "page_size": page_size}}
 
         return run(authorization, "infrastructure.view", mine)
