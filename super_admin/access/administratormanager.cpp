@@ -4,6 +4,7 @@
 
 #include "administratorsview.h"
 #include "common/uistrings.h"
+#include "common/workspace.h"
 #include "super_admin/assets/InfrastructureManager.h"
 #include "super_admin/operations/protectedoperationdialog.h"
 
@@ -588,19 +589,11 @@ void AdministratorManager::showCreateDialog(
     roleBox->setMinimumHeight(40);
     expiryBox->setMinimumHeight(40);
 
-    const char* const roles[][2] =
-        {
-            // The only built-in role that is assigned; a Super Administrator is made
-            // by a protected operation, custom roles in the administrator wizard.
-            {QT_TRANSLATE_NOOP("QObject", "Viewer"), "viewer"}
-        };
-
-    for (const auto& role : roles)
-    {
-        roleBox->addItem(
-            QObject::tr(role[0]),
-            QString::fromLatin1(role[1]));
-    }
+    // The two built-in roles. A Super Administrator is made by the protected
+    // operation administrator.promote_super, asked for right after the account.
+    roleBox->addItem(Workspace::roleName("super_admin"_s), "super_admin"_s);
+    roleBox->addItem(Workspace::roleName("viewer"_s), "viewer"_s);
+    roleBox->setCurrentIndex(roleBox->findData("viewer"_s));
 
     fillExpiryBox(expiryBox);
 
@@ -608,6 +601,16 @@ void AdministratorManager::showCreateDialog(
     configureField(roleForm, QObject::tr("Invitation validity"), expiryBox);
 
     roleLayout->addLayout(roleForm);
+
+    auto* superAdminHint = new QLabel(
+        QObject::tr("The account is made without any access. When the person has registered, you make them a "
+                    "Super Administrator in Access: it needs your security key, a second Super Administrator "
+                    "and 24 hours of waiting."),
+        roleCard);
+    superAdminHint->setObjectName("hintLabel");
+    superAdminHint->setWordWrap(true);
+    superAdminHint->setVisible(false);
+    roleLayout->addWidget(superAdminHint);
 
     contentLayout->addWidget(roleCard);
 
@@ -628,8 +631,8 @@ void AdministratorManager::showCreateDialog(
             accessCard)->parentWidget());
 
     auto* fullAccessHint = new QLabel(
-        QObject::tr("Full access and the Super Administrator role are given later, when the person has "
-                    "registered: open the administrator in Access. Both need your security key."),
+        QObject::tr("Access to everything is given later by a protected operation: open the administrator in "
+                    "Access. It needs your security key."),
         accessCard);
 
     fullAccessHint->setObjectName("hintLabel");
@@ -714,12 +717,24 @@ void AdministratorManager::showCreateDialog(
         &dialog,
         &QDialog::accept);
 
+    // A Super Administrator has everything: the choice of infrastructure is not asked.
+    const auto showRole = [roleBox, accessCard, superAdminHint]()
+    {
+        const bool super = roleBox->currentData().toString() == "super_admin"_s;
+        accessCard->setVisible(!super);
+        superAdminHint->setVisible(super);
+    };
+    connect(roleBox, &QComboBox::currentIndexChanged, &dialog, showRole);
+    showRole();
+
     // ------------------------------------------------------------
     // Execute
     // ------------------------------------------------------------
 
     if (dialog.exec() != QDialog::Accepted)
         return;
+
+    const bool makeSuperAdmin = roleBox->currentData().toString() == "super_admin"_s;
 
     const QString firstName =
         firstNameEdit->text().trimmed();
@@ -752,10 +767,10 @@ void AdministratorManager::showCreateDialog(
 
     QJsonArray grants;
 
-    for (int i = 0; i < tree->topLevelItemCount(); ++i)
+    for (int i = 0; i < tree->topLevelItemCount() && !makeSuperAdmin; ++i)
         collectGrants(tree->topLevelItem(i), grants);
 
-    if (grants.isEmpty())
+    if (grants.isEmpty() && !makeSuperAdmin)
     {
         QMessageBox::warning(
             dialogParent_,
@@ -765,16 +780,17 @@ void AdministratorManager::showCreateDialog(
         return;
     }
 
-    const QJsonObject payload
+    QJsonObject payload
         {
             {"first_name"_s, firstName},
             {"last_name"_s, lastName},
             {"username"_s, username},
             {"email"_s, email},
             {"role_code"_s, roleBox->currentData().toString()},
-            {"expires_in_minutes"_s, expiryValue(expiryBox)},
-            {"access_grants"_s, grants}
+            {"expires_in_minutes"_s, expiryValue(expiryBox)}
         };
+    if (!makeSuperAdmin)
+        payload.insert("access_grants"_s, grants);
 
     const QString fullName =
         firstName + " " + lastName;
@@ -843,6 +859,17 @@ void AdministratorManager::showCreateDialog(
                     password,
                     link);
             }
+
+            // The Super Administrator role itself is the protected operation
+            // administrator.promote_super, possible once the person has registered.
+            if (result.object.value("promotion_required"_s).toBool())
+                QMessageBox::information(
+                    parentWidget,
+                    QObject::tr("Super Administrator"),
+                    QObject::tr("%1 is created without any access. When the person has registered, make them a Super "
+                            "Administrator: open the administrator in Access and press \u00ab%2\u00bb. It needs your "
+                            "security key, a second Super Administrator and 24 hours of waiting.")
+                        .arg(fullName, QObject::tr("Make Super Administrator")));
         },
         payload);
 }

@@ -133,6 +133,40 @@ class TwoRolesTest(CentralTest):
         self.assertEqual(self.scalar("""SELECT COUNT(*) FROM user_roles ur JOIN roles r ON r.id=ur.role_id
                                         WHERE r.code='security_admin'"""), 0)
 
+    def test_a_super_administrator_is_invited_without_any_access(self):
+        """The Desktop offers both roles. A Super Administrator chosen in the
+        invitation makes an account without access; the role itself is only the
+        protected operation, possible after the registration."""
+        self.confirm(self.boss)
+        person = {"first_name": "Anna", "last_name": "Boss", "username": "anna", "email": "anna@example.com"}
+        for extra in ({"access_grants": [{"scope": "server", "target_id": self.public["mine"]}]},
+                      {"additional_roles": [{"role_code": "viewer", "reason": "x",
+                                             "access_grants": [{"scope": "server", "target_id": self.public["mine"]}]}]},
+                      {"denies": [{"scope": "server", "target_id": self.public["foreign"]}]}):
+            with self.subTest(extra=list(extra)):
+                refused = self.post("/api/v1/admin/invitations", {**person, "role_code": "super_admin", **extra},
+                                    token=self.boss, key=uuid.uuid4().hex)
+                self.assertEqual(refused.json().get("code"), "invalid_role_combination", refused.text)
+        self.assertEqual(self.post("/api/v1/admin/invitations", {**person, "role_code": "super_admin"},
+                                   token=self.viewer, key=uuid.uuid4().hex).status_code, 403)
+        invited = self.post("/api/v1/admin/invitations", {**person, "role_code": "super_admin"},
+                            token=self.boss, key=uuid.uuid4().hex)
+        self.assertEqual(invited.status_code, 200, invited.text)
+        answer = invited.json()
+        self.assertTrue(answer["promotion_required"])
+        self.assertEqual(answer["administrator"]["role"], "viewer")
+        self.assertEqual(answer["access"], {"global": False, "grants_count": 0})
+        user = self.scalar("SELECT id FROM users WHERE username='anna'")
+        self.assertFalse(self.scalar("SELECT is_super_admin FROM users WHERE id=%s", user))
+        self.assertEqual(self.scalar("SELECT COUNT(*) FROM admin_access_grants WHERE user_id=%s", user), 0)
+        self.assertEqual(self.scalar("""SELECT string_agg(r.code, ',') FROM user_roles ur JOIN roles r ON r.id=ur.role_id
+                                        WHERE ur.user_id=%s""", user), "viewer")
+        # Not before the registration: the operation is refused as not applicable.
+        preview = self.post("/api/v1/operations/preview",
+                            {"action": "administrator.promote_super", "object_type": "administrator",
+                             "object_id": answer["administrator"]["public_id"]}, token=self.boss)
+        self.assertEqual(preview.json().get("code"), "not_applicable", preview.text)
+
     def test_the_viewer_workspace_only_looks(self):
         workspace = self.get("/api/v1/auth/workspace", self.viewer).json()
         self.assertTrue(workspace["read_only"])

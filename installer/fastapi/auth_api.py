@@ -1494,6 +1494,29 @@ def create_admin_invitation(
                 )
 
             role_is_super_admin = role[2].lower() == "super_admin"
+            # A Super Administrator is made only by the protected operation
+            # administrator.promote_super (key, second approval, waiting period).
+            # The invitation makes the account as a Viewer without any access, and
+            # the Desktop then asks for that operation on it.
+            promotion_required = False
+            if role_is_super_admin:
+                if not creator.get("super"):
+                    return JSONResponse(status_code=403, content={
+                        "success": False, "code": "permission_denied",
+                        "message": "Only a Super Administrator can appoint a Super Administrator."})
+                if data.additional_roles or data.denies or data.access_grants or data.role_expires_at:
+                    return JSONResponse(status_code=400, content={
+                        "success": False, "code": "invalid_role_combination",
+                        "message": "A Super Administrator gets no other roles, access or end: the role gives everything."})
+                cur.execute(
+                    """SELECT id, name, code, max_days FROM roles
+                        WHERE code='viewer' AND organization_id IS NULL AND archived_at IS NULL""")
+                role = cur.fetchone()
+                if role is None:
+                    return JSONResponse(status_code=503, content={
+                        "success": False, "message": "The Viewer role is missing on Central."})
+                role_is_super_admin = False
+                promotion_required = True
             # A role with a time limit (a custom role with roles.max_days) needs an end within it.
             if role[3]:
                 limit = timedelta(days=role[3])
@@ -1509,7 +1532,10 @@ def create_admin_invitation(
                         },
                     )
 
-            grant_rows, grant_error = resolve_access_grants(cur, data.access_grants, role[2].lower())
+            if promotion_required:
+                grant_rows, grant_error = [], None
+            else:
+                grant_rows, grant_error = resolve_access_grants(cur, data.access_grants, role[2].lower())
             if grant_error:
                 audit.event(
                     "registration",
@@ -1657,7 +1683,8 @@ def create_admin_invitation(
                 "Создан администратор",
                 user_id=creator["id"],
                 ip=ip,
-                details={"username": creator_name, "administrator": username, "role": role[2]},
+                details={"username": creator_name, "administrator": username, "role": role[2],
+                         "super_admin_requested": promotion_required},
             )
 
             if data.expires_in_minutes is None:
@@ -1700,6 +1727,7 @@ def create_admin_invitation(
                 "role": role[2],
                 "grants_count": len(grant_rows),
                 "expires_in_minutes": data.expires_in_minutes,
+                "super_admin_requested": promotion_required,
             },
         )
 
@@ -1717,6 +1745,8 @@ def create_admin_invitation(
                 "global": any(scope == "global" for scope, _ in grant_rows),
                 "grants_count": len(grant_rows),
             },
+            # The Desktop asks for administrator.promote_super on this account.
+            "promotion_required": promotion_required,
             "temporary_password": temporary_password,
             "must_change_password": True,
             "invitation": {

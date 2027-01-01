@@ -248,7 +248,9 @@ class ProtectedOperationsTest(CentralTest):
             "protected_operation_required",
         )
         person = {"first_name": "A", "last_name": "B", "username": "puppet", "email": "p@example.com"}
-        for extra in ({"role_code": "super_admin"}, {"role_code": "viewer", "access_grants": [{"scope": "global"}]}):
+        # A Super Administrator chosen in the invitation is an account without access
+        # (test_two_roles); access to everything in an invitation is a bypass.
+        for extra in ({"role_code": "viewer", "access_grants": [{"scope": "global"}]},):
             self.assertEqual(
                 self.post("/api/v1/admin/invitations", {**person, **extra}, token=boss, key=uuid.uuid4().hex).json()[
                     "code"
@@ -258,9 +260,9 @@ class ProtectedOperationsTest(CentralTest):
         self.assertEqual(self.alive(), before)
         self.assertEqual(self.scalar("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL"), 2)
         self.assertEqual(
-            self.scalar("SELECT COUNT(*) FROM security_events WHERE event_type='protected_operation_bypass'"), 9
+            self.scalar("SELECT COUNT(*) FROM security_events WHERE event_type='protected_operation_bypass'"), 8
         )
-        self.assertEqual(self.scalar("SELECT COUNT(*) FROM audit_logs WHERE result='denied'"), 9)
+        self.assertEqual(self.scalar("SELECT COUNT(*) FROM audit_logs WHERE result='denied'"), 8)
 
     def test_limited_invitation_and_access_still_work(self):
         boss, place = self.token(), self.infrastructure()

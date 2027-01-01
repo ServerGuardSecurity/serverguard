@@ -6,6 +6,7 @@
 #include "common/workspace.h"
 
 #include <QApplication>
+#include <algorithm>
 #include <QClipboard>
 #include <QComboBox>
 #include <QDateTimeEdit>
@@ -70,6 +71,10 @@ QJsonObject AdministratorWizard::Data::toJson() const
     {
         const RoleChoice& main = roles.first();
         body.insert("role_code"_s, main.code);
+        // A Super Administrator has everything and is made by a protected operation
+        // asked for after the account: no access, end or other role is sent.
+        if (main.code == "super_admin"_s)
+            return body;
         body.insert("access_grants"_s, grantsOf(main.access));
         if (main.expiresAt.isValid())
             body.insert("role_expires_at"_s, isoOf(main.expiresAt));
@@ -106,6 +111,10 @@ QStringList AdministratorWizard::Data::problems() const
         found << QObject::tr("Enter the email address.");
     if (roles.isEmpty())
         found << QObject::tr("Choose at least one role.");
+    const bool super = std::any_of(roles.cbegin(), roles.cend(),
+                                   [](const RoleChoice& role) { return role.code == "super_admin"_s; });
+    if (super && (roles.size() > 1 || !denies.isEmpty()))
+        found << QObject::tr("A Super Administrator gets no other role and no exceptions: the role gives everything.");
     for (const RoleChoice& role : roles)
         if (role.access.isEmpty() && role.code != "super_admin"_s)
             found << QObject::tr("Role %1 has no access yet.").arg(Workspace::roleName(role.code));
@@ -181,7 +190,9 @@ AdministratorWizard::AdministratorWizard(ApiClient* api, QWidget* parent) : QWiz
         QSignalBlocker blocker(accessRole_);
         accessRole_->clear();
         for (const RoleChoice& role : data_.roles)
-            accessRole_->addItem(Workspace::roleName(role.code), role.code);
+            if (role.code != "super_admin"_s)  // has everything, nothing to choose
+                accessRole_->addItem(Workspace::roleName(role.code), role.code);
+        access_->setEnabled(accessRole_->count() > 0);
         accessShown_.clear();
         if (access_->topLevelItemCount() == 0)
             access_->fetch(api_, [this](bool, const QString&) { showAccessOf(accessRole_->currentData().toString()); });
@@ -245,8 +256,8 @@ void AdministratorWizard::loadRoles()
                       {
                           const QJsonObject role = value.toObject();
                           const QString code = role.value("code"_s).toString();
-                          if (code == "super_admin"_s)
-                              continue;  // a protected operation, not an invitation
+                          // The Super Administrator too: the account is made without access, and
+                          // after the registration the protected operation administrator.promote_super.
                           self->catalog_.insert(code, role);
                           const bool system = role.value("system"_s).toBool(true);
                           auto* item = new QTreeWidgetItem(
@@ -360,7 +371,18 @@ bool AdministratorWizard::submit()
                       }
                       self->submitted_ = true;
                       self->showResult(response.object);
-                      self->accept();
+                      // The Super Administrator role itself is the protected operation
+                      // administrator.promote_super, possible once the person has registered.
+                      if (response.object.value("promotion_required"_s).toBool())
+                          QMessageBox::information(
+                              self->parentWidget(), QObject::tr("Super Administrator"),
+                              QObject::tr("%1 is created without any access. When the person has registered, make them a Super "
+                            "Administrator: open the administrator in Access and press \u00ab%2\u00bb. It needs your "
+                            "security key, a second Super Administrator and 24 hours of waiting.")
+                                  .arg(self->data_.firstName.trimmed() + u' ' + self->data_.lastName.trimmed(),
+                                       QObject::tr("Make Super Administrator")));
+                      if (self)
+                          self->accept();
                   },
                   data_.toJson());
     return false;  // closed by the answer

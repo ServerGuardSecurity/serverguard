@@ -1,5 +1,7 @@
 #include "rolesview.h"
 
+#include "super_admin/operations/protectedoperationdialog.h"
+
 #include "workparts.h"
 
 #include "common/uistrings.h"
@@ -278,9 +280,13 @@ void RolesView::assign()
     dialog.setWindowTitle(QObject::tr("Assign role"));
     auto* form = new QFormLayout(&dialog);
     auto* role = new QComboBox(&dialog);
-    // The Viewer and the custom roles of the catalog; never the Super Administrator
-    // (a protected operation) nor a retired role (Central has archived them).
+    // The two built-in roles and the custom roles of the catalog, never a retired
+    // role (Central has archived them). The Super Administrator is given by the
+    // protected operation administrator.promote_super, not by this form.
+    if (!current.contains("super_admin"_s))
+        role->addItem(Workspace::roleName("super_admin"_s), "super_admin"_s);
     role->addItem(Workspace::roleName("viewer"_s), "viewer"_s);
+    role->setCurrentIndex(role->findData("viewer"_s));
     for (auto it = roles_.cbegin(); it != roles_.cend(); ++it)
         if (!Workspace::isBuiltInRole(it.key()))
             role->addItem(it.value().value("name"_s).toString(it.key()), it.key());
@@ -312,6 +318,24 @@ void RolesView::assign()
     const auto update = [&, current]()
     {
         const QString code = role->currentData().toString();
+        const bool super = code == "super_admin"_s;
+        for (QWidget* field : {static_cast<QWidget*>(startLater), static_cast<QWidget*>(starts),
+                               static_cast<QWidget*>(hasEnd), static_cast<QWidget*>(ends),
+                               static_cast<QWidget*>(reason), static_cast<QWidget*>(comment),
+                               static_cast<QWidget*>(change)})
+            field->setVisible(!super);
+        for (QWidget* field : {static_cast<QWidget*>(startLater), static_cast<QWidget*>(hasEnd),
+                               static_cast<QWidget*>(reason), static_cast<QWidget*>(comment),
+                               static_cast<QWidget*>(change)})
+            if (QWidget* label = form->labelForField(field))
+                label->setVisible(!super);
+        if (super)
+        {
+            hint->setText(QObject::tr("The Super Administrator has everything. It is given by a protected "
+                                      "operation: your password and security key, a second Super Administrator "
+                                      "and 24 hours of waiting."));
+            return;
+        }
         const QJsonObject info = roles_.value(code);
         const bool limited = !info.value("max_days"_s).isNull() && info.contains("max_days"_s);
         if (limited)
@@ -336,7 +360,7 @@ void RolesView::assign()
     update();
     connect(buttons, &QDialogButtonBox::accepted, &dialog, [&]()
             {
-                if (!reason->text().trimmed().isEmpty())
+                if (!reason->text().trimmed().isEmpty() || role->currentData().toString() == "super_admin"_s)
                     dialog.accept();
                 else
                     reason->setStyleSheet("border: 1px solid #B64236;"_s);
@@ -345,6 +369,15 @@ void RolesView::assign()
     dialog.resize(560, 520);
     if (dialog.exec() != QDialog::Accepted)
         return;
+    if (role->currentData().toString() == "super_admin"_s)
+    {
+        QString name = (person.value("first_name"_s).toString() + u' ' + person.value("last_name"_s).toString()).trimmed();
+        if (name.isEmpty())
+            name = person.value("username"_s).toString();
+        ProtectedOperationDialog::open(api_, {"administrator.promote_super"_s, "administrator"_s, current_, name}, this);
+        reload();
+        return;
+    }
     QJsonObject body{{"role_code"_s, role->currentData().toString()}, {"reason"_s, reason->text().trimmed()}};
     if (!comment->toPlainText().trimmed().isEmpty())
         body.insert("comment"_s, comment->toPlainText().trimmed());
